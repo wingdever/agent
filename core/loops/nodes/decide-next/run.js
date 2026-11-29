@@ -12,6 +12,13 @@ export default async function run(input, ctx) {
     throw new TurnError("truncated", "model response truncated (finish_reason=length)");
   }
 
+  // Bare has one model request and no tool execution. A tool_call is returned
+  // to the caller as part of the message, but it never opens another step.
+  if (ctx.bare === true && response.tool_calls) {
+    ctx.emit({ type: "done", message: response });
+    return { output: response, done: true };
+  }
+
   // Cancellation lands here, not mid-tool: a tool body that already started has
   // run to completion and reported its own abort, so the turn stops before
   // asking the model for another step instead of abandoning work in flight.

@@ -1,21 +1,31 @@
 "use strict";
 
 // Agent profile commands. Profiles are configuration, not runtime instances.
-// The main profile lives in agent/config.json (no id, used as the default);
-// optional profiles live in agents/<id>/config.json, where the directory name
-// is the id. Both directories are git-ignored local configuration.
+// The main profile is an ordinary profile with id "main" under agents/main/.
+// Optional profiles live under agents/<id>/. The generic base is agent/ and is
+// not listed as an agent. Both agents/ and agent/ are git-ignored local config.
 
 import fs from "fs";
 import path from "path";
 import { PROJECT_ROOT } from "./../../../lib/paths/index.js";
-import { mainProfile } from "./../../../lib/agent-profile/index.js";
-import { loadNodes } from "./../../loops/registry.js";
-import loopsConfig from "./../../loops/loops-config.js";
+import {
+  MAIN_PROFILE_ID,
+  TOOL_MODES,
+  loadAgentProfile,
+  loadMainProfile,
+  profileToFlat,
+  resolveToolsMode,
+} from "./../../../lib/agent-profile/index.js";
+import { parseInstructions } from "./../../../lib/agent-instructions/index.js";
+import { loadNodes, loopsConfig } from "./../../loops/index.js";
 
 const ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 const EFFORTS = new Set(["low", "medium", "high"]);
-const FIELDS = ["name", "identity", "persona", "provider", "model", "effort", "tools"];
-const BOT_FILES = ["prompt", "tools.json", "loops.json"];
+const FIELDS = [
+  "name", "identity", "persona", "instructions", "provider", "model", "effort",
+  "stream", "reasoningControl", "translate", "toolsMode", "tools",
+];
+const PROFILE_FILES = ["instructions.md", "prompt", "tools.json", "loops.json"];
 
 const byId = {
   type: "object",
@@ -32,9 +42,14 @@ const payloadObject = {
         name: { type: "string" },
         identity: { type: "string" },
         persona: { type: "string" },
+        instructions: { type: "string" },
         provider: { type: "string" },
         model: { type: "string" },
         effort: { type: "string" },
+        stream: { type: "boolean" },
+        reasoningControl: { type: "string" },
+        translate: { type: "object" },
+        toolsMode: { type: "string", enum: ["none", "selected", "all"] },
         tools: { type: "array", items: { type: "string" } },
         prompt: { type: "string" },
         loops: { type: "array" },
@@ -63,15 +78,23 @@ function profileFile(dir, id) {
 function validate(id, config) {
   const issues = [];
   if (id && !ID_PATTERN.test(id)) issues.push("id must be lower-case letters, digits and hyphens, starting with a letter");
-  if (id && (!config.name || typeof config.name !== "string")) issues.push("name is required for an optional agent");
+  if (id && id !== MAIN_PROFILE_ID && (!config.name || typeof config.name !== "string")) issues.push("name is required for an optional agent");
   if (config.name != null && typeof config.name !== "string") issues.push("name must be a string");
   if (config.identity != null && typeof config.identity !== "string") issues.push("identity must be a string");
   if (config.persona != null && typeof config.persona !== "string") issues.push("persona must be a string");
+  if (config.instructions != null && typeof config.instructions !== "string") issues.push("instructions must be a string");
   if (config.provider != null && typeof config.provider !== "string") issues.push("provider must be a string");
   if (config.model != null && typeof config.model !== "string") issues.push("model must be a string");
+  if (config.stream != null && typeof config.stream !== "boolean") issues.push("stream must be a boolean");
   if (config.effort != null && config.effort !== "" && !EFFORTS.has(config.effort)) issues.push("effort must be low, medium or high");
+  if (config.toolsMode != null && !TOOL_MODES.has(config.toolsMode)) {
+    issues.push("toolsMode must be none, selected or all");
+  }
   if (config.tools != null && (!Array.isArray(config.tools) || config.tools.some((name) => typeof name !== "string"))) {
     issues.push("tools must be an array of tool names");
+  }
+  if (config.translate != null && (typeof config.translate !== "object" || Array.isArray(config.translate))) {
+    issues.push("translate must be an object");
   }
   return issues;
 }
@@ -82,31 +105,42 @@ function pick(config) {
   return out;
 }
 
-// Bot profiles keep prompt/tools/loops in their own files; tools.json, not
-// config.tools, is the allowlist the runtime reads for agents/<id>/.
-function readBotFiles(botDir) {
-  const tools = readJson(path.join(botDir, "tools.json"), []);
-  const loops = readJson(path.join(botDir, "loops.json"), []);
-  let prompt = "";
-  try { prompt = fs.readFileSync(path.join(botDir, "prompt"), "utf8").trim(); } catch (_) { /* optional */ }
+function readText(file) {
+  try { return fs.readFileSync(file, "utf8").trim(); } catch (_) { return ""; }
+}
+
+function readProfileFiles(dir) {
+  const tools = readJson(path.join(dir, "tools.json"), []);
+  const loops = readJson(path.join(dir, "loops.json"), []);
+  const instructionsFile = path.join(dir, "instructions.md");
+  const fileInstructions = fs.existsSync(instructionsFile)
+    ? readText(instructionsFile)
+    : readText(path.join(dir, "prompt"));
   return {
     tools: Array.isArray(tools) ? tools : [],
     loops: Array.isArray(loops) ? loops : [],
-    prompt,
+    instructions: fileInstructions,
+    prompt: fileInstructions,
   };
 }
 
-function readBotDetail(dir, id) {
-  return Object.assign(
-    { id },
-    pick(readConfig(profileFile(dir, id))),
-    readBotFiles(path.join(dir, id))
-  );
+function detail(profile) {
+  const flat = profileToFlat(profile);
+  const out = Object.assign({}, flat);
+  delete out.config;
+  delete out.source;
+  delete out.parentId;
+  out.id = flat.id || MAIN_PROFILE_ID;
+  out.instructionSections = parseInstructions(flat.instructions);
+  out.tools = Array.isArray(flat.tools) ? flat.tools : [];
+  out.loops = Array.isArray(flat.loops) ? flat.loops : [];
+  return out;
 }
 
-function validateBotFiles(payload) {
+function validateFiles(payload) {
   const issues = [];
   if (payload.prompt != null && typeof payload.prompt !== "string") issues.push("prompt must be a string");
+  if (payload.instructions != null && typeof payload.instructions !== "string") issues.push("instructions must be a string");
   const tools = payload.tools != null ? payload.tools : [];
   if (!Array.isArray(tools) || tools.some((name) => typeof name !== "string")) {
     issues.push("tools must be an array of tool names");
@@ -121,20 +155,27 @@ function validateBotFiles(payload) {
     loopsConfig.validateHooks(loops, coreNodeIds, allNodeIds);
   }
   if (issues.length) throw new Error("invalid agent: " + issues.join("; "));
-  return { prompt: typeof payload.prompt === "string" ? payload.prompt : "", tools, loops };
+  const instructions = typeof payload.instructions === "string"
+    ? payload.instructions
+    : (typeof payload.prompt === "string" ? payload.prompt : "");
+  return { instructions, prompt: instructions, tools, loops };
 }
 
 export default function defineAgentCommands(
   rpc,
   {
-    mainFile = path.join(PROJECT_ROOT, "agent", "config.json"),
-    assetsFile = path.join(PROJECT_ROOT, "assets", "agent", "config.json"),
+    mainDir = path.join(PROJECT_ROOT, "agents", "main"),
     agentsDir = path.join(PROJECT_ROOT, "agents"),
+    assetsDir = path.join(PROJECT_ROOT, "assets", "agents"),
+    baseDir = path.join(PROJECT_ROOT, "agent"),
+    baseAssetsDir = path.join(PROJECT_ROOT, "assets", "agent"),
     channelsFile = path.join(PROJECT_ROOT, "user", "channels.json"),
   } = {}
 ) {
+  const dirOf = (id) => path.join(agentsDir, id);
+
   function main() {
-    return pick(mainProfile({ mainFile, assetsFile }));
+    return detail(loadMainProfile({ mainDir, agentsDir, assetsDir, baseDir, baseAssetsDir }));
   }
 
   function others() {
@@ -143,11 +184,11 @@ export default function defineAgentCommands(
       names = fs.readdirSync(agentsDir, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
         .map((entry) => entry.name)
-        .filter((name) => ID_PATTERN.test(name) && fs.existsSync(profileFile(agentsDir, name)));
+        .filter((name) => ID_PATTERN.test(name) && name !== MAIN_PROFILE_ID && fs.existsSync(profileFile(agentsDir, name)));
     } catch (_) {
       return [];
     }
-    return names.map((id) => readBotDetail(agentsDir, id));
+    return names.map((id) => detail(loadAgentProfile(id, { agentsDir, assetsDir, baseDir, baseAssetsDir })));
   }
 
   function boundChannels(id) {
@@ -172,10 +213,12 @@ export default function defineAgentCommands(
     params: byId,
     handler: (core, value) => {
       const id = value.id || "";
-      if (!id) return main();
+      if (!id || id === MAIN_PROFILE_ID) return main();
       if (!ID_PATTERN.test(id)) throw new Error(`invalid agent id "${id}"`);
-      const file = profileFile(agentsDir, id);
-      return fs.existsSync(file) ? readBotDetail(agentsDir, id) : null;
+      const dir = dirOf(id);
+      return fs.existsSync(dir)
+        ? detail(loadAgentProfile(id, { agentsDir, assetsDir, baseDir, baseAssetsDir }))
+        : null;
     },
   });
 
@@ -184,27 +227,50 @@ export default function defineAgentCommands(
     params: payloadObject,
     handler: (core, value) => {
       const payload = value.payload || {};
-      const id = payload.id || "";
+      const id = payload.id || MAIN_PROFILE_ID;
       const config = pick(payload);
-      const issues = validate(id, payload);
+      const issues = validate(id === MAIN_PROFILE_ID ? "" : id, payload);
       if (issues.length) throw new Error("invalid agent: " + issues.join("; "));
-      if (!id) {
-        fs.mkdirSync(path.dirname(mainFile), { recursive: true });
-        fs.writeFileSync(mainFile, JSON.stringify(config, null, 2));
-        return config;
-      }
-      if (!ID_PATTERN.test(id)) throw new Error(`invalid agent id "${id}"`);
-      // Validate everything before any write: a bad hook must not leave a half-updated profile.
-      const botFiles = validateBotFiles(payload);
-      const botConfig = Object.assign({}, config);
-      delete botConfig.tools; // tools.json is authoritative for bot agents
-      const dir = path.join(agentsDir, id);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(profileFile(agentsDir, id), JSON.stringify(botConfig, null, 2));
-      fs.writeFileSync(path.join(dir, "prompt"), botFiles.prompt);
-      fs.writeFileSync(path.join(dir, "tools.json"), JSON.stringify(botFiles.tools, null, 2));
-      fs.writeFileSync(path.join(dir, "loops.json"), JSON.stringify(botFiles.loops, null, 2));
-      return Object.assign({ id }, botConfig, botFiles);
+
+      // Validate all files before any write: a bad hook must not leave a
+      // half-updated profile.
+      const currentDir = id === MAIN_PROFILE_ID ? mainDir : dirOf(id);
+      const configFile = path.join(currentDir, "config.json");
+      const current = readProfileFiles(currentDir);
+      const files = validateFiles({
+        instructions: payload.instructions !== undefined
+          ? payload.instructions
+          : (current.instructions || undefined),
+        prompt: payload.prompt !== undefined ? payload.prompt : current.prompt,
+        tools: payload.tools !== undefined ? payload.tools : current.tools,
+        loops: payload.loops !== undefined ? payload.loops : current.loops,
+      });
+
+      // tools.json/instructions.md/loops.json are authoritative for every
+      // profile, main included. config.json keeps only scalar route/auth fields.
+      const existing = readConfig(configFile);
+      const stored = Object.assign({}, existing, config);
+      delete stored.tools;
+      delete stored.instructions;
+      delete stored.prompt;
+      delete stored.loops;
+      stored.toolsMode = resolveToolsMode(
+        stored.toolsMode,
+        files.tools,
+        id === MAIN_PROFILE_ID ? "all" : "none"
+      );
+      if (id === MAIN_PROFILE_ID && !stored.name) stored.name = "主智能";
+
+      fs.mkdirSync(currentDir, { recursive: true });
+      fs.writeFileSync(configFile, JSON.stringify(stored, null, 2));
+      const instructionsName = payload.instructions !== undefined || !fs.existsSync(path.join(currentDir, "prompt"))
+        ? "instructions.md"
+        : "prompt";
+      fs.writeFileSync(path.join(currentDir, instructionsName), files.instructions);
+      fs.writeFileSync(path.join(currentDir, "tools.json"), JSON.stringify(files.tools, null, 2));
+      fs.writeFileSync(path.join(currentDir, "loops.json"), JSON.stringify(files.loops, null, 2));
+
+      return Object.assign({ id, toolsMode: stored.toolsMode }, stored, files);
     },
   });
 
@@ -213,15 +279,15 @@ export default function defineAgentCommands(
     params: byId,
     handler: (core, value) => {
       const id = value.id || "";
-      if (!id) throw new Error("the main agent cannot be deleted");
+      if (!id || id === MAIN_PROFILE_ID) throw new Error("the main agent cannot be deleted");
       if (!ID_PATTERN.test(id)) throw new Error(`invalid agent id "${id}"`);
       const usedBy = boundChannels(id);
       if (usedBy.length) throw new Error(`cannot delete agent "${id}": bound to channel ${usedBy.join(", ")}`);
       const file = profileFile(agentsDir, id);
       if (!fs.existsSync(file)) throw new Error(`unknown agent "${id}"`);
-      const dir = path.join(agentsDir, id);
+      const dir = dirOf(id);
       fs.unlinkSync(file);
-      for (const name of BOT_FILES) {
+      for (const name of PROFILE_FILES) {
         const extra = path.join(dir, name);
         if (fs.existsSync(extra)) fs.unlinkSync(extra);
       }

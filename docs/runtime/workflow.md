@@ -90,7 +90,7 @@ workflow 需要**同步拿到每个子代理的最终文本**，而 `parent` 交
 
 - `lib/workflow-runtime` 是纯函数与纯数据模块：`meta` 校验、脚本编译与执行、钩子实现、并发槽、组合子纪律、跨上下文的值物化。它不碰会话、不碰存储，子代理以 `childPort` 注入——与 `lib/todo-state`「机制在 lib、重置时机在 core」同一形状。
 - `core/workflow` 是子域：把 `SubagentRuntime.startChild({ delivery: 'caller' })` 适配成 `childPort`，管理 run 的注册、取消与并发，产出领域事件，并负责把进度记录到运行事实里。
-- `tools/workflow` 是模型侧消费者：参数 schema、提示段落、结果渲染、执行期把 `exec.signal` 桥接成取消。
+- `tools/agent/workflow` 是模型侧消费者：参数 schema、提示段落、结果渲染、执行期把 `exec.signal` 桥接成取消。
 
 ### 4.2 执行环境
 
@@ -260,4 +260,4 @@ agent #<seq> <completed|failed|cancelled>
 ## 9 测试
 
 - `core/jobs/jobs.test.js`：后台作业的落定、失败、取消、超时、重启恢复与通知去重。
-- workflow 的前台/后台路径目前由集成 smoke 覆盖：真实 `jobs` 表 + `createWorkflowService` + `tools/workflow`，验证 job 从 `running` 到 `completed`、结果与通知都到达。`lib/workflow-runtime` 的钩子语义尚无独立测试文件，属于待补项。
+- workflow 的前台/后台路径目前由集成 smoke 覆盖：真实 `jobs` 表 + `createWorkflowService` + `tools/agent/workflow`，验证 job 从 `running` 到 `completed`、结果与通知都到达。`lib/workflow-runtime` 的钩子语义尚无独立测试文件，属于待补项。

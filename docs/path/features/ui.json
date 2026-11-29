@@ -1,0 +1,23 @@
+{
+  "project": "agent",
+  "domain": "ui",
+  "description": "User interfaces: Electron shell and the browser UI.",
+  "features": [
+    {
+      "id": "electron-ui",
+      "name": "Electron Default UI",
+      "description": "Electron client creates a BrowserWindow with a preload bridge; renderer is a standalone web app under ui/web. UI subprojects register in launcher.js.",
+      "status": "pass",
+      "evidence": "ui/electron/main.js, preload.js, ui/electron/package.json; ui/web/index.html + app.js; launcher.js UIS map.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "web-ui-shell",
+      "name": "Web UI shell & session management",
+      "description": "Renderer UI with thread-sidebar (workspaces/sessions tree), chat viewport, trajectory tab, composer, and modals for settings/permissions/models, described by a layout-tree-first spec.",
+      "status": "pass",
+      "evidence": "ui/web/app.js, ui/web/api.js, ui/web/settings.js, ui/web/permissions.js, ui/web/models.js, ui/web/markdown.js, ui/web/styles.css; docs/ui.md layout tree and name table.",
+      "testedAt": "2026-11-05"
+    }
+  ]
+}

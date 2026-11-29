@@ -1,0 +1,4 @@
+{
+  "project": "agent",
+  "description": "A micro AI agent for learning harness engineering: three-layer (core / transport / UI) Electron app with a pluggable tool system, event-sourced storage, and DSH-style context compaction."
+}

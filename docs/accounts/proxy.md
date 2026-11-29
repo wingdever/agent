@@ -72,20 +72,20 @@ proxy 没有入站事件，也不常驻。它被调用一次、做一件事、�
 
 不做「一个 API 一个工具」。飞书的文档、表格、日历、消息加起来几十个接口，全做成 tool 会撑爆工具列表。
 
-做法：`tools/lark/run.js` 只做薄壳，接 `action` + `params`，经 `exec.capabilities.proxy(id)` 取到 proxy 再 `call`。这样 `tools-only-via-capabilities` 规则一行不用改——proxy 从既有的 capabilities 口子进去，而不是在 tools 里新增一条硬依赖。
+做法：`tools/channel/lark/run.js` 只做薄壳，接 `action` + `params`，经 `exec.capabilities["slot.proxy"].proxy(id)` 取到 proxy 再 `call`。这样 `tools-only-via-capabilities` 规则一行不用改——proxy 从运行槽位口子进去，而不是在 tools 里新增一条硬依赖。
 
 薄壳的三条约定：
 
-1. **动作是闭合集合**：`whoami` / `list_proxies` / `doc.read` / `drive.list` / `api`，写死在 registry 的 `enum` 里。新增动作必须改 `proxies/lark/actions.js`（那里同时声明 scope 与 risk），不做「传个 URL 就能调」的开放面。
+1. **动作是闭合集合**：`whoami` / `list_proxies` / `doc.read` / `drive.list` / `api`，写死在 registry 的 `enum` 里。新增动作必须改 `proxies/lark/actions/<domain>.js`（那里同时声明 scope 与 risk，再由 `actions.js` 合并），不做「传个 URL 就能调」的开放面。
 2. **proxy 必须显式或唯一**：只配一个实例时可省略 `proxy`；配多个时必须点名，猜错等于以错误的人的身份写数据。`list_proxies` 只回元数据（id/type/scopes），不碰账号。
 3. **能力缺席就报错**：没有 `exec.capabilities` 的 run（例如未装配插槽的 flow）直接拒绝，不伪造结果。
 
 装配链条（谁 import 谁）：
 
 - `launcher.js` 调 `createProxies()` 装配实例，作为值传给 `createCore({ proxies })`；
-- `core/capabilities.js` 把实例包成 `exec.capabilities`（按 `instanceId` 查，不看顺序）；
+- `core/capabilities.js` 的 `createRuntimeSlots()` 把实例包成 `exec.capabilities` 的槽位句柄（按 `instanceId` 查，不看顺序）；
 - 三个 `runTool` 调用点（node-graph 的 tool-execute、linear、flow）都把 `capabilities` 放进 `exec`；
-- `tools/lark` 只拿到「这次运行实际有哪些 proxy」，看不到 `proxies/` 目录本身——所以 `tools-no-core-internals` 等规则不需要为它开例外。
+- `tools/channel/lark` 只拿到「这次运行实际有哪些 proxy」，看不到 `proxies/` 目录本身——所以 `tools-no-core-internals` 等规则不需要为它开例外。
 
 还有一层与项目无关的门：`user/permissions.json`。`lark` 未登记时默认 `ask`，即每次调用都会先问用户；想放行就显式写 `allow`。
 
@@ -99,7 +99,7 @@ proxy 没有入站事件，也不常驻。它被调用一次、做一件事、�
 | `proxies/lark/` 的 `cli` 实现（`whoami`、`doc.read`、`drive.list`、`api` 逃逸口） | 已落地（M3） |
 | `proxies/lark/` 的 `oauth` 实现（同一动作表，HTTP 直连） | 已落地（M3） |
 | `accounts/auth` 的 `oauthRefresh` 策略（单飞刷新 + 轮换持久化） | 已落地（M3） |
-| 模型侧薄壳 `tools/lark/` + `exec.capabilities` 装配 | 已落地（M3） |
+| 模型侧薄壳 `tools/channel/lark/` + `exec.capabilities` 装配 | 已落地（M3） |
 | 首授权引导（一次同意 → refresh token） | 已落地（M3）：`scripts/oauth-consent.js` |
 | 写动作（`sheet.write` / `doc.create` / `doc.append`） | 已落地（M5）：两条路线同表，risk=write |
 | 改文档内容（`doc.write`：replace / overwrite） | 已落地（M6）：cli 路线，replace=write、overwrite=high |
@@ -140,7 +140,7 @@ proxy 没有入站事件，也不常驻。它被调用一次、做一件事、�
 2. **refresh token 每次成功刷新都会轮换**，而刷新响应只带两个 token 与其寿命，所以落盘是**合并写**而不是覆盖写：清掉 scope 等于把「我到底被批了哪些权限」这条唯一的本地记录扔掉。实测：把 `expiresAt` 改成过期值后跑一次 `calendar.agenda`，access/refresh 两个 token 都轮换，文件里的 `scope`（15 项）、`tokenType`、`obtainedAt` 原样保留。轮换后不落盘，下次启动拿的就是平台已作废的旧 token——所以 `onTokens` 是必需钩子。落点是 `user/oauth/<id>.json`（0600），配置文件里的 refresh token 只当首次引导用，文件更新时以文件为准。
 3. **刷新必须单飞**。三个并发调用同时发现 access token 过期，如果各自刷新就会把 refresh token 轮换三次，只有最后一个有效。实测断言：三个 `headers()` 并发 → 端点只被调一次，三方拿到的都是新 token。
 4. **401 能自愈**：队列收到 401 调 `auth.invalidate()`（只丢 access token，保留 refresh token）→ 重新刷新 → 原调用重试一次。实测记录里第一次请求 `authorized=false`，第二次 `authorized=true`。
-5. **两条路线共用同一张动作表**：`doc.read` / `drive.list` 的 CLI 参数与 HTTP 映射写在 `actions.js` 同一个条目里，scope 与 risk 由 `gate.js` 统一判定，所以 oauth 不可能悄悄比 cli 多做一件事。
+5. **两条路线共用同一张动作表**：`doc.read` / `drive.list` 的 CLI 参数与 HTTP 映射写在同一个域文件条目里，scope 与 risk 由 `gate.js` 统一判定，所以 oauth 不可能悄悄比 cli 多做一件事。
 6. `sheet.read` 的 `token` 接受表格 URL（取最后一个路径段），`sheet` 与 `sheetId` **必须二选一**（两样都缺在起子进程之前就拒绝），`range` 省略即整张表（CLI 会自己裁剪到实际网格），`maxChars` 默认 12 万、上限 100 万——超过就由 CLI 截断并回 `has_more`。
 7. `doc.read` 的 `doc` 既接受裸 token 也接受文档 URL（取最后一个路径段）；`drive.list` 的 page_size 上限 200，且新增 `folder`（接受裸 token 或 `/drive/folder/<token>` URL）与 `pageToken`；`drive.read` 的 `token` 同样是 token 或 URL；`api` 的 path 必须落在 `/open-apis/` 之下。
 8. **oauth 路线上的 `drive.read` 只能读文本**：走 `GET /open-apis/drive/v1/files/<token>/download`，按 UTF-8 严格解码，>256KB 或解码失败（真二进制）直接报 `PLATFORM` 错误，并说明「cli 路线可做转换」。不做「把二进制塞给模型」这种假装成功的事。

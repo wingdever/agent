@@ -1,4 +1,4 @@
-# Feature Dependency Graph (docs/feature_list.json)
+# Feature Dependency Graph (docs/path/feature_list.json)
 
 A directed graph of the agent's features, showing how capabilities depend on and
 compose into one another. Edges point `A --> B` meaning "B depends on / is built

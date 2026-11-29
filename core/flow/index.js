@@ -27,7 +27,7 @@ const DEFAULT_MAX_TOKENS = 4096;
  * @param {object} deps.config core config service
  * @param {object} deps.tools ToolService
  * @param {Function} deps.runTool the tool executor's runTool(tool, args, exec)
- * @param {object} [deps.capabilities] proxy/skill handles exposed to tools
+ * @param {object} [deps.capabilities] runtime slot handles exposed to tools
  * @param {object} [deps.browser] browser service for browser_* tools
  * @param {object} [deps.lsp] LSP service for precise navigation
  */

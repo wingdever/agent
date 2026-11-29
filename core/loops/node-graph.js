@@ -5,20 +5,29 @@
 // scheduling, hooks, turn finalization and the [turn] log.
 
   import { loadNodes } from "./registry.js";
-  import { readLoops } from "./loops-config.js";
   import { TurnError } from "./../turn-error.js";
   import { RequestSpec } from "./../memory/index.js";
 
 const DEFAULT_ENTRY_NODE = "turn-start";
 
+// Bare runs the same graph without persistence, tools or plan/queue side
+// effects. Translation stays on, because it changes what the model sees and
+// what the UI displays, not the loop shape.
+const BARE_HOOKS = Object.freeze([
+  { on: "assemble-input", slot: "before", target: "builtin.translate-input" },
+  { on: "model-call", slot: "after", target: "builtin.translate-output" },
+]);
+
 class NodeGraphEngine {
-  constructor() {
+  constructor({ hooks = [] } = {}) {
     this.nodes = loadNodes();
     this.hooks = {};
     for (const id of this.nodes.keys()) {
       this.hooks[id] = { before: [], after: [], onError: [] };
     }
-    this._wireHooksFromOverlay();
+    // No implicit global overlay: the caller (turn context/profile) names the
+    // hooks. A subagent with an empty entry list therefore stays empty.
+    this._wireHooks(Array.isArray(hooks) ? hooks : []);
   }
 
   /** Clear all hooks and rewire from an explicit entry list. */
@@ -47,10 +56,6 @@ class NodeGraphEngine {
     if (typeof fn !== "function") throw new Error("hook must be a function");
     this.hooks[nodeId][slot].push(fn);
     return this;
-  }
-
-  _wireHooksFromOverlay() {
-    this._wireHooks(readLoops());
   }
 
   async _runNode(nodeId, input, ctx) {
@@ -108,6 +113,8 @@ class NodeGraphEngine {
       core,
       runtime: core.agent,
       agent,
+      mode: inputCtx.mode || null,
+      bare: inputCtx.mode === "bare",
       services: {
         config: core.config,
         model: core.model,
@@ -126,6 +133,7 @@ class NodeGraphEngine {
         store: core.store,
         goals: core.goals,
         mcp: core.mcp,
+        capabilities: core.capabilities,
       },
       emit: onEvent,
       signal: turnHandle.signal,
@@ -144,9 +152,14 @@ class NodeGraphEngine {
       // The inbound message an entry node (e.g. channel-listen) consumes.
       channelMessage: inputCtx.channelMessage || null,
       toolNames: inputCtx.toolNames,
+      identity: inputCtx.identity,
+      instructions: inputCtx.instructions,
       persona: inputCtx.persona,
       autonomy: inputCtx.autonomy,
       activity: inputCtx.activity,
+      provider: inputCtx.provider,
+      translate: inputCtx.translate,
+      profile: agent.profile || null,
       request: new RequestSpec({
         model: inputCtx.model,
         effort: inputCtx.effort,
@@ -185,6 +198,11 @@ class NodeGraphEngine {
   // (docs/runtime/turn-pause.md §4.5).
   async resumeLoop(core, agent) {
     const pause = agent.pause.continueAt;
+    // A resumed turn keeps the profile hooks captured at session creation; it
+    // never reads the environment's current overlay.
+    this._wireHooks(agent.profile && Array.isArray(agent.profile.hooks && agent.profile.hooks.entries)
+      ? agent.profile.hooks.entries
+      : []);
     // Adopted once, here: from now on the turn is a live one.
     agent.pause.continueAt = null;
     const turnRow = pause && pause.step ? pause.step.turnRow : null;
@@ -237,9 +255,18 @@ class NodeGraphEngine {
   async runLoop(core, ctx, agentArg) {
     const agent = agentArg || core.agent.current();
     if (!agent) throw new Error("node-graph: no agent instance for this turn");
-    // A bot agent carries its own orchestration; it replaces the global hooks
-    // for this turn. Without it the global overlay stays in effect.
-    if (Array.isArray(ctx.loops)) this._wireHooks(ctx.loops);
+    const bare = ctx.mode === "bare";
+    // The turn context owns the hook overlay. If it names none, the answer is
+    // empty — never the environment's current agent/loops.json. Bare deliberately
+    // uses only the translation hooks: profile hooks are a persisted-turn feature.
+    const hooks = bare
+      ? BARE_HOOKS
+      : (Array.isArray(ctx.loops)
+        ? ctx.loops
+        : (agent.profile && Array.isArray(agent.profile.hooks && agent.profile.hooks.entries)
+          ? agent.profile.hooks.entries
+          : []));
+    this._wireHooks(hooks);
     const persist = !!(agent.sessionId && core.store);
     const onEvent = ctx.onEvent || (() => {});
     // The instance owns the turn: phase, delivery state and abort all live
@@ -247,11 +274,11 @@ class NodeGraphEngine {
     const startedAt = Date.now();
     const turnHandle = agent.beginTurn({
       emit: onEvent,
-      autonomy: ctx.autonomy,
+      autonomy: bare ? "supervised" : ctx.autonomy,
       effort: ctx.effort,
-      activity: ctx.activity,
+      activity: bare ? "bare-chat" : ctx.activity,
       interactions: core.interactions,
-      claim: ctx.claim || null,
+      claim: bare ? null : (ctx.claim || null),
     });
     const nctx = this._context(core, agent, turnHandle, ctx, onEvent);
 
@@ -260,7 +287,9 @@ class NodeGraphEngine {
     let errorText = null;
     // The entry node is configurable by the orchestration layer. A channel
     // event can start a turn at an activated entry node instead of turn-start.
-    const entryNode = ctx.entryNode || DEFAULT_ENTRY_NODE;
+    // Bare always starts at turn-start; its profile must not inherit channel
+    // entries or profile hooks.
+    const entryNode = bare ? DEFAULT_ENTRY_NODE : (ctx.entryNode || DEFAULT_ENTRY_NODE);
     if (!this.nodes.has(entryNode)) {
       throw new TurnError("node-not-found", "node-graph: unknown entry node '" + entryNode + "'");
     }

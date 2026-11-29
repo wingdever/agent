@@ -1,6 +1,6 @@
 # 节点化 Agent-Loop 引擎（node-graph）
 
-node-graph 是默认 agent-loop 引擎，由 `AGENT_LOOP_ENGINE` 选择，不设该变量时即走此引擎。它与冻结对照引擎 linear 并存，两者共用同一批 core 服务，只差调度方式：linear 是函数式 for 循环，node-graph 是节点 `next` 链调度。
+node-graph 是**唯一生产 agent-loop 引擎**。persisted 是默认 profile；bare 是同一张图的无持久化 profile（`ctx.mode === "bare"`）。`linear` 已删除；任何非生产引擎名称由 `getLoop()` 告警并回落到 `node-graph`。
 
 ## 1. 组成
 
@@ -30,6 +30,22 @@ core/loops/
 | 8 | `decide-next` | 截断/空回复判错；无 tool_calls 时收尾；有 tool_calls 时回到 `pre-step` | `pre-step` / done |
 
 前四个节点每个 turn 各跑一次；**后四个节点构成 step 循环**：`pre-step → model-call → tool-execute → decide-next → pre-step`，直到 `decide-next` 判定无工具调用。步数不设上限，是否继续由模型决定。
+
+### 2.1 bare profile
+
+bare 不新增节点，只把同一张图的副作用关掉：
+
+| 节点 | bare 行为 |
+|---|---|
+| `turn-start` | 不建 turn 行、不占 activeSession、不重置 todo、不选工具；`request.selected=[]` |
+| `assemble-system` | 每轮重新装配，`skills=[]`，不发 `system-prompt` |
+| `pre-step` | 不进入 plan-mode、不压缩、不 claim 队列、不 pause |
+| `model-call` | `persist=false`，不建 step / message / token anchor |
+| `tool-execute` | 模型即使返回 tool_call 也不执行 |
+| `decide-next` | tool_calls 视为终态，直接 `done` |
+| 收尾 | 与 persisted 共用 `[turn]` + `turn-end` |
+
+翻译 hook 仍注册 `builtin.translate-input` / `builtin.translate-output`；profile hooks 一律不继承。
 
 ## 3. 调度器
 
@@ -69,4 +85,4 @@ builtin 节点有完整的 `run()` 与 `next`，但不在默认 next 链上，�
 
 ## 6. 测试
 
-`test/loop-node-graph.test.js` 用同一组输入分别跑 linear 与 node-graph，断言消息序列与事件流一致，覆盖工具调用的 step 循环、翻译开/关、plan-mode、自动压缩。目标是证明 node-graph 是同一能力的另一种调度，不是另一套实现。
+`test/core/bare-profile.test.js` 覆盖 bare 的单请求、无持久化、无 `system-prompt` / `step-start` / `inbox`、stray tool_call 不执行、`AgentRuntime.chat({mode:"bare"})` 路由，以及已删除的 linear 名称回落。persisted 路径的 pause/resume 由 `test/core/turn/turn-pause.test.js` 覆盖。

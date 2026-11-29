@@ -56,12 +56,21 @@ export default function defineChatCommands(rpc, { agentsDir = path.join(PROJECT_
         // for the session (e.g. by the composer's selectors).
         const profile = loadAgentProfile(params.agentId, { agentsDir });
         const options = chatOptions(profile);
+        ctx.profile = profile;
+        ctx.profileId = profile.id;
+        ctx.profileSource = profile.source;
         ctx.identity = options.identity !== undefined ? options.identity : "";
         ctx.persona = options.persona !== undefined ? options.persona : "";
-        ctx.toolNames = options.toolNames !== undefined ? options.toolNames : [];
-        ctx.loops = profile.loops;
+        ctx.instructions = options.instructions !== undefined ? options.instructions : "";
+        // `all` omits toolNames on purpose: clearing the caller field lets the
+        // runtime select the default-visible set at turn start.
+        if (options.toolNames === undefined) delete ctx.toolNames;
+        else ctx.toolNames = options.toolNames;
+        ctx.loops = profile.hooks.mode === "none" ? [] : profile.hooks.entries.slice();
+        if (options.translate !== undefined) ctx.translate = options.translate;
         if (ctx.model === undefined && options.model !== undefined) ctx.model = options.model;
         if (ctx.effort === undefined && options.effort !== undefined) ctx.effort = options.effort;
+        if (ctx.stream === undefined && options.stream !== undefined) ctx.stream = options.stream;
       }
       return core.agent.chat(Object.assign(ctx, { onEvent }));
     },

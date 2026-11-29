@@ -38,12 +38,12 @@
 > "The in-memory, **event-sourced** model … A `Session` is an **append-only log** of typed
 > `SessionEvent`s — the **single source of truth** … The LLM message history is *derived*
 > from the log, never stored separately; replay is re-derivation from the same events."
-> — [docs/subsystems/session.md](../reference/deepseek-harness/docs/subsystems/session.md)
+> — [docs/subsystems/session.md](../../history/reference/deepseek-harness/docs/subsystems/session.md)
 
 > "The package is built on **event sourcing** … everything else — model history, transcripts,
 > telemetry, titles, persistence — derives from that stream. … **Model-visible means logged**:
 > anything that reaches a model request must be reconstructable from the log."
-> — [packages/core/session/README.md](../reference/deepseek-harness/packages/core/session/README.md)
+> — [packages/core/session/README.md](../../history/reference/deepseek-harness/packages/core/session/README.md)
 
 具体到实现，这些东西都是同一份日志的投影：
 
@@ -62,7 +62,7 @@ goal 域同样是事件溯源的（`docs/subsystems/goal.md` 称为 "event-sourc
 
 **不是。** DSH 全仓的架构口号是 **「一切皆插件」**（everything is a plugin）：
 微内核 + 少量抽象服务 + 插件组合
-（[docs/i18n/style-samples.md](../reference/deepseek-harness/docs/i18n/style-samples.md)）。
+（[docs/i18n/style-samples.md](../../history/reference/deepseek-harness/docs/i18n/style-samples.md)）。
 插件、服务、配置、UI 组件并不是事件。
 
 更准确的说法：

@@ -1,7 +1,11 @@
 "use strict";
 
-// Tool registry: scans tools/<name>/registry.json, loads the entry module, and
-// normalizes the model-facing fields plus runtime options.
+// Tool registry: scans tools/<pack>/<tool>/registry.json, loads the entry
+// module, and normalizes the model-facing fields plus runtime options.
+//
+// The first directory level is the toolpack; the second is the tool. A pack
+// directory may also contain shared helpers under lib/ (they have no
+// registry.json and are skipped).
 //
 // A tool name is a slot. More than one package may provide the same slot
 // (notably `bash` one-shot vs persistent); exactly one provider is registered.
@@ -20,6 +24,7 @@ const TOOLS_DIR = path.join(__dirname, "..", "..", "tools");
 // time; changing it takes effect on the next start.
 const TOOLPACKS_FILE = path.join(__dirname, "..", "..", "user", "toolpacks.json");
 const EMPTY_SCHEMA = { type: "object", properties: {}, required: [] };
+const GRANT_TAG = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 
 // mode 描述写特性（权限判定用），group 描述能力分组（UI 分类用），两者互不依赖。
 const MODES = new Set(["read", "write", "both"]);
@@ -30,6 +35,23 @@ const GROUPS = new Set([
 
 function positiveNumber(value) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+// A tool declares the grant tags it needs in registry.json. The shape is
+// validated here; whether a tag has an adapter is checked at execution time by
+// core/capabilities.js, so a typo does not silently grant the legacy full-service
+// `exec`.
+function normalizeRequires(raw, toolName) {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error(`requires of "${toolName}" must be an array`);
+  const tags = [];
+  for (const tag of raw) {
+    if (typeof tag !== "string" || !GRANT_TAG.test(tag)) {
+      throw new Error(`requires of "${toolName}" contains invalid grant tag ${JSON.stringify(tag)}`);
+    }
+    if (!tags.includes(tag)) tags.push(tag);
+  }
+  return tags;
 }
 
 // Read user/toolpacks.json. Shape: { "<package>": { "promptVars": { … } } }.
@@ -59,7 +81,7 @@ function normalizePromptVars(raw) {
 
 // Synthesize the package objects from the selected tools plus the user's
 // toolpacks.json (toolpack.md §1-§3):
-//   - a tool's package is its declared `package`, else its `group`;
+//   - a tool's package is the first-level directory that contains it;
 //   - the package leader is its alphabetically first member, the same rule the
 //     shared prompt section uses for its text;
 //   - package fields (promptSection, promptVarDefaults) come from the leader;
@@ -120,7 +142,8 @@ function chooseProvider(name, candidates, options) {
   if (explicit) {
     const wanted = String(explicit);
     const match = candidates.find((candidate) =>
-      candidate.provider === wanted || candidate.dirName === wanted);
+      candidate.provider === wanted || candidate.dirName === wanted ||
+      candidate.pathName === wanted);
     if (match) return match;
     console.error("[tools] unknown provider \"" + wanted + "\" for tool \"" + name +
       "\"; candidates: " + candidates.map((candidate) => candidate.provider).join(", "));
@@ -134,7 +157,7 @@ function chooseProvider(name, candidates, options) {
   if (preferred.length === 1) return preferred[0];
 
   console.error("[tools] ambiguous providers for tool \"" + name +
-    "\": " + candidates.map((candidate) => candidate.dirName + "(" + candidate.provider + ")").join(", ") +
+    "\": " + candidates.map((candidate) => candidate.pathName + "(" + candidate.provider + ")").join(", ") +
     "; set " + providerEnvKey(name) + " to choose one");
   return preferred[0];
 }
@@ -148,88 +171,111 @@ async function loadTools(options = {}) {
     return new Map();
   }
 
-  for (const entry of dirs) {
-    if (!entry.isDirectory()) continue;
-    const dirName = entry.name;
-    const dir = path.join(TOOLS_DIR, dirName);
-    let reg;
+  for (const packEntry of dirs) {
+    if (!packEntry.isDirectory()) continue;
+    const packName = packEntry.name;
+    const packDir = path.join(TOOLS_DIR, packName);
+    let toolEntries;
     try {
-      reg = JSON.parse(await fs.promises.readFile(path.join(dir, "registry.json"), "utf8"));
+      toolEntries = await fs.promises.readdir(packDir, { withFileTypes: true });
     } catch (_) {
-      continue; // directories without a registry (tools/lib) are not tools
-    }
-    if (!reg || typeof reg !== "object" || typeof reg.name !== "string" || !reg.name.trim()) {
-      console.error("[tools] skip registry without a valid name:", dirName);
       continue;
     }
 
-    if (!MODES.has(reg.mode)) {
-      console.error("[tools] registry without a valid mode (read/write/both):", reg.name);
-    }
-    if (!GROUPS.has(reg.group)) {
-      console.error("[tools] registry without a valid group:", reg.group);
-    }
+    for (const toolEntry of toolEntries) {
+      if (!toolEntry.isDirectory()) continue;
+      const dirName = toolEntry.name;
+      const dir = path.join(packDir, dirName);
+      let reg;
+      try {
+        reg = JSON.parse(await fs.promises.readFile(path.join(dir, "registry.json"), "utf8"));
+      } catch (_) {
+        continue; // pack-level helpers (lib/) are not tools
+      }
+      if (!reg || typeof reg !== "object" || typeof reg.name !== "string" || !reg.name.trim()) {
+        console.error("[tools] skip registry without a valid name:", packName + "/" + dirName);
+        continue;
+      }
+      if (typeof reg.package === "string" && reg.package.trim() && reg.package.trim() !== packName) {
+        console.warn("[tools] registry package \"" + reg.package.trim() +
+          "\" does not match pack directory \"" + packName + "\"; using the directory");
+      }
 
-    const entryFile = reg.entry || "run.js";
-    const resolved = path.resolve(dir, entryFile);
-    if (resolved !== dir && !resolved.startsWith(dir + path.sep)) {
-      console.error("[tools] entry escapes tool directory:", reg.name, entryFile);
-      continue;
-    }
-    let mod;
-    try {
-      // 工具入口是 ESM，只能动态 import；命名空间里可能同时有具名 run 与 default
-      mod = await import(pathToFileURL(resolved).href);
-    } catch (e) {
-      console.error("[tools] load failed:", reg.name, e.message);
-      continue;
-    }
-    const run = mod && (mod.run || (mod.default && mod.default.run));
-    if (typeof run !== "function") {
-      console.error("[tools] missing run():", reg.name);
-      continue;
-    }
+      if (!MODES.has(reg.mode)) {
+        console.error("[tools] registry without a valid mode (read/write/both):", reg.name);
+      }
+      if (!GROUPS.has(reg.group)) {
+        console.error("[tools] registry without a valid group:", reg.group);
+      }
 
-    const provider = typeof reg.provider === "string" && reg.provider.trim()
-      ? reg.provider.trim()
-      : dirName;
-    const priority = typeof reg.priority === "number" && Number.isFinite(reg.priority)
-      ? reg.priority
-      : 0;
-    const tool = {
-      name: reg.name,
-      description: typeof reg.description === "string" ? reg.description : "",
-      parameters: reg.parameters && typeof reg.parameters === "object" ? reg.parameters : EMPTY_SCHEMA,
-      mode: MODES.has(reg.mode) ? reg.mode : "write",   // 缺省按最保守处理
-      group: GROUPS.has(reg.group) ? reg.group : "utility",
-      prompt: typeof reg.prompt === "string" ? reg.prompt : "",
-      promptSection: typeof reg.promptSection === "string" && reg.promptSection.trim()
-        ? reg.promptSection.trim()
-        : "",
-      // Package identity: explicit `package`, else the UI group. The package
-      // object is attached after provider selection (buildToolpacks).
-      packageName: typeof reg.package === "string" && reg.package.trim()
-        ? reg.package.trim()
-        : (GROUPS.has(reg.group) ? reg.group : "utility"),
-      // Package-level fields, valid only on the package leader.
-      promptVarDefaults: normalizePromptVars(reg.promptVarDefaults),
-      timeoutMs: positiveNumber(reg.timeoutMs),
-      concurrencySafe: reg.concurrencySafe === true,
-      defaultVisible: reg.defaultVisible !== false,
-      result: reg.result === "json" ? "json" : "text",
-      provider,
-      run,
-    };
-    const list = candidates.get(reg.name) || [];
-    list.push({ ...tool, reg, dirName, provider, priority });
-    candidates.set(reg.name, list);
+      let requires;
+      try {
+        requires = normalizeRequires(reg.requires, reg.name);
+      } catch (e) {
+        console.error("[tools] invalid requires:", reg.name, e.message);
+        continue;
+      }
+
+      const entryFile = reg.entry || "run.js";
+      const resolved = path.resolve(dir, entryFile);
+      if (resolved !== dir && !resolved.startsWith(dir + path.sep)) {
+        console.error("[tools] entry escapes tool directory:", reg.name, entryFile);
+        continue;
+      }
+      let mod;
+      try {
+        // 工具入口是 ESM，只能动态 import；命名空间里可能同时有具名 run 与 default
+        mod = await import(pathToFileURL(resolved).href);
+      } catch (e) {
+        console.error("[tools] load failed:", reg.name, e.message);
+        continue;
+      }
+      const run = mod && (mod.run || (mod.default && mod.default.run));
+      if (typeof run !== "function") {
+        console.error("[tools] missing run():", reg.name);
+        continue;
+      }
+
+      const provider = typeof reg.provider === "string" && reg.provider.trim()
+        ? reg.provider.trim()
+        : dirName;
+      const priority = typeof reg.priority === "number" && Number.isFinite(reg.priority)
+        ? reg.priority
+        : 0;
+      const tool = {
+        name: reg.name,
+        description: typeof reg.description === "string" ? reg.description : "",
+        parameters: reg.parameters && typeof reg.parameters === "object" ? reg.parameters : EMPTY_SCHEMA,
+        mode: MODES.has(reg.mode) ? reg.mode : "write",   // 缺省按最保守处理
+        group: GROUPS.has(reg.group) ? reg.group : "utility",
+        prompt: typeof reg.prompt === "string" ? reg.prompt : "",
+        promptSection: typeof reg.promptSection === "string" && reg.promptSection.trim()
+          ? reg.promptSection.trim()
+          : "",
+        // Package identity is the first-level pack directory. The package
+        // object is attached after provider selection (buildToolpacks).
+        packageName: packName,
+        // Package-level fields, valid only on the package leader.
+        promptVarDefaults: normalizePromptVars(reg.promptVarDefaults),
+        timeoutMs: positiveNumber(reg.timeoutMs),
+        concurrencySafe: reg.concurrencySafe === true,
+        defaultVisible: reg.defaultVisible !== false,
+        result: reg.result === "json" ? "json" : "text",
+        requires,
+        provider,
+        run,
+      };
+      const list = candidates.get(reg.name) || [];
+      list.push({ ...tool, reg, dirName, packName, pathName: packName + "/" + dirName, provider, priority });
+      candidates.set(reg.name, list);
+    }
   }
 
   const map = new Map();
   for (const [name, list] of candidates) {
     const selected = chooseProvider(name, list, options);
     // Keep only the normalized tool fields on the runtime object.
-    const { reg, dirName, priority, ...tool } = selected;
+    const { reg, dirName, packName, pathName, priority, ...tool } = selected;
     map.set(name, tool);
   }
   buildToolpacks([...map.values()], options.toolpacks || readToolpacks());

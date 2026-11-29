@@ -9,10 +9,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildToolpacks } from "../../../core/tools/registry.js";
+import { buildToolpacks, loadTools } from "../../../core/tools/registry.js";
 import { ToolService } from "../../../core/tools/index.js";
 import { assembleSystemPrompt } from "../../../core/system-prompt.js";
-import { blockedAfter } from "../../../tools/goal/shared.js";
+import { blockedAfter } from "../../../tools/goal/lib/shared.js";
 
 function tool(name, { packageName, group = "utility", section = "", defaults, prompt = "", visible = true } = {}) {
   return {
@@ -40,6 +40,22 @@ function quiet(fn) {
     console.warn = warn;
   }
 }
+
+test("the registry scans tools/<pack>/<tool> and uses the pack directory as the package", async () => {
+  const tools = await loadTools();
+  assert.equal(tools.get("bash").packageName, "shell");
+  assert.equal(tools.get("bash").provider, "persistent");
+  assert.equal(tools.get("create_goal").packageName, "goal");
+  assert.equal(tools.get("todo_write").packageName, "todo");
+  assert.equal(tools.get("browser_click").packageName, "browser");
+  assert.equal(tools.get("web_search").packageName, "web");
+  const packs = [...new Set([...tools.values()].map((item) => item.packageName))].sort();
+  assert.deepEqual(packs, [
+    "agent", "browser", "channel", "code", "deliverable", "fs", "goal",
+    "interaction", "job", "schedule", "shell", "skill", "team", "terminal",
+    "todo", "utility", "web",
+  ]);
+});
 
 test("a tool without an explicit package belongs to its group", () => {
   const tools = [tool("a_read", { group: "fs" }), tool("a_write", { group: "fs" })];

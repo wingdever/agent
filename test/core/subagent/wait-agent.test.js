@@ -4,9 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Agent } from "../../../core/memory/agent.js";
 import { SubagentRuntime } from "../../../core/subagent-runtime.js";
-import waitAgentTool from "../../../tools/wait_agent/run.js";
+import waitAgentTool from "../../../tools/agent/wait_agent/run.js";
 import preStep from "../../../core/loops/nodes/pre-step/run.js";
 import { loadTools } from "../../../core/tools/registry.js";
+import { withGrants } from "../../helpers/grants.js";
 
 function runningAgent(sessionId) {
   const agent = new Agent({ sessionId, persist: false });
@@ -170,15 +171,15 @@ test("a running parent receives a settlement on nextStep", async () => {
 });
 
 test("wait_agent tool serializes timedOut and validates the range", async () => {
-  const ok = await waitAgentTool.run({ timeout_ms: 10000 }, { waitAgent: async () => ({ timedOut: false, pending: 2 }) });
+  const ok = await waitAgentTool.run({ timeout_ms: 10000 }, withGrants({ waitAgent: async () => ({ timedOut: false, pending: 2 }) }, ["delegation.wait"]));
   assert.deepEqual(JSON.parse(ok.text), { timedOut: false });
   assert.equal(ok.meta.pending, 2);
 
-  const tooShort = await waitAgentTool.run({ timeout_ms: 100 }, { waitAgent: async () => ({}) });
+  const tooShort = await waitAgentTool.run({ timeout_ms: 100 }, withGrants({ waitAgent: async () => ({}) }, ["delegation.wait"]));
   assert.equal(tooShort.isError, true);
   assert.match(tooShort.text, /timeout_ms/);
 
-  const unavailable = await waitAgentTool.run({}, {});
+  const unavailable = await waitAgentTool.run({}, withGrants({}, ["delegation.wait"]));
   assert.equal(unavailable.isError, true);
   assert.match(unavailable.text, /unavailable/);
 });

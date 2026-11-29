@@ -50,11 +50,13 @@ plan mode指在执行之前插入一个设计阶段，
 
 ### 驱动来源
 
-`core/loops/linear.js` 与 `core/loops/node-graph.js` 在每轮 `chat()` 入口处根据 activity 同步开关：
+`core/loops/nodes/turn-start/run.js` 在每轮入口按 `agent.turn.activity` 同步计划态：
 
+```js
+if (!bare && session.id) agent.setPlanMode(agent.turn.activity === "plan-mode");
 ```
-planMode.setActive(sessionId, core.activity === "plan-mode");
-```
+
+plan 仍在 NodeGraph 内生效：`pre-step` 负责 `applyPlanExit` 与 `recordHeaderPlanMode`，`model-call` 负责消费通知与拼接 POLICY。
 
 即：选 `plan-mode` 即进入；切到其它 activity 即退出（见 `docs/agent-mode.md` 的 activity 流转说明）。
 
@@ -92,7 +94,7 @@ core 端 `setPlanMode(sessionId, active)` 在状态变更时通过 `_onEvent` �
 DSH 在模式真正跨边界时向模型注入一条插件来源的 user/message 通知（form:notice），仅在"上一轮请求头描述的状态与本次要切换到的状态不同"时才记录，使模型恰好在上下文变化的那一刻被告知一次、绝不冗余。本项目已复刻该习惯：
 - `core/plan-mode.js` 新增 `lastHeaderActive[sessionId]` 快照（对应 DSH 的 `activeAtLastHeader`）：每个 step 请求前由循环调用 `recordHeader` 刷新为当前 `isActive` 值。
 - `setActive` 在状态发生跨边界变化、且 `lastHeaderActive` 已记录（`!== undefined`）且与目标不同时，决定一条通知文本（进入：`The user switched this session to plan mode.`；退出：`The user switched this session back to the default mode.`），暂存进 `pendingNotices`。首轮进入 plan mode 不通知（由 POLICY 段落自身传达），与 DSH 一致。
-- 通知在请求装配点消费（`linear.js` r 循环顶部、`model-request` 节点）：作为 `role:"user"` 追加进 `conv`（位于 user 前缀之后，对应 DSH 的 "after the reusable request prefix"），并以 `message.add` 落库（persist 时），使其随 surface replay 可见；`takeNotices` 取出即清空，保证每轮只推送一次、后续重放由 surface 自带而不重复。
+- 通知在请求装配点消费（`core/loops/nodes/model-call/run.js`）：作为 `role:"user"` 追加进 `conv`（位于 user 前缀之后，对应 DSH 的 "after the reusable request prefix"），并以 `message.add` 落库（persist 时），使其随 surface replay 可见；`takeNotices` 取出即清空，保证每轮只推送一次、后续重放由 surface 自带而不重复。
 - exit_plan_mode 批准退出走 `requestExit`/`applyPendingExit`（narrate:false），不生成通知，模型通过工具结果 `{approved:true}` 文本与下一轮 POLICY 消失感知退出，与 DSH 一致。
 
 ### 注入位置
@@ -108,7 +110,7 @@ POLICY 以 request-scoped 方式拼接进每步请求的 system：
 
 ### 触发
 
-模型调用 `exit_plan_mode` 工具（注册于 `tools/exit_plan_mode/registry.json`，`type: "plan"`）提交计划。`tools/exit_plan_mode/run.js` 的校验与流程：
+模型调用 `exit_plan_mode` 工具（注册于 `tools/interaction/exit_plan_mode/registry.json`，`type: "plan"`）提交计划。`tools/interaction/exit_plan_mode/run.js` 的校验与流程：
 
 - 非计划态调用直接抛错（依赖 `exec.isPlanMode()`）。
 - `plan` 必须是字符串，且匹配 `/^#\s+\S/`——即非空、以 `#` 标题开头；否则抛错。
@@ -197,7 +199,7 @@ UI 侧的 `answerPlanReview(id, payload)`：
 
 ## 与 DSH 契约的对账
 
-DSH 的 `exit_plan_mode` 模型通信契约（来源：`reference/deepseek-harness/docs/subsystems/plan.md` 与 `plan/plan-mode/src/index.ts`）核心条款，逐项核对本项目实现：
+DSH 的 `exit_plan_mode` 模型通信契约（来源：`docs/history/reference/deepseek-harness/docs/subsystems/plan.md` 与 `plan/plan-mode/src/index.ts`）核心条款，逐项核对本项目实现：
 
 | DSH 契约 | 本实现 | 状态 |
 |---|---|---|

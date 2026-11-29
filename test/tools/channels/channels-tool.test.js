@@ -3,8 +3,9 @@
 import test from "node:test";
 import assert from "assert/strict";
 
-import { run } from "../../../tools/channels/run.js";
-import { createCapabilities } from "../../../core/capabilities.js";
+import { run } from "../../../tools/channel/channels/run.js";
+import { createRuntimeSlots } from "../../../core/capabilities.js";
+import { withGrants } from "../../helpers/grants.js";
 import { createChannelManager } from "../../../channels/manager.js";
 import { createChannel as createFakeChannel } from "../../../channels/fake/index.js";
 
@@ -12,7 +13,8 @@ function setup(ids = ["bot"]) {
   const channels = ids.map((id) => createFakeChannel({ instance: { id } }));
   const manager = createChannelManager({ channels });
   manager.setSink({ async runTurn() {} });
-  return { manager, exec: { capabilities: createCapabilities({ channels: manager }) }, channels };
+  const exec = withGrants({ capabilities: createRuntimeSlots({ channels: manager }) }, ["slot.channel"]);
+  return { manager, exec, channels };
 }
 
 test("list reports every configured channel with its status", async () => {
@@ -56,7 +58,7 @@ test("an unknown channel id fails with the known ids", async () => {
 });
 
 test("without a channel capability the tool refuses instead of inventing one", async () => {
-  const exec = { capabilities: createCapabilities() };
+  const exec = withGrants({ capabilities: createRuntimeSlots() }, ["slot.channel"]);
   await assert.rejects(run({ action: "list" }, exec), /channel control is unavailable/);
   await assert.rejects(run({ action: "start" }, exec), /channel control is unavailable/);
 });

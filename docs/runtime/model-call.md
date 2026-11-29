@@ -136,8 +136,7 @@ flowchart LR
 |---|---|---|---|
 | `core/model/index.js` `ModelService.stream` | 转发壳 → `responseProcess.stream` | 由本轮请求目标决定 | 主对话 |
 | `loops/nodes/model-call/run.js` | `services.model.stream` | 目标配置的 `stream` | 节点化主循环的模型请求节点 |
-| `loops/linear.js` | `core.model.stream` | 目标配置的 `stream` | 线性主循环 |
-| `bare-chat.js` | `core.model.stream` | 会话设置 | 无持久化对话 |
+| `loops/node-graph.js` bare profile | `services.model.stream`（经 `model-call`） | 会话设置 | 无持久化单请求 |
 | `compaction-runner.js` `summarizeMessages` | 直接 `stream(...)` | `false` | 上下文压缩摘要生成 |
 
 所有路径最终经 `ModelService.stream` 与 `response-process.stream` 走同一 `finalize`，行为一致。

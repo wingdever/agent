@@ -2,5 +2,9 @@
   "identity": "You are an AI agent powered by DeepSeek Harness.",
   "persona": "",
   "effort": "high",
-  "tools": ["bash", "str_replace_editor"]
+  "tools": [
+    "bash",
+    "str_replace_editor"
+  ],
+  "toolsMode": "selected"
 }

@@ -3,7 +3,7 @@
 // UI-facing storage commands. Only the subset the renderer actually uses is
 // exposed; the rest of Store.run stays internal.
 
-import { resolveWorkspaceFolder } from "./../../context/workspace.js";
+import { resolveWorkspaceFolder } from "./../../context/index.js";
 
 const anyId = { oneOf: [{ type: "string" }, { type: "number" }] };
 const payload = {

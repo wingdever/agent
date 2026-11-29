@@ -1,0 +1,167 @@
+{
+  "project": "agent",
+  "domain": "orchestration",
+  "description": "Orchestration: jobs, team tasks, schedules, goals, todos and plan mode.",
+  "features": [
+    {
+      "id": "team-task-board",
+      "name": "Agent Team — shared task board",
+      "description": "A durable task board shared by every member of a subagent tree, rooted at the tree's top-level session. Tasks carry a whole snapshot: subject, description, status, owner, dependency list, advisory write scopes and a monotonic revision. Mutations use revision CAS; dependencies gate claims; only the Lead reassigns.",
+      "status": "pass",
+      "evidence": "core/team/index.js TeamService createTask/getTask/listTasks/updateTask; schema.js team_tasks table; store.js team.task.create/get/list/count/cas plus revision CAS; core/index.js createCore() wires core.team after core.subagents; docs/runtime/team.md; core/team/team.test.js 8 tests.",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-team-task-create",
+      "name": "team_task_create — add a shared task",
+      "description": "Create one unowned pending task on the shared Team task board. Any member of the subagent tree can add a task, optionally with blocker task ids and advisory workspace-relative write scopes.",
+      "status": "pass",
+      "evidence": "tools/team/team_task_create/registry.json (type control; params subject, description, blocked_by, write_scopes); tools/team/team_task_create/run.js calls exec.team.createTask(); core/team/index.js createTask().",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-team-task-get",
+      "name": "team_task_get — read one shared task",
+      "description": "Read the complete latest value of one shared task, including readiness, owner, revision, blockers and write-scope warnings; deleted tasks remain readable as tombstones.",
+      "status": "pass",
+      "evidence": "tools/team/team_task_get/registry.json (type control; param task_id); tools/team/team_task_get/run.js calls exec.team.getTask(); core/team/index.js getTask()/_view().",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-team-task-list",
+      "name": "team_task_list — list shared tasks",
+      "description": "List shared tasks with status, owner, unowned, readiness filters and cursor/limit paging; deleted tasks are excluded and results include revision, blockers and write-scope warnings.",
+      "status": "pass",
+      "evidence": "tools/team/team_task_list/registry.json (type control; params status, owner, unowned, ready, cursor, limit); tools/team/team_task_list/run.js calls exec.team.listTasks(); core/team/index.js listTasks().",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-team-task-update",
+      "name": "team_task_update — CAS task transition",
+      "description": "Compare-and-set one shared task action using expected_revision: claim, release, edit, set_dependencies, complete, reopen, reassign or delete. Owners and the Lead mutate their tasks; only the Lead reassigns.",
+      "status": "pass",
+      "evidence": "tools/team/team_task_update/registry.json (type control; params task_id, expected_revision, action, subject, description, blocked_by, write_scopes, owner); tools/team/team_task_update/run.js calls exec.team.updateTask(); core/team/index.js updateTask() + store team.task.cas.",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "schedule",
+      "name": "Host scheduled tasks — persisted timing and follow-up delivery",
+      "description": "A Host-level scheduled task persists a rule and a target, arms one timer, and delivers a synthetic user follow-up when due. It supports one-shot, interval, daily/weekly wall-clock, five-field cron and a bounded RRULE subset; targets are this_session, new_once and new. Delivery coalesces missed occurrences to the latest one and never replays the backlog.",
+      "status": "pass",
+      "evidence": "core/schedule/index.js ScheduleService create/list/view/edit/tick/_deliver/_advance; core/schedule/time.js timing parser and bounded occurrence arithmetic; schema.js schedules table; store.js schedule.* ops; core/index.js createCore() wires core.schedule after core.jobs; docs/runtime/schedule.md; core/schedule/schedule.test.js 6 tests.",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-schedule-create",
+      "name": "schedule_create — create a Host scheduled task",
+      "description": "Create a persisted schedule for this_session, new_once or new targets. Timing accepts after/at/every/daily/weekly/cron/rrule; the service validates the rule and resolves target identity.",
+      "status": "pass",
+      "evidence": "tools/schedule/schedule_create/registry.json (type control; params title, prompt, target, timing); tools/schedule/schedule_create/run.js calls exec.schedule.create().",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-schedule-list",
+      "name": "schedule_list — list Host scheduled tasks",
+      "description": "List schedules visible to every session, filtering active versus paused/ended and paging by limit/offset.",
+      "status": "pass",
+      "evidence": "tools/schedule/schedule_list/registry.json (type control; params active, limit, offset); tools/schedule/schedule_list/run.js calls exec.schedule.list().",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-schedule-view",
+      "name": "schedule_view — read one scheduled task",
+      "description": "Read timing, target, committed next occurrence, status, revision and last delivery receipt for one schedule.",
+      "status": "pass",
+      "evidence": "tools/schedule/schedule_view/registry.json (type control; param id); tools/schedule/schedule_view/run.js calls exec.schedule.view().",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-schedule-edit",
+      "name": "schedule_edit — CAS update, pause, resume or delete",
+      "description": "Compare-and-set one scheduled task using expected_revision. Supports title/prompt/timing/target changes and active pause/resume, or permanent delete.",
+      "status": "pass",
+      "evidence": "tools/schedule/schedule_edit/registry.json (type control; params id, action, expected_revision, title, prompt, target, active, timing); tools/schedule/schedule_edit/run.js calls exec.schedule.edit(); core/schedule/index.js edit().",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-create-goal",
+      "name": "create_goal — persisted session goal",
+      "description": "Create a persisted goal with an optional max_goal_rounds cap, intended for long-running objectives. The registry describes automatic continuation rounds, but that driver is not implemented yet (tracked as the pending goal-auto-continue feature).",
+      "status": "pass",
+      "evidence": "tools/goal/create_goal/registry.json (type goal; params objective, max_goal_rounds); tools/goal/create_goal/run.js; core/goals.js createGoalService().create() + header note; schema.js goals table.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-get-goal",
+      "name": "get_goal — read current session goal",
+      "description": "Read the current session goal, including the id and revision that update_goal requires.",
+      "status": "pass",
+      "evidence": "tools/goal/get_goal/registry.json (type goal; no params); tools/goal/get_goal/run.js; core/goals.js get().",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-update-goal",
+      "name": "update_goal — mutate current goal",
+      "description": "Update the current goal by goal_id + revision (optimistic concurrency) with actions edit/pause/resume/complete/blocked, optionally changing objective, max_goal_rounds or blocked_reason. State transitions and revision CAS are real; the DSH goal-round authority driver is not implemented, so the '3 consecutive rounds' rule is a prompt hint only.",
+      "status": "pass",
+      "evidence": "tools/goal/update_goal/registry.json (type goal; params goal_id, revision, action, objective, max_goal_rounds, blocked_reason); tools/goal/update_goal/run.js; core/goals.js update() + header comment 'automatic continuation-round driver is not implemented yet'; test/tools.test.js goal service cases.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-todo-write",
+      "name": "todo_write — replace task list",
+      "description": "Record and update a task list to plan multi-step work and show progress: one todo per concrete step, kept in_progress while active, marked completed as done. The list is replaced on each call and reset at every turn start.",
+      "status": "pass",
+      "evidence": "tools/todo/todo_write/registry.json (type todo; params todos); tools/todo/todo_write/run.js; core/todo-state.js reset(); core/index.js resets todo at turn start; test/tools.test.js todo_write cases.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-exit-plan-mode",
+      "name": "exit_plan_mode — present plan for approval",
+      "description": "Only available in plan mode. Presents a markdown plan for user review; approval exits plan mode, rejection keeps it active and returns the user's feedback in the tool result. Turn pauses on a plan-review event.",
+      "status": "pass",
+      "evidence": "tools/interaction/exit_plan_mode/registry.json (type plan; params plan); tools/interaction/exit_plan_mode/run.js; core/plan-mode.js; core/index.js requestPlanReview()/answerPlanReview(); docs/tool.md 'P5 提前实现'; two test/tools.test.js plan-mode cases are stale.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-calculator",
+      "name": "calculator — arithmetic evaluation (hidden)",
+      "description": "Evaluate an arithmetic expression containing only numbers and +-*/(). Hidden from the model by default (defaultVisible: false), available as an opt-in builtin.",
+      "status": "pass",
+      "evidence": "tools/utility/calculator/registry.json (type builtin; defaultVisible false; params expression); tools/utility/calculator/run.js regex-whitelist + Function evaluation.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-get-current-time",
+      "name": "get_current_time — ISO8601 clock (hidden)",
+      "description": "Return the current date and time as an ISO8601 string. Hidden from the model by default (defaultVisible: false), available as an opt-in builtin; takes no parameters.",
+      "status": "pass",
+      "evidence": "tools/utility/get_current_time/registry.json (type builtin; defaultVisible false; no params); tools/utility/get_current_time/run.js Date().toISOString().",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "goals-and-todos",
+      "name": "Goal & todo tools",
+      "description": "create_goal / get_goal / update_goal (goal service) and todo_write project task state into the session.",
+      "status": "pass",
+      "evidence": "core/goals.js createGoalService(); core/todo-state.js reset(); tools/goal/create_goal, get_goal, update_goal, todo_write registries; schema.js goals table; docs/tool.md 'P2 已实现'.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "plan-mode",
+      "name": "Plan mode & exit_plan_mode",
+      "description": "plan-mode activity puts a session into plan mode; a request-scoped policy is injected each step, and exit_plan_mode shows a markdown plan and blocks until the user approves or gives feedback.",
+      "status": "pass",
+      "evidence": "core/plan-mode.js setActive()/isActive()/POLICY; tools/interaction/exit_plan_mode registry; core/index.js chat() sets planMode from activity==='plan-mode', requestPlanReview()/answerPlanReview()/setPlanMode(); docs/tool.md 'P5 已提前实现 plan 模式'; docs/agent-mode.md. Two test/tools.test.js plan-mode cases are stale against this activity-driven behavior.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "goal-auto-continue",
+      "name": "Goal auto-continue turns",
+      "description": "Planned: goals automatically drive the agent loop to continue working, rather than being passive records.",
+      "status": "pending",
+      "evidence": "docs/tool.md 'P2 已实现 ... goal 自动续轮待做'; core/goals.js currently only provides CRUD service. Design: docs/agents/goal.md (goal service, tools, /goal command, round driver) over the generic turn lifecycle interface in docs/agents/lifecycle.md. Unattended task cycles are a separate category (docs/agents/unattended.md); pusher-worker is one candidate plan (docs/agents/pusher-worker.md) and does not redefine goal.",
+      "testedAt": null
+    }
+  ]
+}

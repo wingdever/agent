@@ -1,8 +1,10 @@
 # arch
 
-项目架构约定与公共层说明。
+项目架构约定与公共层说明。跨层术语（产品能力、工具包、工具权限面、运行槽位）见 [`docs/glossary.md`](docs/glossary.md)。
 
 规则的可执行形态在 `scripts/graph/arch-rules.json`，由 `node scripts/graph/scan.js`（或 `pnpm graph`）求值；本文档是该规则集的设计依据。改动分层边界时，两处同步。
+
+历史评审与改造路线见 [`docs/history/architecture-review.md`](docs/history/architecture-review.md)。该记录是历史快照，不替代本文档的规范地位。
 
 ## 1 分层约定
 
@@ -44,12 +46,14 @@ flowchart LR
 
 ### 1.2 层内边界
 
-- **core 子域不互相窥探实现。** 跨子域只调用对方 `index.js` 的导出；不直接 `require` 对方内部文件（如不从 `core/loops` 直连 `core/context/messages.js`）。子域之间的既有耦合以 `arch-rules.json` 的 `no-static-cycles` 报告为依据，逐条收敛。
-- **唯一允许 core → tools 的位置是 `core/tools/registry.js`。** 它扫描 `tools/*/registry.json` 并按声明加载入口，是插槽契约的实现处；其他任何 core 文件依赖 `tools/` 视为违规。
-- **tools → core 的唯一通道是能力面。** 服务自报 `<domain>.<verb>` 能力标签，`core/capabilities.js` 合并成只读表；装配节点按工具 `registry.json` 的 `requires` 取出子集放进 `exec.capabilities`。工具代码只出现标签，不出现 core 服务类型名，也不 `require` core。新工具因此只需一个目录。
+- **core 子域不互相窥探实现。** 跨子域只调用对方 `index.js` 的导出；不直接 `require` 对方内部文件（如不从 `core/loops` 直连 `core/storage/store.js`）。该边界由 `arch-rules.json` 的 `core-domain-public-api` 规则强制（`scripts/graph/arch-check.js`），当前 allowlist 为空；每个顶层 core 目录必须有 `index.js`。既有耦合继续以 `no-static-cycles` 报告为依据逐条收敛。
+- **core/index.js 是唯一组合根，也是终点。** 只有它可以把各子域、根级共享模块和运行时装配起来；core 内部任何文件不得反向 import `core/index.js`。`core/agent.js`、`core/subagent-runtime.js` 是运行时/组合模块：除运行时模块之间互相依赖外，子域和根级共享模块都不得直接 import 它们，需要时由组合根注入。由 `core-runtime-boundary` 强制。
+- **根级 `core/*.js` 是共享契约，不是子域内部人。** 除组合根 `core/index.js` 外，根级模块访问子域只能走 `<domain>/index.js`；不能直达 `context/messages.js`、`tools/executor.js`、`storage/store.js` 这类内部文件。由 `core-root-public-api` 强制，当前 allowlist 为空。
+- **唯一允许 core → tools 的位置是 `core/tools/registry.js`。** 它扫描 `tools/<pack>/<tool>/registry.json` 并按声明加载入口，是插槽契约的实现处；其他任何 core 文件依赖 `tools/` 视为违规。
+- **tools → core 的唯一通道是工具权限面。** 服务登记 `<domain>.<verb>` 权限标签，`core/capabilities.js` 按标签提供只读 facade；装配节点按工具 `registry.json` 的 `requires` 取出子集放进 `exec.capabilities`。工具代码只出现标签，不出现 core 服务类型名，也不 `require` core。新工具因此只需一个目录。当前所有注册工具都只经权限标签装配，见 `docs/agents/capabilities.md`。
 - **transport 是可替换实现，不是第三层。** HTTP / IPC 位于 `core/transports/`，经 `core/transport.js` 注册表选取。客户端不得假设某个 transport 存在。
 - **ACP / A2A 是边缘适配器，不是新的运行时。** 两者都通过 `AgentRuntime.chat` 驱动同一套 session/turn，只把外部协议映射到内部概念；A2A 的 Task/Context 不反向侵入 `turns` / `messages` 语义（见 `docs/runtime/a2a.md`）。
-- **浏览器是工具能力，不是新的循环。** `core/browser` 只拥有 Chromium 进程与按 `sessionId` 隔离的 `BrowserContext`；`browser_*` 工具通过 `exec.browser` 调用它，不把页面状态写入 `turns` / `messages`（见 `docs/runtime/browser.md`）。
+- **浏览器是工具功能，不是新的循环。** `core/browser` 只拥有 Chromium 进程与按 `sessionId` 隔离的 `BrowserContext`；`browser_*` 工具通过 `exec.browser` 调用它，不把页面状态写入 `turns` / `messages`（见 `docs/runtime/browser.md`）。
 - **client 与 core 的边界是消息，不是模块。** UI 通过 RPC 命令（`<domain>.<verb>`）与事件通道交互；渲染层不得 `require` core 模块，core 也不得引用 UI 文件或类型。
 
 ### 1.3 公共层的判据
@@ -112,7 +116,7 @@ lib/
 **机制在 lib、策略在 core**：
 
 - `todo-state` 只提供按 `sessionId` 的存取与重置原语。重置时机由 core 的 turn-start 节点调用 `reset()` 决定，`todo_write` 工具调用 `set()`。lib 不承载「何时重置」的语义。
-- `workflow-runtime` 只提供脚本机制：`meta` 校验、脚本编译与执行、六个钩子、并发槽、返回值物化。子代理经注入的 `childPort` 交给它；`core/workflow` 负责把子代理委派适配成 `childPort`、管理 run 与取消、发领域事件，`tools/workflow` 负责模型侧参数与渲染。
+- `workflow-runtime` 只提供脚本机制：`meta` 校验、脚本编译与执行、六个钩子、并发槽、返回值物化。子代理经注入的 `childPort` 交给它；`core/workflow` 负责把子代理委派适配成 `childPort`、管理 run 与取消、发领域事件，`tools/agent/workflow` 负责模型侧参数与渲染。
 
 ### 2.3 绝对路径
 
@@ -125,7 +129,7 @@ lib/
 - `lib-is-a-leaf`：`lib/` 不得依赖任何应用层。
 - `tools-no-core-internals`：`tools/` 不得依赖 `core/`，无文件级豁免。
 - `core-tools-only-via-registry`：`core/` 只经 `core/tools/registry.js` 加载 `tools/`。
-- `tools-only-via-capabilities`：`tools/` 只经 `exec.capabilities` 访问业务能力，不出现 core 服务类型名。
+- `tools-only-via-capabilities`：`tools/` 只经 `exec.capabilities` 访问获授权限，不出现 core 服务类型名。
 
 当前求值结果为零违规；任何一条规则出现违规都会使 `pnpm graph` 以非零码退出。
 
@@ -166,7 +170,7 @@ lib/
 
 - `accounts-is-shared`：`accounts/` 是叶子，不得依赖 core / tools / providers / 客户端，也不得依赖它所服务的两个插槽。
 - `channels-no-core-internals` / `proxies-no-core-internals`：两个插槽都只经 transport 的 `POST /api/call` 访问 core，且互不依赖。
-- 插槽只从入口层进入 core：`launcher.js` 装配实例 → `createCore({ proxies })` → `core/capabilities.js` 包成 `exec.capabilities`。tools 只拿到 capability，不 import `proxies/`、`channels/`；core 也不 import 这两个目录。
+- 插槽只从入口层进入 core：`launcher.js` 装配实例 → `createCore({ proxies })` → `core/capabilities.js` 的 `createRuntimeSlots()` 包成运行槽位。tools 只拿到槽位句柄与获授权限，不 import `proxies/`、`channels/`；core 也不 import 这两个目录。
 - 凭据只存在于 `user/`，出了该目录视为泄漏；不得进日志与 `data/store.db`。
 - 事件模式决定部署前提：`ws` 只需出网，`webhook` 必须有公网 HTTPS 入口。云沙箱只能承载前者。
 

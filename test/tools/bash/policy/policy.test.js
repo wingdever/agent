@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCommand } from "../../../../tools/bash/parse/index.js";
-import { evaluate, loadPolicy, decideSimple, baseline, maxDecision } from "../../../../tools/bash/policy/index.js";
+import { parseCommand } from "../../../../tools/shell/bash/parse/index.js";
+import { evaluate, loadPolicy, decideSimple, baseline, maxDecision } from "../../../../tools/shell/bash/policy/index.js";
 
 // A minimal in-memory policy (no file needed for most tests).
 function policyWith(rules, def = "ask") {

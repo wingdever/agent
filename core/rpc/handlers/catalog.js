@@ -1,15 +1,27 @@
 "use strict";
 
 import fs from "fs";
+import path from "path";
 import _mod0 from "./../../skills/index.js";
 const { isUserInvocable, isModelInvocable, isSkillName } = _mod0;
-import { loadNodes } from "./../../loops/registry.js";
-import { listEngineNames, DEFAULT_ENGINE } from "./../../loops/index.js";
-import loopsConfig from "./../../loops/loops-config.js";
+import { loadNodes, listEngineNames, DEFAULT_ENGINE, loopsConfig } from "./../../loops/index.js";
+import { MAIN_PROFILE_ID, loadAgentProfile } from "./../../../lib/agent-profile/index.js";
 
+const ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 const noParams = { type: "object", properties: {}, additionalProperties: false };
+const byProfile = {
+  type: "object",
+  properties: { id: { type: "string" } },
+  additionalProperties: false,
+};
 
-function loopsSnapshot(core) {
+function resolveProfileId(value) {
+  const id = String(value || "").trim() || MAIN_PROFILE_ID;
+  if (!ID_PATTERN.test(id)) throw new Error(`invalid agent id "${id}"`);
+  return id;
+}
+
+function loopsSnapshot(core, { id = MAIN_PROFILE_ID, agentsDir = loopsConfig.DEFAULT_AGENTS_DIR } = {}) {
   const nodesMap = loadNodes();
   const nodes = [];
   const builtins = [];
@@ -20,14 +32,25 @@ function loopsSnapshot(core) {
   const coreNodeIds = nodes.filter((n) => n.type !== "builtin").map((n) => n.id);
   const allNodeIds = nodes.map((n) => n.id);
   const settings = core.config.readSettings();
+  let translateEnabled = !!(settings.translate && settings.translate.enabled);
+  if (id !== MAIN_PROFILE_ID) {
+    try {
+      const profile = loadAgentProfile(id, { agentsDir });
+      translateEnabled = !!(profile.translate && profile.translate.enabled);
+    } catch (_) {
+      // An unreadable bot falls back to its empty overlay; loops.get still
+      // returns the node list so the editor can report the broken profile.
+    }
+  }
   return {
+    id,
     engines: listEngineNames(),
-    currentEngine: process.env.AGENT_LOOP_ENGINE || DEFAULT_ENGINE,
+    currentEngine: DEFAULT_ENGINE,
     defaultEngine: DEFAULT_ENGINE,
     nodes,
     builtins,
-    hooks: loopsConfig.readLoops(),
-    translateEnabledInLinear: !!(settings.translate && settings.translate.enabled),
+    hooks: loopsConfig.readLoops(id, { agentsDir }),
+    translateEnabled,
     coreNodeIds,
     allNodeIds,
   };
@@ -44,7 +67,10 @@ function skillEntry(skill) {
   };
 }
 
-export default function defineCatalogCommands(rpc) {
+export default function defineCatalogCommands(
+  rpc,
+  { agentsDir = loopsConfig.DEFAULT_AGENTS_DIR } = {}
+) {
   rpc.define({
     name: "models.fetch",
     params: {
@@ -125,38 +151,53 @@ export default function defineCatalogCommands(rpc) {
     handler: (core) => core.tools.listFunctions(),
   });
 
-  const loopsView = (core) => {
-    const snapshot = loopsSnapshot(core);
+  const loopsView = (core, id) => {
+    const snapshot = loopsSnapshot(core, { id, agentsDir });
     const { coreNodeIds, allNodeIds, ...view } = snapshot;
     return view;
   };
 
   rpc.define({
     name: "loops.get",
-    params: noParams,
-    handler: (core) => loopsView(core),
+    params: byProfile,
+    handler: (core, params) => loopsView(core, resolveProfileId(params && params.id)),
   });
 
   rpc.define({
     name: "loops.list",
-    params: noParams,
-    handler: (core) => loopsView(core),
+    params: byProfile,
+    handler: (core, params) => loopsView(core, resolveProfileId(params && params.id)),
   });
 
   rpc.define({
     name: "loops.upsert",
     params: {
       type: "object",
-      properties: { payload: { type: "object" } },
+      properties: {
+        id: { type: "string" },
+        payload: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            hooks: { type: "array" },
+          },
+          additionalProperties: false,
+        },
+      },
       required: ["payload"],
       additionalProperties: false,
     },
     handler: (core, params) => {
-      const snapshot = loopsSnapshot(core);
-      const hooks = (params.payload && params.payload.hooks) || [];
+      const payload = params.payload || {};
+      const id = resolveProfileId(params.id || payload.id);
+      if (id !== MAIN_PROFILE_ID && !fs.existsSync(path.join(agentsDir, id, "config.json"))) {
+        throw new Error(`unknown agent "${id}": create the profile before writing its hooks`);
+      }
+      const snapshot = loopsSnapshot(core, { id, agentsDir });
+      const hooks = payload.hooks != null ? payload.hooks : [];
       loopsConfig.validateHooks(hooks, snapshot.coreNodeIds, snapshot.allNodeIds);
-      loopsConfig.writeLoops(hooks);
-      return { ok: true, hooks };
+      loopsConfig.writeLoops(hooks, id, { agentsDir });
+      return { ok: true, id, hooks };
     },
   });
 

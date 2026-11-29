@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import bashPersistent from "../../../tools/bash-persistent/run.js";
+import bashPersistent from "../../../tools/shell/bash-persistent/run.js";
 import { TerminalService } from "../../../lib/terminals/index.js";
+import { withGrants } from "../../helpers/grants.js";
 import { loadTools } from "../../../core/tools/registry.js";
 import toolExecute from "../../../core/loops/nodes/tool-execute/run.js";
 
@@ -16,6 +17,10 @@ function tempDir() {
 
 function cleanup(dir) {
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+function execFor(service, sessionId, cwd, callId) {
+  return withGrants({ sessionId, cwd, callId, terminals: service }, ["terminal.manage", "interaction.approval"]);
 }
 
 function quietLogger() {
@@ -43,7 +48,7 @@ test("persistent bash keeps cwd and exported environment across calls", async ()
   try {
     const first = await bashPersistent.run(
       { command: "pwd" },
-      { sessionId: "persistent-state", cwd: dir, callId: "p1", terminals: service },
+      execFor(service, "persistent-state", dir, "p1"),
     );
     assert.equal(first.meta.kind, "persistent");
     assert.equal(first.meta.cwd, dir);
@@ -51,11 +56,11 @@ test("persistent bash keeps cwd and exported environment across calls", async ()
 
     await bashPersistent.run(
       { command: "cd .. && export DSH_PERSIST_TEST=kept" },
-      { sessionId: "persistent-state", cwd: dir, callId: "p2", terminals: service },
+      execFor(service, "persistent-state", dir, "p2"),
     );
     const second = await bashPersistent.run(
       { command: "pwd; printf '%s\\n' \"$DSH_PERSIST_TEST\"" },
-      { sessionId: "persistent-state", cwd: dir, callId: "p3", terminals: service },
+      execFor(service, "persistent-state", dir, "p3"),
     );
     assert.equal(second.meta.cwd, path.dirname(dir));
     assert.match(second.text, /kept/);
@@ -71,7 +76,7 @@ test("persistent bash reports stdout, stderr and exit status", async () => {
   try {
     const result = await bashPersistent.run(
       { command: "printf 'out\\n'; printf 'err\\n' >&2; false" },
-      { sessionId: "persistent-streams", cwd: dir, callId: "p4", terminals: service },
+      execFor(service, "persistent-streams", dir, "p4"),
     );
     assert.equal(result.text, "out\n[stderr]\nerr\n[exit code: 1]");
     assert.equal(result.meta.exitCode, 1);
@@ -89,7 +94,7 @@ test("a timed out command destroys the shell and the next call starts clean", as
   try {
     const before = await bashPersistent.run(
       { command: "pwd" },
-      { sessionId: "persistent-timeout", cwd: dir, callId: "p5", terminals: service },
+      execFor(service, "persistent-timeout", dir, "p5"),
     );
     assert.equal(before.meta.cwd, dir);
 
@@ -102,7 +107,7 @@ test("a timed out command destroys the shell and the next call starts clean", as
 
     const after = await bashPersistent.run(
       { command: "pwd" },
-      { sessionId: "persistent-timeout", cwd: dir, callId: "p6", terminals: service },
+      execFor(service, "persistent-timeout", dir, "p6"),
     );
     assert.equal(after.meta.cwd, dir);
     assert.equal(after.text.trim(), dir);
@@ -127,7 +132,7 @@ test("an aborted command rejects and does not leave a busy shell", async () => {
 
     const next = await bashPersistent.run(
       { command: "pwd" },
-      { sessionId: "persistent-abort", cwd: dir, callId: "p7", terminals: service },
+      execFor(service, "persistent-abort", dir, "p7"),
     );
     assert.equal(next.text.trim(), dir);
   } finally {
@@ -142,7 +147,7 @@ test("shell options and stdout redirection do not hide the completion marker", a
   try {
     const setE = await bashPersistent.run(
       { command: "set -e; false; echo after" },
-      { sessionId: "persistent-redirect", cwd: dir, callId: "p8", terminals: service },
+      execFor(service, "persistent-redirect", dir, "p8"),
     );
     assert.equal(setE.meta.exitCode, 0);
     assert.equal(setE.text, "after\n");
@@ -150,7 +155,7 @@ test("shell options and stdout redirection do not hide the completion marker", a
     const redirect = path.join(dir, "redirected.txt");
     const hidden = await bashPersistent.run(
       { command: "exec > " + JSON.stringify(redirect) + "; echo hidden" },
-      { sessionId: "persistent-redirect", cwd: dir, callId: "p9", terminals: service },
+      execFor(service, "persistent-redirect", dir, "p9"),
     );
     assert.equal(hidden.meta.exitCode, 0);
     assert.equal(hidden.text, "(no output)");

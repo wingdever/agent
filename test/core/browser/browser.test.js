@@ -9,6 +9,7 @@ import fs from "node:fs";
 import http from "node:http";
 import { BrowserService, buildSnapshotText, findExecutable, isHttpUrl, assertNavigationAllowed } from "../../../core/browser/index.js";
 import { loadTools } from "../../../core/tools/registry.js";
+import { withGrants } from "../../helpers/grants.js";
 
 const FIXTURE = `<!doctype html>
 <html><head><title>Browser Fixture</title></head>
@@ -121,7 +122,7 @@ test("browser_* tools expose refs and operate through the service", async (t) =>
     settings: { headless: true, executablePath, allowPrivateNetwork: true },
   });
   const tools = await loadTools();
-  const exec = { sessionId: "tool-test", browser: service };
+  const exec = withGrants({ sessionId: "tool-test", browser: service }, ["browser.control"]);
   t.after(async () => {
     await service.stop();
     fixture.server.close();

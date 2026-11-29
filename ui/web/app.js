@@ -1,13 +1,38 @@
 "use strict";
 // M0 重构：原 app.js 的 DOMContentLoaded 闭包已拆为多个独立 <script>（见 index.html）。
 // 本文件仅作「装配器」：在 DOMContentLoaded 内：
-//   1. 把 DOM 根引用填入 window.App（各域文件在调用时才取，避免脚本加载期取 DOM）
-//   2. 按依赖顺序调用各域文件的 init* 绑定
+//   1. 按 features.js 注册表补齐缺失的功能脚本并填 DOM 根引用
+//   2. 按注册表顺序注册视图、调用 init* / boot 钩子
 //   3. 定义跨域胶水函数 selectSession（会话切换：渲染消息 + 同步各指示器）
 // 各域函数的实现见 modals.js / sidebar.js / chat-tab.js / trajectory.js /
 // translation-ui.js / composer.js / context-panel.js / compaction-ui.js / state.js。
 
 document.addEventListener("DOMContentLoaded", function () {
+  boot().catch(function (error) {
+    console.error("[app] boot failed:", error);
+  });
+});
+
+function loadScript(src) {
+  return new Promise(function (resolve, reject) {
+    if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
+    var script = document.createElement("script");
+    script.src = src;
+    script.async = false; // 保持注册表顺序
+    script.onload = function () { resolve(); };
+    script.onerror = function () { reject(new Error("UI feature script failed to load: " + src)); };
+    document.body.appendChild(script);
+  });
+}
+
+async function loadFeatureScripts(features) {
+  for (var i = 0; i < features.views.length; i++) {
+    var view = features.views[i];
+    if (view && view.script) await loadScript(view.script);
+  }
+}
+
+async function boot() {
   var App = (window.App = window.App || {});
 
   // ---------- 1) 填充 DOM 根引用 ----------
@@ -32,42 +57,24 @@ document.addEventListener("DOMContentLoaded", function () {
   App.viewHeaderSlot = document.querySelector(".chat-header .view-header-slot");
   App.sessionHeaderControls = document.querySelector(".chat-header .session-header-controls");
 
-  // ---------- 2) 主视图注册（视图名 = index.html 左栏按钮的 data-view） ----------
+  // ---------- 2) 主视图注册（声明在 features.js，视图名 = index.html 左栏 data-view） ----------
   // 会话类页（聊天/轨迹）右槽用常驻的会话控制组，其余页的 header 由各域文件自注册时补上。
-  App.registerView("chat", { title: "聊天", sessionHeader: true });
-  App.registerView("trajectory", { title: "轨迹", sessionHeader: true });
-  App.registerView("terminal", { title: "终端" });
-  App.registerView("channels", { title: "通道" });
-  App.registerView("agents", { title: "智能" });
-  App.registerView("flow", { title: "流程" });
-  App.registerView("models", { title: "模型" });
-  App.registerView("tools", { title: "工具" });
-  App.registerView("skills", { title: "技能" });
-  App.registerView("permissions", { title: "权限" });
-  App.registerView("meta", { title: "本体" });
-  App.registerView("settings", { title: "设置" });
+  var features = window.AppFeatures;
+  if (!features || !Array.isArray(features.views) || !Array.isArray(features.init) || !Array.isArray(features.boot)) {
+    throw new Error("UI feature registry missing: load features.js before app.js");
+  }
+  await loadFeatureScripts(features);
+  features.views.forEach(function (view) {
+    App.registerView(view.name, view);
+  });
 
-  // ---------- 2) 各域 init（DOMContentLoaded 内，DOM 已就绪） ----------
-  App.initTabSwitch();      // modals.js：左栏主视图切换 + 折叠按钮
-  App.initToolDetail();     // modals.js：tool-call 检视器 DOM 缓存
-  App.initArtifactPreview();// modals.js：产物预览 DOM 缓存
-  App.initSidebar();        // sidebar.js：工作区/会话树/回收站/搜索 绑定
-  App.initTerminalPanel();  // terminal-panel.js：终端主视图页
-  App.initChannelsUI();     // channel-ui.js：通道主视图页
-  App.initAgentsUI();       // agent-ui.js：智能配置档页
-  App.initTrajectory();     // trajectory.js：轨迹面板 DOM 缓存
-  App.initGraph();          // graph-ui.js：本体模态框入口（meta-btn）与代码图页
-  App.initPresence();       // context-panel.js：presence/autonomy/activity 绑定
-  App.initRefs();           // composer.js：@ 引用
-  App.initPermissionSelector();
-  App.initModelSelector();
-  App.initEffortSelector();
-  App.initReasoningControl();
-  App.initSwitches();
-  App.initComposer();       // composer.js：发送按钮 / 输入框
-  App.initPauseUi();        // pause-ui.js：暂停 / 继续
+  // ---------- 3) 各域 init（DOMContentLoaded 内，DOM 已就绪） ----------
+  features.init.forEach(function (name) {
+    if (typeof App[name] !== "function") throw new Error("UI init missing: " + name);
+    App[name]();
+  });
 
-  // ---------- 3) 跨域胶水：选择会话 ----------
+  // ---------- 4) 跨域胶水：选择会话 ----------
   // 原闭包内 selectSession（行 2145）：切换 currentSessionId/currentActivity，
   // 重置轨迹缓存，渲染消息与各指示器，同步 plan-mode，清空状态栏。
   App.selectSession = function selectSession(sess, node) {
@@ -93,9 +100,9 @@ document.addEventListener("DOMContentLoaded", function () {
     if (App.input) App.input.focus();
   };
 
-  // ---------- 4) 启动渲染 ----------
-  App.loadWorkspaces();              // sidebar.js：拉取工作区/会话树
-  App.renderStatusBar();             // state.js：初始空态
-  App.renderSessionModeIndicator();  // context-panel.js：启动时按当前模式渲染
-  App.initHeaderCompact();           // composer.js：表头紧凑（覆盖 scheduleHeaderEval 真实实现）
-});
+  // ---------- 5) 启动渲染（声明在 features.js，按注册表顺序执行） ----------
+  features.boot.forEach(function (name) {
+    if (typeof App[name] !== "function") throw new Error("UI boot hook missing: " + name);
+    App[name]();
+  });
+}

@@ -6,9 +6,10 @@ export default async function run(input, ctx) {
   const settings = ctx.services.config.readSettings();
   const request = ctx.request;
   const target = ctx.services.config.resolveTarget({
-    provider: settings.provider,
+    provider: ctx.provider || settings.provider,
     model: request.model || settings.model,
   });
+  request.provider = target.provider;
   request.model = target.model;
   request.baseUrl = target.baseUrl;
   request.apiKey = target.apiKey;

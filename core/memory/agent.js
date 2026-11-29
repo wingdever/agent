@@ -28,6 +28,9 @@ class Agent {
     this.parentSessionId = parentSessionId;
     this.agentName = agentName;
     this.persist = persist === true;
+    // Resolved Agent Profile for the current/last turn. Runtime state, not a
+    // session fact: the durable baseline is sessions.profile_snapshot.
+    this.profile = null;
 
     // Shared services (segment 1).
     this.shared = shared;

@@ -141,8 +141,11 @@ function matchRuntimeRules(files) {
 // directory segment matches every node below the fixed prefix/suffix.
 function expandTarget(target, files) {
   if (!target.includes("*")) return files.includes(target) ? [target] : [];
-  const [prefix, suffix] = target.split("*");
-  return files.filter((f) => f.startsWith(prefix) && f.endsWith(suffix) && !f.slice(prefix.length, f.length - suffix.length).includes("/"));
+  // Each `*` matches one path segment, so `tools/*/*/run.js` means one pack
+  // directory and one tool directory.
+  const pattern = new RegExp("^" + target.split("*").map((part) =>
+    part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*") + "$");
+  return files.filter((f) => pattern.test(f));
 }
 
 function layerOf(rel) {

@@ -4,6 +4,9 @@
 采用pgmicro作为数据库引擎。
 存储路径:"./data/store.db"
 
+DDL 按域拆在 `core/storage/schema/`，启动时直接执行当前结构。开发期不兼容旧库：
+改表结构直接改 DDL，删除旧 `data/store.db` 后从空库重建。
+
 树状关系:
 workspaces[sessions[turns[steps[messages[]]]]]
   
@@ -23,31 +26,7 @@ CREATE TABLE workspaces (
 CREATE INDEX idx_workspaces_updated ON workspaces (updated_at DESC);
 ```
 
-## providers (供应者)
-```sql
-create table providers (
-  id integer primary key,
-  name text not null default 'qiniu',
-  description text,
-  baseurl text,
-  apikey text,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-## models (模型)
-```sql
-create table models (
-  id integer primary key,
-  provider_id integer not null references providers(id) on delete cascade,
-  name text not null default 'conatus-free',
-  description text,
-  fee text default 'free',
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-```
+> 供应者与模型已改由 `user/providers.json` 承载，数据库不再建 `providers` / `models` 表。
 
 ## tools (工具)
 ```sql

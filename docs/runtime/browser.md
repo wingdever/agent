@@ -10,7 +10,7 @@ into page operations and return bounded text snapshots.
 | Layer | Owns |
 | --- | --- |
 | `core/browser/index.js` | Chromium launch, per-session contexts, tab lifecycle, page snapshot, ref allocation, URL guard, screenshots, idle cleanup. |
-| `tools/browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_screenshot`, `browser_tabs` | Schema, one operation per call, model-facing text/meta. |
+| `tools/browser/browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_screenshot`, `browser_tabs` | Schema, one operation per call, model-facing text/meta. |
 | `core/index.js` | Creates `core.browser`; no Chromium starts at boot. |
 | `core/loops/nodes/tool-execute/run.js` | Passes `services.browser` into `runTool` as `exec.browser`. |
 

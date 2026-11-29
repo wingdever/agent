@@ -6,13 +6,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { TerminalService } from "../../../lib/terminals/index.js";
+import { withGrants } from "../../helpers/grants.js";
 import { loadTools } from "../../../core/tools/registry.js";
-import terminalOpen from "../../../tools/terminal_open/run.js";
-import terminalList from "../../../tools/terminal_list/run.js";
-import terminalRead from "../../../tools/terminal_read/run.js";
-import terminalSend from "../../../tools/terminal_send/run.js";
-import terminalSignal from "../../../tools/terminal_signal/run.js";
-import terminalClose from "../../../tools/terminal_close/run.js";
+import terminalOpen from "../../../tools/terminal/terminal_open/run.js";
+import terminalList from "../../../tools/terminal/terminal_list/run.js";
+import terminalRead from "../../../tools/terminal/terminal_read/run.js";
+import terminalSend from "../../../tools/terminal/terminal_send/run.js";
+import terminalSignal from "../../../tools/terminal/terminal_signal/run.js";
+import terminalClose from "../../../tools/terminal/terminal_close/run.js";
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "terminal-tools-test-"));
@@ -27,7 +28,8 @@ function quietLogger() {
 }
 
 function execFor(service, sessionId, cwd, extra = {}) {
-  return { sessionId, cwd, terminals: service, ...extra };
+  const runtime = { terminals: service, ...extra };
+  return withGrants({ sessionId, cwd, ...runtime }, ["terminal.manage", "background.job"]);
 }
 
 async function waitForOutput(service, owner, sessionId, pattern, timeoutMs = 3000) {

@@ -1,0 +1,111 @@
+{
+  "project": "agent",
+  "domain": "policy-storage",
+  "description": "Policy and persistence: permissions, fs policy, storage, context and meters.",
+  "features": [
+    {
+      "id": "permission-gate",
+      "name": "Three-level tool permission gate",
+      "description": "Per-tool allow/ask/deny from user/permissions.json; malformed or missing config fails closed to 'ask'. ask suspends the turn until the user approves via an approval-request event.",
+      "status": "pass",
+      "evidence": "core/permissions.js readPermissions()/permissionFor() with LEVELS set and fallback 'ask'; core/index.js requestApproval()/approve() and tool-call decision branch; user/permissions.json.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "fs-path-policy",
+      "name": "Fine-grained fs path policy for write/edit",
+      "description": "write/edit permissions are narrowed or widened by path-glob rules in user/fs-policy.json; deny wins, first match otherwise, and a broken policy file is ignored.",
+      "status": "pass",
+      "evidence": "core/fs-policy.js readFsPolicy()/resolveFsPermission(); core/index.js resolveFsPermission() call for write/edit; user/fs-policy.json; docs/tool.md.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "event-sourced-storage",
+      "name": "Event-sourced session storage (pgmicro)",
+      "description": "Sessions, turns, steps, messages, calls and compaction events are stored in a single-file pgmicro DB; the model-visible history is a replayed surface projection, with log rows never rewritten.",
+      "status": "pass",
+      "evidence": "core/storage/store.js Store class with session.surface/compaction/message.add/turn.create/step.create; core/storage/schema.js tables incl. compactions, tool_result_prunes, token_anchors, user_jobs; docs/event-sourcing.md; docs/dev/context-compact.md.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "workspace-resolution",
+      "name": "Workspace folder resolution",
+      "description": "Tool cwd is derived from the session's workspace folder; relative folder names (from the web folder picker) are resolved heuristically against cwd/home/parent, falling back to process.cwd().",
+      "status": "pass",
+      "evidence": "core/index.js workspaceFolderCandidates()/resolveWorkspaceFolder()/_resolveCwd(); docs/system-prompt.md {{cwd}} variable description.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "context-compaction",
+      "name": "DSH-style context compaction (/compact)",
+      "description": "Manual /compact condenses older history into one checkpoint message; automatic pressure compaction runs before each model request at 80% of the window, pruning oversized tool results first.",
+      "status": "pass",
+      "evidence": "core/compaction.js (thresholds, checkpoint framing, boundary selection, overflow detection); core/index.js compactSession()/_maybeCompactStep()/_runCompaction()/_pruneToolResults(); docs/context-compact.md; README.md 'Context compaction'; docs/roadmap.md done.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "context-overflow-recovery",
+      "name": "Context-overflow recovery",
+      "description": "When a model request fails due to context overflow, the core attempts a prune/summarize recovery pass and retries once before failing the turn.",
+      "status": "pass",
+      "evidence": "core/index.js chat() overflow retry loop calling _maybeCompactStep({trigger:'context-overflow'}); core/compaction.js isContextOverflowError(); docs/context-compact.md.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "token-meter",
+      "name": "Token metering & usage anchors",
+      "description": "Standardizes provider usage (incl. cached tokens), records per-request usage anchors, and drives the UI context/token indicators.",
+      "status": "pass",
+      "evidence": "core/token-meter.js normalizeUsage()/measure()/anchorFrom(); core/index.js _emitUsage()/_recordTokenAnchor(); schema.js token_anchors table; docs/context-compact.md.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "auto-translate",
+      "name": "Chinese/English auto-translation",
+      "description": "Chinese user input is translated to English before reaching the model; English assistant answers are translated to Chinese for display only. Translations are never persisted, with independent input/output failure policies and timeouts.",
+      "status": "pass",
+      "evidence": "core/translation.js resolveTranslateConfig()/shouldTranslateUser()/shouldTranslateAssistant()/translateText(); core/index.js translation start/done/error events in chat(); docs/translate.md; docs/roadmap.md 'auto-translate MVP (done)'.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "agent-mode-axes",
+      "name": "Agent mode (presence / autonomy / activity)",
+      "description": "Three orthogonal axes: presence (in/out), autonomy (supervised/autonomous, where autonomous auto-denies all ask calls), and activity (9 values: plan-mode/intent-recog/goal-mode/build-code/discuss-doc/research/review-proj/human-learn/diagnose, default research). plan-mode is the only activity that drives the built-in plan-mode mechanism (POLICY injection + exit_plan_mode); the other activities are placeholder enums the model interprets from context. bare-chat is no longer an activity value but a separate session mode (bare/persisted) dispatched by an explicit ctx.mode===\"bare\" signal in core.chat() (not inferred from !sessionId).",
+      "status": "pass",
+      "evidence": "docs/agent-mode.md (9-value activity enum + session-mode layer + per-activity implementation status); core/index.js isAutonomous() checks in requestApproval()/requestUserQuestion()/requestUserJob() and chat() session-mode dispatch; ui.md presence-mode-switch/autonomy-mode-switch/activity-indicator (9 values); composer permission-selector feedback.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "interaction-tools",
+      "name": "Human-in-the-loop interaction tools",
+      "description": "ask_user_question, request_user_job (+ job_list / job_output / job_kill) suspend the turn and emit UI cards; in autonomous mode they resolve without waiting.",
+      "status": "pass",
+      "evidence": "tools/interaction/ask_user_question, tools/interaction/request_user_job, tools/job/job_list, tools/job/job_output, tools/job/job_kill registries; core/index.js requestUserQuestion()/answerQuestions()/requestUserJob()/answerUserJob()/killUserJob(); schema.js user_jobs table; ui.md ask-user-prompt/user-job-request.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "references",
+      "name": "@ reference injection (file / session)",
+      "description": "UI references are resolved into context blocks injected before the question: local file contents (size-capped) or an excerpt of a historical session trajectory.",
+      "status": "pass",
+      "evidence": "core/index.js _resolveReferences(); ui.md ref-btn/ref-chips; docs/data-struct.md session.trajectory storage op.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "effort-selector",
+      "name": "Reasoning effort selector",
+      "description": "Effort levels (off/low/medium/high) map to provider fields (thinking.disabled / reasoning_effort); modelCapabilities resolves supported levels from a local providers.json cache or a live /models fetch.",
+      "status": "pass",
+      "evidence": "core/index.js _stream() effort mapping, modelCapabilities(), fetchProviderModels(); ui.md model-effort-selector/effort-selector; core/network/http/client.js fetchModels().",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "network-tracker",
+      "name": "LLM network capture (nettrack)",
+      "description": "All chat/completions and /models requests are teed to structured + raw JSON capture files under log/network/track/, with sensitive headers redacted and a one-line stdout summary per call.",
+      "status": "pass",
+      "evidence": "core/network/http/client.js postChatCompletions()/fetchModels()/trackCapture(); core/network/http/tracker.js (NETTRACK/NETTRACK_QUIET, data/raw trees, redactHeaders); docs/log.md; docs/http.md.",
+      "testedAt": "2026-11-05"
+    }
+  ]
+}

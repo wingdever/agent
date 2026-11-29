@@ -11,6 +11,7 @@ import { randomUUID } from "crypto";
 import fs from "fs";
 import path from "path";
 import { A2AClient } from "./client.js";
+import { loadMainProfile, persistSessionProfile } from "../../lib/agent-profile/index.js";
 
 export const A2A_ERROR = {
   TASK_NOT_FOUND: -32001,
@@ -327,13 +328,17 @@ export class A2AService {
   async _createSession(instance) {
     const workspace = await this.store.run("workspace.get", { id: instance.workspaceId });
     if (!workspace) throw new A2AError(A2A_ERROR.INVALID_PARAMS, "A2A instance workspace no longer exists");
-    return this.store.run("session.create", {
+    const created = await this.store.run("session.create", {
       workspace_id: workspace.id,
       name: `A2A ${instance.instanceId}`,
       description: `A2A context under ${workspace.folder_path}`,
       activity: "coding",
       kind: "normal",
     });
+    try { await persistSessionProfile(this.store, created.id, loadMainProfile(), { source: "external" }); } catch (e) {
+      console.warn("[profile] A2A session snapshot failed: " + ((e && e.message) || e));
+    }
+    return created;
   }
 
   async _markWorking(task, context) {

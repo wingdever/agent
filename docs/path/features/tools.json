@@ -1,0 +1,167 @@
+{
+  "project": "agent",
+  "domain": "tools",
+  "description": "Tool surface: registry, execution, built-in tools and async job tools.",
+  "features": [
+    {
+      "id": "directory-tool-registry",
+      "name": "Directory-based pluggable tool registry",
+      "description": "Each tools/<pack>/<tool>/ directory declares its interface via registry.json (name, description, parameters, mode, entry, prompt, timeoutMs, defaultVisible); loadTools() scans the pack level, then the tool level, at core startup.",
+      "status": "pass",
+      "evidence": "core/tools/registry.js loadTools() two-level scan; 62 tool dirs under 17 pack dirs, each with registry.json; test/core/tools/toolpacks.test.js 'the registry scans tools/<pack>/<tool>'; docs/tools/tools.md '工具注册机制'.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-execution-pipeline",
+      "name": "Tool validation, execution & result shaping",
+      "description": "Tool calls are JSON-parsed and schema-validated before approval, executed via a normalized run() contract, and their results shaped into model-facing text plus UI/DB-only meta.",
+      "status": "pass",
+      "evidence": "core/tools/executor.js validateToolArgs()/runTool(); core/tools/schema.js validateSchema(); core/tools/result.js errorResult()/normalizeResult(); core/index.js tool-call loop.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-read",
+      "name": "read — line-numbered file read",
+      "description": "Read a UTF-8 text file and return line-numbered content, with optional offset/limit paging. Records a per-session file observation (present at mtime:size, or absent) that write/edit later depend on.",
+      "status": "pass",
+      "evidence": "tools/fs/read/registry.json (params file_path, offset, limit; prompt 'Use the read tool — not shell commands like cat'); tools/fs/read/run.js; core/tools/fs-observe.js record().",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-write",
+      "name": "write — create or replace file",
+      "description": "Create or fully replace a UTF-8 text file. Enforces fs-observation-policy: an existing file must have been read first and the observed version (mtime:size) must still match, otherwise the write is refused.",
+      "status": "pass",
+      "evidence": "tools/fs/write/registry.json (params file_path, content); tools/fs/write/run.js; core/tools/fs-observe.js assertVersion(); test/tools.test.js 'read/write/edit follow fs observation'.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-edit",
+      "name": "edit — literal string replacement",
+      "description": "Edit an existing UTF-8 text file by replacing a literal old_string with new_string, optionally replace_all. Requires a prior present observation; refuses a stale observed version or a missing file.",
+      "status": "pass",
+      "evidence": "tools/fs/edit/registry.json (params file_path, old_string, new_string, replace_all); tools/fs/edit/run.js; core/tools/fs-observe.js; test/tools.test.js 'write rejects a stale observed version'.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-glob",
+      "name": "glob — file path discovery",
+      "description": "Find files (not directories) matching a glob pattern, including hidden and ignored files, in modification-time order. Caps at 100 paths and spills the complete list to a reported file; concurrencySafe, 30s timeout.",
+      "status": "pass",
+      "evidence": "tools/fs/glob/registry.json (params pattern, path; timeoutMs 30000; concurrencySafe true); tools/fs/glob/run.js; tools/fs/lib/ripgrep.js; test/tools.test.js 'glob caps at 100 paths and spills the rest'.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-grep",
+      "name": "grep — ripgrep content search",
+      "description": "Search file contents with a ripgrep regex, returning line-numbered matches grouped by file. Caps at 250 matches and spills the rest; supports an include glob; concurrencySafe, 30s timeout.",
+      "status": "pass",
+      "evidence": "tools/fs/grep/registry.json (params pattern, path, include; timeoutMs 30000; concurrencySafe true); tools/fs/grep/run.js; test/tools.test.js 'grep caps at 250 matches and spills the rest'.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-bash",
+      "name": "bash — shell command execution",
+      "description": "Execute a bash -c command in a fresh shell with optional workdir, returning stdout/stderr and an exit-code marker. 120s default timeout (hard cap 600s, kills the process group), each stream capped to last 64KB with full spill to a file, and an opt-in program/args command gate from user/bash-policy.json that fails closed to ask/deny. No sandbox is implemented.",
+      "status": "pass",
+      "evidence": "tools/shell/bash/registry.json (params description, command, timeoutMs, workdir; timeoutMs 120000); tools/shell/bash/run.js (gate, truncation, timeout, DSH_* env vars); tools/shell/bash/policy/; test/bash-integration.test.js 8 cases; AGENTS.md 'no sandbox'.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-web-search",
+      "name": "web_search — Tavily web search",
+      "description": "Search the web via Tavily, merging up to four queries, and render an optional summary answer plus a list of source URLs. 30s timeout, concurrencySafe; results are marked untrusted and should be followed up with web_fetch.",
+      "status": "pass",
+      "evidence": "tools/web/web_search/registry.json (params queries; timeoutMs 30000; concurrencySafe true); tools/web/web_search/run.js; tools/web/lib/{config,search,tavily,network,trust}.js; docs/tool.md 'P3 已实现'.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-web-fetch",
+      "name": "web_fetch — URL to bounded markdown",
+      "description": "Fetch one HTTP(S) URL under the public-network policy and render the response as bounded markdown/text (HTML converted via turndown), with a 30s timeout. Returns statusCode/truncated in meta.",
+      "status": "pass",
+      "evidence": "tools/web/web_fetch/registry.json (params url; timeoutMs 30000; concurrencySafe true); tools/web/web_fetch/run.js; tools/web/lib/{transport,render,policy,trust}.js; package.json turndown + @joplin/turndown-plugin-gfm.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-ask-user-question",
+      "name": "ask_user_question — suspend for user input",
+      "description": "Ask the user one or more concise questions for confirmation, a choice, or missing information. The turn pauses until the UI answers; in autonomous mode the request resolves without waiting.",
+      "status": "pass",
+      "evidence": "tools/interaction/ask_user_question/registry.json (type interaction; params questions); tools/interaction/ask_user_question/run.js; core/index.js requestUserQuestion()/answerQuestions()/isAutonomous(); test/tools.test.js 'ask_user_question blocks until the UI answers'.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "tool-request-user-job",
+      "name": "request_user_job — delegate real-world task to human",
+      "description": "Delegate a task to the human user; the turn pauses until the user submits a free-text report via an interactive card. Returns the report plus a job_id for later recall via job_output / job_list.",
+      "status": "pass",
+      "evidence": "tools/interaction/request_user_job/registry.json (type interaction; params description, title); tools/interaction/request_user_job/run.js; core/index.js requestUserJob()/answerUserJob(); schema.js user_jobs table; ui.md user-job-request.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "background-jobs",
+      "name": "Background jobs — registry, output ring, completion notice",
+      "description": "Agent-owned background work: a tool starts a job, gets job_... immediately, and the run settles later. Jobs persist status/detail/result/output, keep a 200-line observation ring, notify the owning session with a job-settle follow-up turn, and are marked failed after a restart.",
+      "status": "pass",
+      "evidence": "core/jobs/index.js JobService start/get/list/output/wait/kill/init; schema.js jobs table; store.js job.* ops; core/index.js createCore() wires core.jobs and agent.setJobs(); tools/agent/workflow/run.js run_in_background.",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-job-output",
+      "name": "job_output — read background or user job result/status",
+      "description": "Fetch the result or current status of a background job (`job_...`) or a user job (`ujob_...`). Background jobs return result plus recent output when settled, or a running status with the output tail. Never blocks.",
+      "status": "pass",
+      "evidence": "tools/job/job_output/registry.json (type read; params job_id); tools/job/job_output/run.js branches on exec.jobs for job_* and store.run('userJob.get') for ujob_*; core/jobs/index.js output().",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-job-list",
+      "name": "job_list — list background and user jobs",
+      "description": "List the current session's background jobs (`job_...`) and user jobs (`ujob_...`), each with job_id, status and a short label or description.",
+      "status": "pass",
+      "evidence": "tools/job/job_list/registry.json (type read; no params); tools/job/job_list/run.js reads exec.jobs.list() and store.run('userJob.list', {session_id}).",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-job-kill",
+      "name": "job_kill — cancel a background or user job",
+      "description": "Cancel a background job (`job_...`) by stopping its live run, or recall a pending user job (`ujob_...`). Terminal jobs report their current status instead.",
+      "status": "pass",
+      "evidence": "tools/job/job_kill/registry.json (type read; params job_id); tools/job/job_kill/run.js calls exec.jobs.kill() or core.interactions.killUserJob(); core/jobs/index.js kill().",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-job-wait",
+      "name": "job_wait — bounded wait for a background job",
+      "description": "Wait for a background job to settle, up to timeout_ms (capped at 30000, default 10000). Returns the result and output tail when settled, or a running status with the output tail on timeout.",
+      "status": "pass",
+      "evidence": "tools/job/job_wait/registry.json (type read; params job_id, timeout_ms); tools/job/job_wait/run.js calls exec.jobs.wait(); core/jobs/index.js wait() caps at 30 s.",
+      "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-lib",
+      "name": "Pack-local shared helpers (ripgrep / web / shell / fs / terminal / browser)",
+      "description": "Shared implementation helpers live under each pack: fs/lib (ripgrep, fs-edit), shell/lib (bash gate/output), browser/lib (snapshot formatting), terminal/lib, and web/lib (config, transport, network policy, trust, Tavily client, search, HTML rendering).",
+      "status": "pass",
+      "evidence": "tools/fs/lib/ripgrep.js; tools/fs/lib/fs-edit.js; tools/shell/lib/{bash-gate,bash-output}.js; tools/browser/lib/format.js; tools/web/lib/{config,errors,network,policy,render,search,tavily,transport,trust}.js.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "shell-tool",
+      "name": "Standalone shell tool",
+      "description": "Planned: a dedicated shell feature distinct from the existing bash tool.",
+      "status": "pending",
+      "evidence": "docs/roadmap.md '## shell'; tools/shell/ currently hosts bash + bash-persistent, with no separate shell tool.",
+      "testedAt": null
+    },
+    {
+      "id": "browser-tools",
+      "name": "Browser tools (Playwright Chromium)",
+      "description": "Session-scoped Chromium contexts exposed as browser_navigate/snapshot/click/type/press/screenshot/tabs; ref-based snapshots and a private-network guard without adding a new agent loop.",
+      "status": "pass",
+      "evidence": "core/browser/index.js; tools/browser/browser_*/; docs/runtime/browser.md; node --test core/browser/browser.test.js (5/5).",
+      "testedAt": "2026-11-24"
+    }
+  ]
+}

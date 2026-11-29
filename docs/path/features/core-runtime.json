@@ -1,0 +1,79 @@
+{
+  "project": "agent",
+  "domain": "core-runtime",
+  "description": "Core runtime: loop, chat modes, model access and context assembly.",
+  "features": [
+    {
+      "id": "layered-architecture",
+      "name": "Layered Architecture (core / transport / UI)",
+      "description": "Business logic lives in core/, the UI only renders, and a launcher coordinator wires them together via a transport registry so clients can be swapped.",
+      "status": "pass",
+      "evidence": "launcher.js selects UI from UIS registry (AGENT_UI) and starts transport (AGENT_TRANSPORT); core/index.js exports createCore()/handleCall(); README.md 'Architecture' section.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "acp-bridge",
+      "name": "ACP server adapter over stdio",
+      "description": "Standalone ACP JSON-RPC server that drives the existing Core without changing AgentRuntime: initialize, session/new/list/resume/close/prompt/cancel, streamed session/update and one-shot permission bridging. Electron keeps its private HTTP/IPC transport.",
+      "status": "pass",
+      "evidence": "acp-server.js stdio entry; core/acp/index.js createAcpServer; core/acp/acp.test.js protocol tests; docs/runtime/acp.md; package.json acp script.",
+      "testedAt": "2026-11-24"
+    },
+    {
+      "id": "transport-registry",
+      "name": "Pluggable Transport (http / ipc)",
+      "description": "Core-to-UI communication is abstracted behind a transport registry; http is the default and ipc is an alternative, selected by AGENT_TRANSPORT.",
+      "status": "pass",
+      "evidence": "core/transport.js registers createHttpTransport/createIpcTransport with DEFAULT='http'; core/transports/http.js and core/transports/ipc.js; launcher.js calls startTransport().",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "agent-loop",
+      "name": "Agent Loop (unbounded turn/step)",
+      "description": "One chat() call is one turn of repeating steps; each step is one model request, and the loop continues while the model returns tool_calls with no hardcoded step cap.",
+      "status": "pass",
+      "evidence": "core/index.js chat() 'for (let r = 0; ; r++)' loop, terminates only on no tool_calls or TurnError; docs/behavior.md documents turn/step semantics.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "bare-chat-vs-session",
+      "name": "bare profile vs persisted session modes",
+      "description": "Session-mode layer: core.chat() dispatches by an EXPLICIT ctx.mode === \"bare\" signal (sent by the UI's runBareChat) BEFORE entering NodeGraph; NOT inferred from !sessionId (there are legitimate no-sessionId callers that still need the tool loop). bare is a NodeGraph profile with tools=[] hard-forced, per-request system prompt, in-memory history (bareHistory), no persistence, no plan/todo/queue side effects, but still input/output translation and the shared [turn]/turn-end contract. persisted selects a workspace, persists turns/steps/messages to the DB, supports tool calls, pause/resume and subagent. node-graph is the only production engine; linear has been removed.",
+      "status": "pass",
+      "evidence": "core/agent.js chat() routes ctx.mode===\"bare\" to NodeGraph bare profile; ui/web/app.js runBareChat passes mode:\"bare\"; core/loops/node-graph.js BARE_HOOKS and ctx.bare; docs/runtime/behavior.md \"mode-selector\"; docs/runtime/agent-mode.md session-mode layer.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "streaming-and-nonstreaming",
+      "name": "Streaming & non-streaming model responses",
+      "description": "Core supports SSE streaming (delta tokens, reasoning_content, incremental tool_calls) and non-streaming JSON responses, chosen by settings.stream or per-call override.",
+      "status": "pass",
+      "evidence": "core/index.js _stream() handles both stream and non-stream branches incl. tool_call accumulation and usage reporting; core/network/http/client.js postChatCompletions().",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "provider-config",
+      "name": "Provider / model configuration",
+      "description": "Model providers, base URLs, API keys and model lists come from user/providers.json (not hardcoded); settings.json selects the active provider/model and supplies the default when none is given.",
+      "status": "pass",
+      "evidence": "core/index.js readProvidersFile()/resolveProvider()/resolveDefaultFromProviders()/resolveProvider in chat(); user/providers.json; docs/roadmap.md 'model-provide' done via config.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "system-prompt-assembly",
+      "name": "System prompt assembly (session-first, ordered sections)",
+      "description": "System prompt is assembled once on a session's first turn and frozen thereafter; sections are ordered by a fixed table and tool prompts are injected only for visible tools.",
+      "status": "pass",
+      "evidence": "core/system-prompt.js assembleSystemPrompt()/DEFAULT_IDENTITY; core/index.js chat() systemIsNew branch; docs/system-prompt.md.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "settings-and-function-dispatch",
+      "name": "Settings & unified function dispatch",
+      "description": "A single handleCall() dispatcher routes channel requests (chat, settings, permissions, providers, storage, fs, compact, approvals, planMode, etc.) to core methods, keeping transports thin.",
+      "status": "pass",
+      "evidence": "core/index.js handleCall() switch with cases chat/settings/permissions/providers/storage/fs/compact/approval/answerQuestions/answerPlanReview/planMode/modelCapabilities; exports at file end.",
+      "testedAt": "2026-11-05"
+    }
+  ]
+}

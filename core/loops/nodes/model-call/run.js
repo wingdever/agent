@@ -219,7 +219,7 @@ export default async function run(input, ctx) {
   // A pause request that arrived while the request was in flight is honoured
   // now, before any tool runs (docs/runtime/turn-pause.md §1.1). A response
   // without tool calls ends the turn anyway, so the request is simply cleared.
-  if (agent.pause.requested) {
+  if (!ctx.bare && agent.pause.requested) {
     if (message.tool_calls && message.tool_calls.length > 0) return { output: message, next: "turn-pause" };
     agent.pause.requested = false;
   }

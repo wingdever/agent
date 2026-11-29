@@ -11,7 +11,7 @@ Mode = {
 ```
 - 三轴**正交**，不是平铺枚举。presence 是元状态，跨所有 activity 共享同一套机制。activity 轴现有 **9 个取值**（不含 bare-chat）。
 - `risk` 轴**暂不使用**（避免过度设计，日后若 autonomous 出乱子再考虑加回）。
-- `bare-chat` 不再是 activity，而是独立的**会话模式层（session mode：bare / persisted）**。`core.chat()` 先按**显式信号** `ctx.mode === "bare"` 分发：显式声明 bare 走 `core/bare-chat.js`（不是 loop engine），否则走 persisted 再由 `AGENT_LOOP_ENGINE` 选择 linear / node-graph。**不用 `!sessionId` 推断**（存在无 sessionId 但需工具循环的合法调用方，persist 只控制落库）；UI 的 `runBareChat` 显式传 `mode:"bare"`。bare-chat 不进入 `core/loops/` 注册表，也不是 `AGENT_LOOP_ENGINE` 的取值。
+- `bare-chat` 不再是 activity，而是独立的**会话模式层（session mode：bare / persisted）**。`core.chat()` 先按**显式信号** `ctx.mode === "bare"` 分发：显式声明 bare 走 NodeGraph 的 `mode:"bare"` profile，否则走 persisted profile。**不用 `!sessionId` 推断**（存在无 sessionId 但需工具循环的合法调用方，persist 只控制落库）；UI 的 `runBareChat` 显式传 `mode:"bare"`。`linear` 已删除，任何旧名称都会被 `getLoop()` 回落到 `node-graph`。
 
 ## 各轴语义
 
@@ -46,12 +46,12 @@ Mode = {
 
 | 模式 | 判定 | 行为 |
 |---|---|---|
-| `bare` | `ctx.mode === "bare"` | UI 的 `runBareChat` 显式传此值。无会话 / 不落库 / 无工具（`tools=[]` 硬约束）/ 纯内存历史（`bareHistory`）/ 每轮装配 system prompt；走 `core/bare-chat.js` 的 `runBareChat`，**不是** loop engine。 |
-| `persisted` | 其它情况（含「无 sessionId 但未声明 bare」） | 选定 workspace/会话、落库（sessions/turns/steps/messages）、支持 tool_call；由 `AGENT_LOOP_ENGINE` 选择 `linear` / `node-graph` 引擎执行。 |
+| `bare` | `ctx.mode === "bare"` | UI 的 `runBareChat` 显式传此值。无会话 / 不落库 / 无工具（`tools=[]` 硬约束）/ 纯内存历史（`bareHistory`）/ 每轮装配 system prompt；走 NodeGraph 的 `mode:"bare"` profile（`core.agent.chat` 显式分流）。 |
+| `persisted` | 其它情况（含「无 sessionId 但未声明 bare」） | 选定 workspace/会话、落库（sessions/turns/steps/messages）、支持 tool_call；由 NodeGraph 的 persisted profile 执行。 |
 
 > 判定用显式 `mode` 而非 `!sessionId` 的原因：历史上 `persist = sessionId && store` 只控制是否落库，**工具执行与 sessionId 无关**；存在 `chat()` 无 sessionId 但仍需完整工具循环的调用方（如 `ask_user_question` / `request_user_job` 测试）。若用 `!sessionId` 推断会静默把它们降级为无工具 bare。
 
-- bare 仍做输入/输出翻译并复用 linear 的终止/`[turn]` 日志/`turn-end` 契约，但 `steps=1`、`tools=0`、不持久化。
+- bare 走 NodeGraph，但强制 `tools=[]`、`steps=1`、不持久化、每轮重装 system prompt，并保留输入/输出翻译与统一的 `[turn]` / `turn-end` 契约。
 - UI 用 `isBare()`（由 `currentSessionId` 派生）决定交互路径，并在 bare 的 `chat` 调用里显式附 `mode:"bare"`；bare 下沿用 flat 渲染（`onChatEventFlat`）与内存历史 `bareHistory`。
 - 默认 activity 现为 `research`（schema.js DEFAULT 同步；开发项目不做旧 localStorage `agent.activity` 兼容）。
 

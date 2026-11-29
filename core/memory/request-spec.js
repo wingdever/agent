@@ -9,6 +9,9 @@ class RequestSpec {
     this.messages = opts.messages != null ? opts.messages : null;
     this.planActive = opts.planActive === true;
     this.model = opts.model != null ? opts.model : null;
+    // Resolved provider name; resolve-target fills it from the profile or
+    // settings. It is a routing input, not a credential.
+    this.provider = opts.provider != null ? opts.provider : null;
     this.baseUrl = opts.baseUrl != null ? opts.baseUrl : null;
     this.apiKey = opts.apiKey != null ? opts.apiKey : null;
     this.effort = opts.effort != null ? opts.effort : null;

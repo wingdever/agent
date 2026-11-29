@@ -19,7 +19,7 @@
     }
 
     var state = {
-      main: {}, agents: [], providers: [], toolNames: [], coreNodes: [], allNodes: [],
+      main: {}, agents: [], providers: [], toolNames: [], defaultToolNames: [], coreNodes: [], allNodes: [],
       mainHooks: [], builtins: [], engine: {},
       selectedId: "main", tab: "config", loaded: false,
     };
@@ -43,6 +43,35 @@
       return node;
     }
 
+    function instructionSections(agent) {
+      if (agent && agent.instructionSections && typeof agent.instructionSections === "object") {
+        return agent.instructionSections;
+      }
+      return {
+        preamble: (agent && (agent.instructions || agent.prompt)) || "",
+        policy: "", workflow: "", output: "",
+      };
+    }
+
+    function joinInstructions(parts) {
+      var out = [];
+      var preamble = String(parts.preamble || "").trim();
+      if (preamble) out.push(preamble);
+      [["Policy", "policy"], ["Workflow", "workflow"], ["Output", "output"]].forEach(function (pair) {
+        var body = String(parts[pair[1]] || "").trim();
+        if (body) out.push("## " + pair[0] + "\n\n" + body);
+      });
+      return out.join("\n\n");
+    }
+
+    function toolsModeOf(agent, isMain) {
+      var mode = agent && agent.toolsMode;
+      if (mode === "none" || mode === "selected" || mode === "all") return mode;
+      var tools = agent && Array.isArray(agent.tools) ? agent.tools : [];
+      if (tools.length) return "selected";
+      return isMain ? "all" : "none";
+    }
+
     function selected() {
       if (state.selectedId === "main") return Object.assign({ id: "main", name: "主智能", isMain: true }, state.main);
       if (state.selectedId === "__new__") return null;
@@ -62,7 +91,12 @@
         state.main = (results[0] && results[0].main) || {};
         state.agents = (results[0] && results[0].agents) || [];
         state.providers = results[1] || [];
-        state.toolNames = (results[2] || []).map(function (tool) { return tool.name; }).filter(Boolean);
+        var toolCatalog = results[2] || [];
+        state.toolNames = toolCatalog.map(function (tool) { return tool.name; }).filter(Boolean);
+        state.defaultToolNames = toolCatalog
+          .filter(function (tool) { return tool && tool.defaultVisible !== false; })
+          .map(function (tool) { return tool.name; })
+          .filter(Boolean);
         var loopsData = results[3] || {};
         var nodes = loopsData.nodes || [];
         state.coreNodes = nodes.filter(function (node) { return node.type !== "builtin"; }).map(function (node) { return node.id; });
@@ -96,7 +130,7 @@
       mainItem.type = "button";
       if (state.selectedId === "main") mainItem.classList.add("active");
       mainItem.appendChild(el("span", "agents-list-name", "主智能（默认）", "agents-list-name"));
-      mainItem.appendChild(el("span", "agents-list-id", "agent/config.json", "agents-list-id"));
+      mainItem.appendChild(el("span", "agents-list-id", "agents/main/config.json", "agents-list-id"));
       mainItem.addEventListener("click", function () {
         state.selectedId = "main";
         render();
@@ -186,13 +220,35 @@
         effortInput.appendChild(option);
       });
       var toolsInput = input("textarea", "agent-tools-input", "agents-textarea", agent && Array.isArray(agent.tools) ? agent.tools.join("\n") : "");
-      toolsInput.placeholder = isMain
-        ? "每行一个工具名，留空表示全部工具"
-        : "每行一个工具名，留空表示无工具（bot 预设不继承主档工具）";
       toolsInput.rows = 6;
-      var promptInput = input("textarea", "agent-prompt-input", "agents-textarea", agent && agent.prompt);
-      promptInput.placeholder = "bot 预设的系统提示正文：角色、边界、输出格式";
-      promptInput.rows = 10;
+      var initialToolsMode = toolsModeOf(agent, isMain);
+      var toolsModeBox = el("div", "agents-radio-group", null, "agent-tools-mode");
+      var toolsModeRadios = {};
+      [["none", "空集：不配置任何工具"], ["selected", "选集：只启用下面列出的工具"], ["all", "全集：全部默认可见工具"]].forEach(function (pair) {
+        var radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "agent-tools-mode";
+        radio.value = pair[0];
+        radio.checked = pair[0] === initialToolsMode;
+        toolsModeRadios[pair[0]] = radio;
+        var label = el("label", "agents-radio");
+        label.appendChild(radio);
+        label.appendChild(document.createTextNode(pair[1]));
+        toolsModeBox.appendChild(label);
+      });
+      var instructionParts = instructionSections(agent);
+      var preambleInput = input("textarea", "agent-instructions-preamble", "agents-textarea", instructionParts.preamble);
+      preambleInput.placeholder = "可选：三段之外的通用说明；兼容旧版未分块的 instructions";
+      preambleInput.rows = 4;
+      var policyInput = input("textarea", "agent-instructions-policy", "agents-textarea", instructionParts.policy);
+      policyInput.placeholder = "Policy：这个 agent 特有的硬规则、禁区、升级条件";
+      policyInput.rows = 5;
+      var workflowInput = input("textarea", "agent-instructions-workflow", "agents-textarea", instructionParts.workflow);
+      workflowInput.placeholder = "Workflow：稳定流程；超过一屏建议下沉到 skill";
+      workflowInput.rows = 7;
+      var outputInput = input("textarea", "agent-instructions-output", "agents-textarea", instructionParts.output);
+      outputInput.placeholder = "Output：引用格式、字段、路径、长度上限等硬性输出形状";
+      outputInput.rows = 4;
 
       var hooksBox = el("div", "agents-hooks", null, "agents-hooks");
       var topologyHost = el("div", null, null, "agents-topology");
@@ -270,21 +326,47 @@
         ["provider", providerInput],
         ["模型", modelInput],
         ["推理等级", effortInput],
+        ["工具范围", toolsModeBox],
         ["工具白名单", toolsInput],
       ];
       if (!isMain) configFields.unshift(["id", idInput]);
       var promptFields = [
         ["identity", identityInput],
         ["persona", personaInput],
+        ["instructions · 前置说明", preambleInput],
+        ["instructions · Policy", policyInput],
+        ["instructions · Workflow", workflowInput],
+        ["instructions · Output", outputInput],
       ];
-      if (!isMain) promptFields.push(["prompt（bot 预设）", promptInput]);
-      var toolsHint = el("div", "agents-hint", "可用工具名：" + (state.toolNames.join("、") || "（无）"), "agents-tools-hint");
+      var toolsHint = el("div", "agents-hint", "", "agents-tools-hint");
+      function currentToolsMode() {
+        var checked = toolsModeBox.querySelector("input[name='agent-tools-mode']:checked");
+        return checked ? checked.value : initialToolsMode;
+      }
+      function syncToolsMode() {
+        var mode = currentToolsMode();
+        toolsInput.disabled = mode !== "selected";
+        if (mode === "all") {
+          toolsInput.placeholder = "全集由系统解析，不需要填写工具名";
+          toolsHint.textContent = "全集：全部默认可见工具（" + state.defaultToolNames.length + " 个），随工具注册表变化。默认可见工具：" + (state.defaultToolNames.join("、") || "（无）");
+        } else if (mode === "none") {
+          toolsInput.placeholder = "空集：模型看不到任何工具";
+          toolsHint.textContent = "空集：本轮不配置任何工具。";
+        } else {
+          toolsInput.placeholder = "每行一个工具名，只启用列出的工具";
+          toolsHint.textContent = "选集：仅列出的工具可用。可用工具名：" + (state.toolNames.join("、") || "（无）");
+        }
+      }
+      Object.keys(toolsModeRadios).forEach(function (mode) {
+        toolsModeRadios[mode].addEventListener("change", syncToolsMode);
+      });
+      syncToolsMode();
       configFields.forEach(function (pair) {
         var row = el("div", "agents-field", null, "agents-field");
         row.appendChild(el("span", "agents-field-label", pair[0], "agents-field-label"));
         row.appendChild(pair[1]);
         configPanel.appendChild(row);
-        if (pair[1] === toolsInput && !isMain) configPanel.appendChild(toolsHint);
+        if (pair[1] === toolsInput) configPanel.appendChild(toolsHint);
       });
       promptFields.forEach(function (pair) {
         var row = el("div", "agents-field", null, "agents-field");
@@ -293,9 +375,7 @@
         promptPanel.appendChild(row);
       });
       promptPanel.appendChild(el("div", "agents-hint",
-        isMain
-          ? "identity 与 persona 注入系统提示；主档是全局默认。"
-          : "identity 作为该预设的系统提示第一段；persona 与 prompt 会拼接后注入。",
+        "identity 定义身份与权限；persona 只负责口吻；instructions 分 Policy / Workflow / Output，空块不注入。",
         "agents-prompt-hint"));
 
       var topologyRow = el("div", "agents-field", null, "agents-field");
@@ -333,21 +413,29 @@
           name: nameInput.value.trim(),
           identity: identityInput.value,
           persona: personaInput.value,
+          instructions: joinInstructions({
+            preamble: preambleInput.value,
+            policy: policyInput.value,
+            workflow: workflowInput.value,
+            output: outputInput.value,
+          }),
           provider: providerInput.value,
           model: modelInput.value.trim(),
           effort: effortInput.value,
-          tools: toolsInput.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean),
+          toolsMode: currentToolsMode(),
+          tools: currentToolsMode() === "selected"
+            ? toolsInput.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean)
+            : [],
         };
         var hooks = collectHooks();
         var request;
         if (isMain) {
-          // 主档的 hooks 存在 agent/loops.json，由 loops.upsert 写；config 仍走 agent.upsert。
+          // 主档的 hooks 存在 agents/main/loops.json，由 loops.upsert 写；config/tools/instructions 走 agent.upsert。
           request = window.AgentClient.call("agent.upsert", { payload: payload }).then(function (saved) {
             return window.AgentClient.call("loops.upsert", { payload: { hooks: hooks } }).then(function () { return saved; });
           });
         } else {
           payload.id = isNew ? idInput.value.trim() : agent.id;
-          payload.prompt = promptInput.value;
           payload.loops = hooks;
           request = window.AgentClient.call("agent.upsert", { payload: payload });
         }
@@ -377,7 +465,7 @@
         actions.appendChild(remove);
       }
       editorEl.appendChild(actions);
-      editorEl.appendChild(el("div", "agents-hint", "主档存 agent/config.json 与 agent/loops.json；其它代理存 agents/<id>/{config.json,prompt,tools.json,loops.json}。配置只在新的平台会话生效，已有会话继续使用原有 system prompt。", "agents-hint"));
+      editorEl.appendChild(el("div", "agents-hint", "主档存 agents/main/，通用基座存 agent/，其它代理存 agents/<id>/；二者均为 {config.json,instructions.md,tools.json,loops.json} 同构结构。配置只在新的平台会话生效，已有会话继续使用原有 system prompt。", "agents-hint"));
     }
 
     function render() {

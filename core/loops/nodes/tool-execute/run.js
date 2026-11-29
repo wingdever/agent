@@ -6,7 +6,8 @@
 import { permissionFor } from "./../../../permissions.js";
 import _mod0 from "./../../../fs-policy.js";
 const { resolveFsPermissionForPaths, fsPathsForTool } = _mod0;
-import { validateToolArgs, runTool, createDeferContext } from "./../../../tools/executor.js";
+import { validateToolArgs, runTool, createDeferContext } from "./../../../tools/index.js";
+import { createToolGrants } from "./../../../capabilities.js";
 import { errorResult, modelContent } from "./../../../../lib/tool-result/index.js";
 import { runProgram } from "./../../../../lib/code-runner/index.js";
 
@@ -29,6 +30,12 @@ export default async function run(input, ctx) {
   const response = ctx.step.response;
   const persist = session.persist;
 
+  // Bare hard-forces tools=[]; a model that emits a tool_call anyway must not
+  // turn it into an execution. decide-next treats it as a terminal answer.
+  if (ctx.bare === true) {
+    return { output: response, next: "decide-next" };
+  }
+
   if (!response.tool_calls || !response.tool_calls.length) {
     return { output: response, next: "decide-next" };
   }
@@ -36,10 +43,12 @@ export default async function run(input, ctx) {
   const parentChatCtx = {
     toolNames: ctx.toolNames,
     model: ctx.request.model,
+    provider: ctx.request.provider,
     effort: ctx.request.effort,
     stream: ctx.request.stream,
     activity: agent.turn.activity,
     autonomy: agent.turn.autonomy,
+    profile: ctx.profile || agent.profile || null,
   };
 
   // Nested calls may only reach the tools the model could see in this round.
@@ -51,7 +60,7 @@ export default async function run(input, ctx) {
 
   let nestedSeq = 0;
 
-  // Every tool execution gets the same capability bag. The callId and signal
+  // Every tool execution starts from the same assembly bag. The callId and signal
   // differ so approvals, delegation and cancellation stay attributed correctly.
   const makeExec = ({ callId, name, signal, tool = null, allowRunCode = false, nestedCall }) => {
     const delegation = services.subagents ? {
@@ -97,7 +106,7 @@ export default async function run(input, ctx) {
       onEvent: ctx.emit,
     }) : null;
 
-    return {
+    const fullExec = {
       cwd: ctx.cwd,
       signal,
       sessionId: session.id,
@@ -141,6 +150,23 @@ export default async function run(input, ctx) {
             }),
         }),
       } : {}),
+      ...(nestedCall ? { nested: true } : {}),
+    };
+
+    if (!tool) return fullExec;
+
+    // Every tool sees only base execution context plus the grants it declared.
+    // The full bag above is used solely to build those narrow facades.
+    return {
+      cwd: fullExec.cwd,
+      signal: fullExec.signal,
+      sessionId: fullExec.sessionId,
+      callId: fullExec.callId,
+      toolName: fullExec.toolName,
+      tool: fullExec.tool,
+      agent: fullExec.agent,
+      deferContext: fullExec.deferContext,
+      capabilities: createToolGrants({ requires: tool.requires, services, agent, runtime: fullExec }),
       ...(nestedCall ? { nested: true } : {}),
     };
   };

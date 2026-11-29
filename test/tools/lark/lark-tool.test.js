@@ -2,8 +2,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { run, ACTIONS } from "../../../tools/lark/run.js";
-import { createCapabilities } from "../../../core/capabilities.js";
+import { run, ACTIONS } from "../../../tools/channel/lark/run.js";
+import { createRuntimeSlots } from "../../../core/capabilities.js";
+import { withGrants } from "../../helpers/grants.js";
 
 function fakeProxy(id = "me") {
   const calls = [];
@@ -21,7 +22,7 @@ function fakeProxy(id = "me") {
 }
 
 function execWith(...proxies) {
-  return { capabilities: createCapabilities({ proxies }) };
+  return withGrants({ capabilities: createRuntimeSlots({ proxies }) }, ["slot.proxy"]);
 }
 
 test("whoami uses the only configured proxy without naming it", async () => {
@@ -70,7 +71,7 @@ test("unknown actions are refused before any proxy is resolved", async () => {
 });
 
 test("a run without the capability says so instead of faking a result", async () => {
-  await assert.rejects(run({ action: "whoami" }, {}), /no proxy capability in this run/);
+  await assert.rejects(run({ action: "whoami" }, {}), /no slot.proxy grant in this run/);
 });
 
 test("an unknown proxy id surfaces the known ids", async () => {

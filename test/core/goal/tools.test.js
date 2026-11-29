@@ -9,16 +9,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHarness } from "./harness.js";
+import { createToolGrants } from "../../../core/capabilities.js";
 
 function agentFor(h, { parentSessionId = null, turn = null } = {}) {
   return { sessionId: h.session.id, parentSessionId, turn };
 }
 
 function execFor(h, agent, toolName) {
+  const tool = h.core.tools.get(toolName);
   return {
     agent,
-    goals: h.goals,
-    tool: h.core.tools.get(toolName),
+    tool,
+    capabilities: createToolGrants({
+      requires: tool.requires,
+      services: { goals: h.goals },
+      agent,
+    }),
   };
 }
 

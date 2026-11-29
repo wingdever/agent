@@ -3,12 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runProgram } from "../../../lib/code-runner/index.js";
-import runCodeTool from "../../../tools/run_code/run.js";
+import runCodeTool from "../../../tools/utility/run_code/run.js";
 import toolExecute from "../../../core/loops/nodes/tool-execute/run.js";
 import { loadTools } from "../../../core/tools/registry.js";
 import { resolveExecutorMode, selectForExecutor } from "../../../core/executor-mode.js";
 import { assembleSystemPrompt } from "../../../core/system-prompt.js";
 import { renderToolSdk } from "../../../lib/tool-sdk/index.js";
+import { withGrants } from "../../helpers/grants.js";
 
 test("run_code is registered but hidden from the native default set", async () => {
   const tools = await loadTools();
@@ -22,7 +23,7 @@ test("run_code validates code, description and timeout args", async () => {
   const calls = [];
   const ok = await runCodeTool.run(
     { code: "inspect('hi')", description: "say hi", timeoutMs: 0 },
-    { runCode: async (request) => { calls.push(request); return { text: "ok" }; } },
+    withGrants({ runCode: async (request) => { calls.push(request); return { text: "ok" }; } }, ["code.run"]),
   );
   assert.equal(ok.text, "ok");
   assert.equal(calls[0].timeoutMs, 120000);
@@ -31,15 +32,15 @@ test("run_code validates code, description and timeout args", async () => {
   const capped = [];
   await runCodeTool.run(
     { code: "inspect('hi')", description: "cap", timeoutMs: 999999 },
-    { runCode: async (request) => { capped.push(request); return { text: "ok" }; } },
+    withGrants({ runCode: async (request) => { capped.push(request); return { text: "ok" }; } }, ["code.run"]),
   );
   assert.equal(capped[0].timeoutMs, 600000);
 
-  const empty = await runCodeTool.run({ code: " ", description: "x" }, { runCode: async () => ({}) });
+  const empty = await runCodeTool.run({ code: " ", description: "x" }, withGrants({ runCode: async () => ({}) }, ["code.run"]));
   assert.equal(empty.isError, true);
   assert.match(empty.text, /code/);
 
-  const unavailable = await runCodeTool.run({ code: "x", description: "x" }, {});
+  const unavailable = await runCodeTool.run({ code: "x", description: "x" }, withGrants({}, []));
   assert.equal(unavailable.isError, true);
   assert.match(unavailable.text, /unavailable/);
 });

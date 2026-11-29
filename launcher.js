@@ -22,7 +22,7 @@ import { startTransport } from "./core/transport.js";
 
 const AGENT_UI = process.env.AGENT_UI || "electron";
 const TRANSPORT = process.env.AGENT_TRANSPORT || "http";
-const LOOP_ENGINE = process.env.AGENT_LOOP_ENGINE || "node-graph";
+const LOOP_ENGINE = "node-graph";
 const channelListeners = [];
 
 const channelHealthTimers = [];
@@ -180,16 +180,20 @@ app.whenReady()
       runTurn: async (message, emit, context = {}) => {
         const sessionId = await sessions.resolve(message);
         const capabilities = (context.channel && context.channel.capabilities) || {};
+        const profile = profileFor(message.instanceId);
         return core.agent.chat(Object.assign({
           sessionId,
           messages: message.messages,
           onEvent: emit,
           inputSource: `channel:${message.type}:${message.instanceId}`,
+          profile,
+          profileId: profile.id,
+          profileSource: profile.source,
           // A channel that can render a button card may wait for a click.
           // Platforms without that affordance would otherwise hang an `ask`
           // tool forever, so they stay autonomous and auto-deny.
           autonomy: capabilities.canPromptUser === true ? "supervised" : "autonomous",
-        }, chatOptions(profileFor(message.instanceId))));
+        }, chatOptions(profile)));
       },
       interact: async (interaction) => {
         return applyInteraction(core, interaction);
@@ -240,11 +244,14 @@ app.on("before-quit", async () => {
   if (channels) await channels.stopAll();
   for (const listener of channelListeners) { if (listener && listener.closeHistory) listener.closeHistory(); }
   stopAllListeners();
-  if (core && core.browser) await core.browser.stop();
-  if (core && core.lsp) await core.lsp.disposeAll();
-  if (core && core.mcp) core.mcp.close();
   if (server && server.close) server.close();
-  if (core && core.store && core.store.close) {
-    try { await core.store.close(); } catch (_) { /* 忽略关闭错误 */ }
+  // Core owns service cleanup in reverse construction order. The launcher only
+  // stops inbound channels, writes snapshots, and closes the transport.
+  if (core && typeof core.dispose === "function") {
+    try {
+      await core.dispose();
+    } catch (e) {
+      console.error("[launcher] core dispose failed:", (e && e.message) || e);
+    }
   }
 });

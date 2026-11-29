@@ -1,23 +1,30 @@
 # mode-selector (session mode layer: bare / persisted)
-`core.chat()` 先在**选择 loop engine 之前**按**显式信号** `ctx.mode === "bare"` 分发：命中 → bare，否则 → persisted。bare 是会话模式，不是 activity，也不是 `AGENT_LOOP_ENGINE` 的取值（不进 `core/loops/` 注册表）。
+
+`core.chat()` 在进入 loop 之前按**显式信号** `ctx.mode === "bare"` 分流：命中 → NodeGraph 的 bare profile，否则 → NodeGraph 的 persisted profile。bare 是会话模式，不是 activity，也不是第二个 engine。
+
 判定用显式 `mode` 而非 `!sessionId`：`persist = sessionId && store` 只控制落库，工具执行与 sessionId 无关；存在无 sessionId 但需完整工具循环的合法调用方，不能用「无会话」推断 bare。UI 的 `runBareChat` 显式传 `mode:"bare"`。
 
-## bare (bare-chat)
-if caller explicitly passes mode:"bare" (UI: not select session/workspace)
-entry: core/bare-chat.js runBareChat() — NOT a loop engine
-no persistence: not save, history kept in memory only (bareHistory, UI passes full messages)
-no tool_call: tools=[] hard-forced by core (does not rely on UI passing toolNames:[])
-system prompt assembled per request (no DB read, no cache, not shown)
-still does input/output translation + linear termination/[turn] log/turn-end contract (steps=1, tools=0)
-continously interact (flat render via onChatEventFlat)
-## persisted (turn-step)
-should select session/workspace (sessionId present)
-agent-loop: user_input start one turn and loop steps
-loop engine chosen ONLY in this branch: AGENT_LOOP_ENGINE -> linear / node-graph
-save in database
-support tool_call
-continously interact
-request-time: aftern finish all tool-call then request model
+## bare (NodeGraph bare profile)
+
+- no persistence: 不写 turn/step/message，历史只在 UI 的 `bareHistory`
+- no tools: `tools=[]` 由 profile 硬约束，模型即使返回 tool_call 也不执行
+- one request: `steps=1`，无 step 循环
+- system prompt: 每轮重新装配，不读库、不缓存、不发 `system-prompt` 事件
+- translation: 输入/输出翻译照常走 `builtin.translate-input` / `builtin.translate-output`
+- events: `done` + `turn-end` 与 persisted 共用同一终态契约
+- no plan-mode / todo / claim / nextStep 队列
+- UI 仍用 flat 渲染 `onChatEventFlat`
+
+## persisted (NodeGraph persisted profile)
+
+- 选定 workspace/session，落库 sessions/turns/steps/messages
+- 支持 tool_call 与多 step 循环
+- 支持 hooks、pause/resume、subagent、channel 入口
+- 同一 `[turn]` 日志与 `turn-end` 终态契约
+
+## engine
+
+`node-graph` 是唯一生产引擎。`linear` 已删除；`getLoop()` 对任何非生产名称告警并回落 `node-graph`，`AGENT_LOOP_ENGINE` 不再是生产开关。
 
 # model-selector
 when no model supply or select use model in user/providers.json
@@ -28,7 +35,7 @@ while has_next_user_input():              -- turn
     step = 0
     while true:               -- step
         response = request(history)       -- 每次都要重新请求
-        history.append(response.message)  
+        history.append(response.message)
 
         if response.tool_calls is empty:
             break                         -- 本 turn 结束
@@ -62,6 +69,3 @@ reason is one of:
 
 Abnormal ends emit `turn-end {status, reason, steps, tools, durationMs, error}`
 instead of `done`, so a failed turn is never rendered as an answer.
-        
-
-

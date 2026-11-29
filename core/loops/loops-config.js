@@ -1,47 +1,52 @@
 "use strict";
 
-// agent/loops.json: the main agent's hook overlay for the node-graph engine.
-//
-// The file is a FLAT array of hook entries: [ { on, slot, target }, ... ].
-// Array order is execution order. Only hooks are stored; node definitions and
-// the next chain live in core/loops/nodes/* registry.json (read-only).
-//
-// This module depends only on fs/path so it never forms a circular dependency
-// with the engine, registry or core index.
-
 import fs from "fs";
 import path from "path";
 import { fileURLToPath as __fileURLToPath } from "node:url";
 import { dirname as __pathDirname } from "node:path";
 const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
 
+// The generic base agent/loops.json is empty by default: hooks are
+// profile-owned, never a code-level fallback every subagent inherits. The main
+// profile hooks live in agents/main/loops.json; a bot's hooks live in
+// agents/<id>/loops.json.
+const DEFAULT_PROFILE_ID = "main";
+const DEFAULT_AGENTS_DIR = path.join(__dirname, "..", "..", "agents");
+const PROFILE_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
-const LOOPS_FILE = path.join(__dirname, "..", "..", "agent", "loops.json");
+// Translation is a user-facing feature of the main profile. It is written
+// explicitly to agents/main/loops.json; no implicit code default exists.
+const DEFAULT_HOOKS = [];
 
-// Repo default: keep node-graph behavior identical to the former
-// settings.translate.enabled gating (translate on by default). Builtin node
-// ids are prefixed "builtin." (see core/loops/builtins/*/registry.json).
-const DEFAULT_HOOKS = [
-  { on: "assemble-input", slot: "before", target: "builtin.translate-input" },
-  { on: "model-call", slot: "after", target: "builtin.translate-output" },
-];
+function normalizeProfileId(profileId) {
+  const id = String(profileId || DEFAULT_PROFILE_ID).trim();
+  if (!PROFILE_ID_PATTERN.test(id)) throw new TypeError(`invalid agent profile id "${id}"`);
+  return id;
+}
 
-// Read the overlay. A missing/broken file falls back to the repo default so the
-// engine keeps its default translate behavior without migration/compat code.
-function readLoops() {
+function profileLoopsFile(profileId = DEFAULT_PROFILE_ID, { agentsDir = DEFAULT_AGENTS_DIR } = {}) {
+  return path.join(agentsDir, normalizeProfileId(profileId), "loops.json");
+}
+
+const LOOPS_FILE = profileLoopsFile(DEFAULT_PROFILE_ID);
+
+// A missing/broken file is an empty overlay. It must not silently re-enable
+// translation for every child agent.
+function readLoops(profileId = DEFAULT_PROFILE_ID, options = {}) {
   try {
-    const data = JSON.parse(fs.readFileSync(LOOPS_FILE, "utf8"));
-    return Array.isArray(data) ? data : DEFAULT_HOOKS.slice();
+    const data = JSON.parse(fs.readFileSync(profileLoopsFile(profileId, options), "utf8"));
+    return Array.isArray(data) ? data : [];
   } catch (_) {
-    return DEFAULT_HOOKS.slice();
+    return [];
   }
 }
 
 // Persist the whole hooks array (overall replace, not incremental). No
 // validation here: callers validate first (see validateHooks).
-function writeLoops(hooksArray) {
-  fs.mkdirSync(path.dirname(LOOPS_FILE), { recursive: true });
-  fs.writeFileSync(LOOPS_FILE, JSON.stringify(hooksArray, null, 2));
+function writeLoops(hooksArray, profileId = DEFAULT_PROFILE_ID, options = {}) {
+  const file = profileLoopsFile(profileId, options);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(hooksArray, null, 2));
   return hooksArray;
 }
 
@@ -85,6 +90,24 @@ function validateHooks(hooksArray, coreNodeIds, allNodeIds) {
   return hooksArray;
 }
 
-const __exports = { LOOPS_FILE, DEFAULT_HOOKS, readLoops, writeLoops, validateHooks };
-export { LOOPS_FILE, DEFAULT_HOOKS, readLoops, writeLoops, validateHooks };
+const __exports = {
+  LOOPS_FILE,
+  DEFAULT_HOOKS,
+  DEFAULT_PROFILE_ID,
+  DEFAULT_AGENTS_DIR,
+  profileLoopsFile,
+  readLoops,
+  writeLoops,
+  validateHooks,
+};
+export {
+  LOOPS_FILE,
+  DEFAULT_HOOKS,
+  DEFAULT_PROFILE_ID,
+  DEFAULT_AGENTS_DIR,
+  profileLoopsFile,
+  readLoops,
+  writeLoops,
+  validateHooks,
+};
 export default __exports;

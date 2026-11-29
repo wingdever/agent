@@ -8,7 +8,7 @@
 // message is re-delivered, and every re-delivery runs the turn again.
 
 import { classifyError } from "./../../accounts/errors.js";
-import { sessionIdFor } from "./../session-namespace.js";
+import { createAdmission } from "./admission.js";
 
 /**
  * @param {Object} options
@@ -26,14 +26,16 @@ export function createInboundPipeline({
   dedupe = null,
   maxInFlightPerSession = 1,
   onError = null,
+  policy = null,
 } = {}) {
   if (typeof runTurn !== "function") throw new TypeError("runTurn must be a function");
   if (typeof project !== "function") throw new TypeError("project must be a function");
 
   /** @type {Map<string, {items: Object[], active: number, drain: Promise<void>|null}>} */
   const sessions = new Map();
-  const stats = { accepted: 0, duplicates: 0, turns: 0, failures: 0 };
+  const stats = { accepted: 0, duplicates: 0, refused: 0, turns: 0, failures: 0 };
   const waiters = [];
+  const admission = createAdmission({ dedupe, policy });
 
   function sessionState(sessionId) {
     let state = sessions.get(sessionId);
@@ -51,18 +53,15 @@ export function createInboundPipeline({
    * @returns {{accepted: boolean, reason?: string, sessionId?: string}}
    */
   function handle(message) {
-    if (!message || typeof message !== "object") throw new TypeError("handle requires a message object");
-    if (!message.eventId) throw new TypeError("inbound message requires eventId");
-    if (!message.conversationKey) throw new TypeError("inbound message requires conversationKey");
-
-    if (dedupe && !dedupe.claim(message.eventId)) {
-      stats.duplicates++;
-      return { accepted: false, reason: "duplicate" };
+    const decision = admission.admit(message);
+    if (!decision.accepted) {
+      if (decision.reason === "duplicate") stats.duplicates++;
+      else stats.refused++;
+      return { accepted: false, reason: decision.reason };
     }
-
-    const sessionId = message.sessionId || sessionIdFor(message);
+    const sessionId = decision.sessionId;
     const state = sessionState(sessionId);
-    state.items.push({ ...message, sessionId });
+    state.items.push(decision.message);
     stats.accepted++;
     schedule(sessionId, state);
     return { accepted: true, sessionId };

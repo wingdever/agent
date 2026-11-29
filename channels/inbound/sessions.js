@@ -16,6 +16,7 @@
 
 import fs from "fs";
 import path from "path";
+import { profileFor, persistSessionProfile } from "../../lib/agent-profile/index.js";
 
 /**
  * @param {Object} options
@@ -97,6 +98,12 @@ export function createSessionBinder({ store, file = null, workspaceFolder = null
       name: `${message.type || "channel"} · ${message.instanceId || "?"} · ${key.split(":").pop()}`,
       activity: "chat",
     });
+    try {
+      await persistSessionProfile(store, created.id, profileFor(message.instanceId), { source: "channel" });
+    } catch (e) {
+      // Snapshot persistence is a baseline, not a reason to drop a channel
+      // message. The runtime still applies the resolved profile on first turn.
+    }
     bindings.set(key, created.id);
     persist();
     return created.id;

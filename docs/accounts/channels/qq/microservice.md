@@ -122,7 +122,7 @@ core 侧的订阅器收到消息后，按 `instanceId` 找到对应 agent，直�
 
 - `agentId` 由 core 按 `instanceId` 从配置中解析（沿用 `channel.setAgent` 的绑定规则），channel 服务不传这个参数。
 - 不传 `sessionId` 让 agent 以 transient 模式运行（`persist: false`），QQ 正文不写进 core 的 store。会话上下文由 core 的 SQLite 只读 reader 按 `conversationKey` 提供。
-- `mode: "bare"` 不在方案内：bare 无工具、不使用 store（`core/bare-chat.js:5`），会让 QQ 的审批卡与提问卡失去意义。
+- `mode: "bare"` 不在方案内：bare 无工具、不使用 store（NodeGraph bare profile），会让 QQ 的审批卡与提问卡失去意义。
 
 从这条消息之后，turn 的执行与 channel 服务无关——它跑在 core 的 node-graph 里。
 

@@ -5,7 +5,7 @@ import compactionRunner from "./../compaction-runner.js";
 import tokenAnchor from "./../token-anchor.js";
 import { prepareUserInput } from "./../user-input/index.js";
 import { resolveWorkspaceFolder } from "./workspace.js";
-import { cleanMessage } from "./messages.js";
+import { cleanMessage } from "./../message-shape.js";
 import translation from "./../translation.js";
 
 // Context service: system prompt assembly, input references, request-message
@@ -135,4 +135,7 @@ class ContextService {
 
 const __exports = { ContextService };
 export { ContextService };
+// Subdomain entry: workspace resolution is consumed by RPC and other
+// subdomains through this file, not through workspace.js directly.
+export { isDirectory, workspaceFolderCandidates, resolveWorkspaceFolder } from "./workspace.js";
 export default __exports;

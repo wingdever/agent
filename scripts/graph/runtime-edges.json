@@ -14,8 +14,8 @@
       "from": "core/loops/index.js",
       "code": "require(modPath)",
       "kind": "dynamic",
-      "reason": "loadEngine() probes core/loops/<name>/index.js then core/loops/<name>.js; default engine is node-graph, linear is the frozen reference engine",
-      "targets": ["core/loops/node-graph.js", "core/loops/linear.js"]
+      "reason": "loadEngine() probes core/loops/<name>/index.js then core/loops/<name>.js; node-graph is the only production engine",
+      "targets": ["core/loops/node-graph.js"]
     },
     {
       "id": "loop-nodes",
@@ -38,8 +38,8 @@
       "from": "core/tools/registry.js",
       "code": "require(resolved)",
       "kind": "dynamic",
-      "reason": "loadTools() scans tools/*/registry.json and requires each declared entry (default run.js)",
-      "targets": ["tools/*/run.js"]
+      "reason": "loadTools() scans tools/<pack>/<tool>/registry.json and requires each declared entry (default run.js)",
+      "targets": ["tools/*/*/run.js"]
     }
   ]
 }

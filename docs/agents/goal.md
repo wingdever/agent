@@ -196,7 +196,7 @@ Continue working toward the objective in this same session. Treat the current wo
 | 配置 | 位置 | 默认 | 含义 |
 |---|---|---|---|
 | `defaultMaxGoalRounds` | `user/goal.json`，由 goal 模块读取 | `256` | `create_goal` 未指定上限时的轮次上限 |
-| `blockedAfterConsecutiveRounds` | goal 工具包（`user/toolpacks.json` 的 `goal.promptVars`，默认值在 `tools/create_goal/registry.json`） | `3` | 接纳轮里模型可自行 block 的最小轮数；同一数字写进系统提示 |
+| `blockedAfterConsecutiveRounds` | goal 工具包（`user/toolpacks.json` 的 `goal.promptVars`，默认值在 `tools/goal/create_goal/registry.json`） | `3` | 接纳轮里模型可自行 block 的最小轮数；同一数字写进系统提示 |
 
 `blockedAfterConsecutiveRounds` 属于 goal **工具包**而不是 goal 服务：它同时决定提示段里的数字与工具执行时的下限校验，两处读同一份值，因此不会出现"提示说能 block、执行却不允许"。工具包的规则见 `docs/tools/toolpack.md`。
 

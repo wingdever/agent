@@ -1,7 +1,7 @@
 "use strict";
 
 import responseProcess from "./../response-process.js";
-import { fetchModels } from "./../network/http/client.js";
+import { fetchModels } from "./../network/index.js";
 
 // Model service: the only place that talks to a provider. All calls receive an
 // explicit target ({ model, baseUrl, apiKey, effort }).

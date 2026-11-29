@@ -177,15 +177,15 @@
 | **agents-editor** | 右侧编辑区：标题 + agents-tabs + 三个面板 + 共享页脚 |
 | **agents-tabs** | 配置 / 提示词 / 流程图三 tab 条（agents-tab*） |
 | **agents-tab*** | 单个标签：配置 / 提示词 / 流程图；切换只显隐面板，不重建 DOM |
-| **agents-config-panel** | 配置面板：id（非主档）/ 名称 / provider / 模型 / 推理等级 / 工具白名单 |
-| **agents-prompt-panel** | 提示词面板：identity / persona，非主档另有 prompt；底部说明哪些字段实际注入系统提示 |
+| **agents-config-panel** | 配置面板：id（非主档）/ 名称 / provider / 模型 / 推理等级 / 工具范围三态（空集 / 选集 / 全集）/ 工具白名单 |
+| **agents-prompt-panel** | 提示词面板：identity / persona / instructions；instructions 分前置说明、Policy、Workflow、Output 四个输入框，空块不注入 |
 | **agents-graph-panel** | 流图面板：节点流图只读预览 + hooks 编辑表；主档另含恢复默认 hooks |
 | **agents-topology** | 节点流图预览：复用 loops.js 的 `App.renderLoopTopology`，显示静态 next 链、回环与该档 hooks 虚线边、builtin 列表与当前引擎 |
 | **agents-hooks** | 当前档 hooks 编辑表（agents-hook-row* + agents-hook-add） |
 | **agents-hook-row*** | 一条 hook：on / slot / target 三个下拉 + 移除按钮；改动实时刷新流图预览 |
 | **agents-hook-add** | 新增 hook 行；主档另复用为「恢复默认 hooks」按钮（agents-reset-hooks） |
 | **agents-actions** | 共享页脚：保存 / 删除，位于三 tab 之外，任一 tab 均可操作 |
-| **agents-save-btn** | 保存配置档：主档 agent.upsert(config) + loops.upsert(hooks)，其它档 agent.upsert（含 prompt/loops/tools.json） |
+| **agents-save-btn** | 保存配置档：主档 agent.upsert(config) + loops.upsert(hooks)，其它档 agent.upsert（含 toolsMode/instructions/loops/tools.json）；loops.upsert 也支持 id 单独写任意档 hooks |
 | **agents-delete-btn** | 删除配置档（agent.delete）；被通道绑定时被后端拒绝 |
 | **compaction-card** | 聊天区 checkpoint 卡：按最新 `compaction/summary` 事件的 `boundaryMessageId` 插在**边界消息之后**（切点可能落在 turn 内部；找不到消息时退回 `boundaryTurnSeq` 的 turn 末尾）；标题显示压缩 turn 数 / `~tokensBefore → ~tokensAfter` / 边界 message / 模型 / 时间，正文为模型写的 8 段 summary（默认展开；preamble 与 `<compacted-summary>` 标签只给模型看，卡片不显示）。原始 turns/steps 仍然全部展示（DSH transcript 语义），卡片只标出模型视角被替换的位置 |
 | **compaction-notice** | 压缩状态提示行（`compaction` 事件驱动）：start / prune / overflow / done / failed 的短文案，压缩完成后由重建的会话视图与 checkpoint 卡取代 |
@@ -880,8 +880,8 @@ agents-btn -> agents-page（编排组入口，普通主视图页）
 agents-tab(click) -> 切换配置 / 提示词 / 流程图面板；只改显隐不重建 DOM，未保存编辑不丢；tab 选择跨配置档保留
 agents-hook-row 的 on/slot/target 变更或增删 -> 实时刷新 agents-topology（复用 App.renderLoopTopology）；流图 tab 标签显示当前档 hook 数
 agents-reset-hooks(click, 仅主档) -> uiConfirm -> loops.upsert({hooks:默认两条 translate hook}) -> 重新加载
-agents-save-btn(click) -> 主档 agent.upsert(config) 后 loops.upsert(hooks) 写 agent/loops.json；其它档 agent.upsert 带 id 写 agents/<id>/{config.json,prompt,tools.json,loops.json}
-主档字段含 identity/persona/provider/model/effort/tools；provider 下拉来自 providers.json，留空表示自动选择；非主档额外有 prompt
+agents-save-btn(click) -> 主档 agent.upsert(config) 后 loops.upsert(hooks) 写 agents/main/loops.json；其它档 agent.upsert 带 id 写 agents/<id>/{config.json,instructions.md,tools.json,loops.json}（旧 prompt 仍兼容）；loops.upsert 带 id 可单独改任意档 hooks
+主档字段含 identity/persona/instructions/provider/model/effort/tools；provider 下拉来自 providers.json，留空表示自动选择；非主档的 instructions 写入 instructions.md
 composer 的 model-selector / effort-selector 变更 -> agent.get({}) + agent.upsert 写回主档（不写 settings.json）
 agents-delete-btn(click) -> uiConfirm -> agent.delete({id}) -> 只针对其它档；被通道绑定时后端拒绝
 配置档只在新的平台会话生效；已有会话继续使用 session.prompt 中已存的 system prompt
@@ -929,7 +929,7 @@ channels-page
 agents-page
    children: agents-body
    arrange: body 横向（agents-list 固定 176px + agents-editor 自适应）
-   note: 主档存 agent/config.json 与 agent/loops.json（无 id），其它代理存 agents/<id>/{config.json,prompt,tools.json,loops.json}（目录名即 id）。右栏 agents-tabs 分配置 / 提示词 / 流程图三个面板，共享页脚保存/删除；配置为 name/provider/model/effort/tools（非主档另有 id），提示词为 identity/persona（非主档另有 prompt），流程图显示当前档 hooks 与节点拓扑（主档 hooks 由 loops.upsert 写，预设 hooks 由 agent.upsert 写）。主档为空时从 assets/agent/config.json 物化一次。工具白名单按配置档裁剪请求工具清单（前缀缓存随之失效）。未绑定实例用主档；绑定只影响新会话，被绑定的档拒绝删除
+   note: 主档存 agents/main/{config.json,instructions.md,tools.json,loops.json}（id 为 main），通用基座存 agent/，其它代理存 agents/<id>/（目录名即 id；旧 prompt 兼容）。右栏 agents-tabs 分配置 / 提示词 / 流程图三个面板，共享页脚保存/删除；配置为 name/provider/model/effort/tools（非主档另有 id），提示词为 identity/persona/instructions（Policy/Workflow/Output 三块，另有兼容前置说明），流程图显示当前档 hooks 与节点拓扑（主档 hooks 由 loops.upsert 写，其它档 hooks 由 agent.upsert 的 loops 字段写；loops.upsert 也支持 id 单独写任意档）。主档为空时从 assets/agent/config.json 物化一次。工具白名单按配置档裁剪请求工具清单（前缀缓存随之失效）。未绑定实例用主档；绑定只影响新会话，被绑定的档拒绝删除
 
 chat-header
    contains: left-collapse-button, session-name? / view-title?, header-controls-group

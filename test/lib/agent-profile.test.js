@@ -5,7 +5,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { mainProfile, effectiveSettings, loadAgentProfile, chatOptions } from "../../lib/agent-profile/index.js";
+import {
+  mainProfile,
+  effectiveSettings,
+  loadAgentProfile,
+  chatOptions,
+  deriveChildProfile,
+  profileSnapshot,
+  profileFromSnapshot,
+} from "../../lib/agent-profile/index.js";
 
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-global-"));
@@ -24,6 +32,7 @@ test("an empty main profile is materialized from assets exactly once", () => {
   try {
     const first = mainProfile({ mainFile: fx.mainFile, assetsFile: fx.assetsFile });
     assert.equal(first.identity, "default identity");
+    assert.equal(first.toolsMode, "all", "an empty main profile means the default visible set");
     assert.equal(fs.existsSync(fx.mainFile), true);
     fs.writeFileSync(fx.mainFile, JSON.stringify({ identity: "edited" }));
     assert.equal(mainProfile({ mainFile: fx.mainFile, assetsFile: fx.assetsFile }).identity, "edited");
@@ -73,22 +82,49 @@ test("loadAgentProfile reads the full agents/<name>/ directory", () => {
     assert.equal(profile.id, "wingbot");
     assert.equal(profile.config.model, "gpt-x");
     assert.deepEqual(profile.loops, [{ on: "model-call", slot: "after", target: "builtin.channel-send" }]);
-    assert.equal(profile.prompt, "You are a QQ bot.");
-    assert.deepEqual(profile.tools, ["bash", "read"]);
+    assert.equal(profile.instructions, "You are a QQ bot.");
+    assert.equal(profile.prompt, "You are a QQ bot.", "prompt is kept as a legacy alias");
+    assert.deepEqual(profile.tools, { mode: "selected", names: ["bash", "read"] });
+    assert.deepEqual(profile.toolNames, ["bash", "read"]);
+    assert.equal(profile.toolsMode, "selected");
   } finally {
     fs.rmSync(fx.dir, { recursive: true, force: true });
   }
 });
 
-test("loadAgentProfile rejects invalid names and tolerates missing files", () => {
+test("instructions.md is preferred over legacy prompt unless config overrides it", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-instructions-"));
+  const agentDir = path.join(dir, "agents", "curator");
+  fs.mkdirSync(agentDir, { recursive: true });
+  fs.writeFileSync(path.join(agentDir, "prompt"), "legacy prompt");
+  fs.writeFileSync(path.join(agentDir, "instructions.md"), "## Policy\n\nNew rule.");
+  try {
+    const profile = loadAgentProfile("curator", { agentsDir: path.join(dir, "agents") });
+    assert.equal(profile.instructions, "## Policy\n\nNew rule.");
+    assert.equal(profile.instructionSections.policy, "New rule.");
+
+    // An explicit config string is an override, not a second copy.
+    fs.writeFileSync(path.join(agentDir, "config.json"), JSON.stringify({ instructions: "config instructions" }));
+    const overridden = loadAgentProfile("curator", { agentsDir: path.join(dir, "agents") });
+    assert.equal(overridden.instructions, "config instructions");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("loadAgentProfile rejects invalid names and missing agents fall back to the base profile", () => {
   const fx = agentFixture();
   try {
+    const baseDir = path.join(fx.dir, "agent");
+    fs.mkdirSync(baseDir, { recursive: true });
+    fs.writeFileSync(path.join(baseDir, "config.json"), JSON.stringify({ identity: "base identity", tools: ["bash"] }));
     assert.throws(() => loadAgentProfile("../escape", { agentsDir: path.join(fx.dir, "agents") }), /invalid agent name/);
-    const bare = loadAgentProfile("empty", { agentsDir: path.join(fx.dir, "agents") });
+    const bare = loadAgentProfile("empty", { agentsDir: path.join(fx.dir, "agents"), baseDir });
+    assert.equal(bare.id, "empty");
     assert.deepEqual(bare.loops, []);
-    assert.deepEqual(bare.tools, []);
-    assert.equal(bare.toolsDeclared, false);
-    assert.equal(bare.prompt, "");
+    assert.deepEqual(bare.tools, { mode: "selected", names: ["bash"] });
+    assert.equal(bare.toolsMode, "selected");
+    assert.equal(bare.identity, "base identity");
   } finally {
     fs.rmSync(fx.dir, { recursive: true, force: true });
   }
@@ -102,10 +138,21 @@ test("an explicit empty bot allowlist stays empty instead of inheriting all tool
   try {
     const profile = loadAgentProfile("emptybot", { agentsDir: path.join(dir, "agents") });
     assert.equal(profile.toolsDeclared, true);
-    assert.deepEqual(chatOptions(profile), { toolNames: [] });
+    assert.deepEqual(profile.tools, { mode: "none", names: [] });
+    // Identity/model can still fall back to the base profile; only the tool
+    // allowlist is explicitly empty.
+    assert.deepEqual(chatOptions(profile).toolNames, []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("toolsMode none and all override the selected list", () => {
+  assert.deepEqual(chatOptions({ toolsMode: "none", tools: ["bash"] }).toolNames, []);
+  assert.equal(chatOptions({ toolsMode: "all", tools: ["bash"] }).toolNames, undefined);
+  assert.deepEqual(chatOptions({ toolsMode: "selected", tools: ["bash"] }).toolNames, ["bash"]);
+  // Legacy flat main with an empty list still means the default visible set.
+  assert.equal(chatOptions({ tools: [] }).toolNames, undefined);
 });
 
 test("chatOptions accepts both flat and full agent profiles", () => {
@@ -114,10 +161,14 @@ test("chatOptions accepts both flat and full agent profiles", () => {
     const full = loadAgentProfile("wingbot", { agentsDir: path.join(fx.dir, "agents") });
     assert.deepEqual(chatOptions(full), {
       identity: "You are wingbot.",
-      persona: "from config\n\nYou are a QQ bot.", model: "gpt-x", effort: "high", toolNames: ["bash", "read"],
+      persona: "from config",
+      instructions: "You are a QQ bot.",
+      model: "gpt-x",
+      effort: "high",
+      toolNames: ["bash", "read"],
     });
-    assert.deepEqual(chatOptions({ persona: "flat", model: "m", tools: ["x"] }), {
-      persona: "flat", model: "m", toolNames: ["x"],
+    assert.deepEqual(chatOptions({ persona: "flat", instructions: "do it", model: "m", tools: ["x"] }), {
+      persona: "flat", instructions: "do it", model: "m", toolNames: ["x"],
     });
   } finally {
     fs.rmSync(fx.dir, { recursive: true, force: true });
@@ -165,6 +216,7 @@ test("loadAgentProfile materializes a bot agent from assets once", () => {
   try {
     const first = loadAgentProfile("sample", { agentsDir, assetsDir });
     assert.equal(first.config.model, "from-assets");
+    assert.equal(first.instructions, "hello from assets");
     assert.equal(first.prompt, "hello from assets");
     assert.equal(fs.existsSync(path.join(agentsDir, "sample", "config.json")), true);
     // User edits are not overwritten on later loads.
@@ -174,4 +226,57 @@ test("loadAgentProfile materializes a bot agent from assets once", () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("child profiles inherit core fields but never hooks or translation", () => {
+  const parent = {
+    version: 1,
+    id: "qq-bot",
+    source: "bot",
+    parentId: null,
+    identity: "parent identity",
+    persona: "parent persona",
+    instructions: "parent instructions",
+    model: { provider: "p", name: "m", effort: "high", stream: false, reasoningControl: "" },
+    translate: { enabled: true, model: "trans" },
+    tools: { mode: "selected", names: ["read"] },
+    hooks: { mode: "replace", entries: [{ on: "model-call", slot: "after", target: "channel-send" }], scope: "tree" },
+    permissions: { autonomy: "default" },
+    meta: { name: "QQ bot", description: "" },
+  };
+  const child = deriveChildProfile(parent, { id: "child:qq-bot:1", name: "worker" });
+  assert.equal(child.source, "child");
+  assert.equal(child.parentId, "qq-bot");
+  assert.equal(child.identity, "parent identity");
+  assert.deepEqual(child.model, parent.model);
+  assert.deepEqual(child.tools, parent.tools);
+  assert.deepEqual(child.hooks, { mode: "none", entries: [], scope: "tree" });
+  assert.equal(child.translate.enabled, false);
+  assert.equal(child.permissions.autonomy, "autonomous");
+});
+
+test("a profile snapshot round-trips hooks, tools and permissions", () => {
+  const snapshot = profileSnapshot({
+    version: 1,
+    id: "child:main:1",
+    source: "child",
+    parentId: "main",
+    identity: "child identity",
+    persona: "",
+    instructions: "do work",
+    model: { provider: "p", name: "m", effort: "none", stream: false, reasoningControl: "" },
+    translate: { enabled: false },
+    tools: { mode: "none", names: [] },
+    hooks: { mode: "none", entries: [], scope: "tree" },
+    permissions: { autonomy: "autonomous" },
+    meta: { name: "worker", description: "" },
+  });
+  const restored = profileFromSnapshot(JSON.stringify(snapshot));
+  assert.equal(restored.id, "child:main:1");
+  assert.equal(restored.parentId, "main");
+  assert.deepEqual(restored.hooks, { mode: "none", entries: [], scope: "tree" });
+  assert.deepEqual(restored.tools, { mode: "none", names: [] });
+  assert.equal(restored.translate.enabled, false);
+  assert.equal(restored.permissions.autonomy, "autonomous");
+  assert.equal(restored.instructions, "do work");
 });

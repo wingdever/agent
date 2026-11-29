@@ -10,8 +10,9 @@ import { LspService } from "../../../core/lsp/index.js";
 import { readServers } from "../../../core/lsp/config.js";
 import { splitLines, toLspPosition } from "../../../core/lsp/position.js";
 import { loadTools } from "../../../core/tools/registry.js";
-import lspTool from "../../../tools/lsp/run.js";
-import { formatLspResult } from "../../../tools/lsp/format.js";
+import lspTool from "../../../tools/code/lsp/run.js";
+import { formatLspResult } from "../../../tools/code/lsp/format.js";
+import { withGrants } from "../../helpers/grants.js";
 
 const FIXTURE = fileURLToPath(new URL("../../fixtures/lsp-server.js", import.meta.url));
 
@@ -208,10 +209,10 @@ test("tool formats locations and hover, and maps service failures to Error text"
   };
   const result = await lspTool.run({
     operation: "goToDefinition", file_path: "src/a.js", line: 11, character: 3,
-  }, {
+  }, withGrants({
     cwd,
     lsp: { query: async () => locations },
-  });
+  }, ["lsp.query"]));
   assert.equal(result.isError, undefined);
   assert.equal(result.meta.count, 2);
   assert.match(result.text, /Definitions \(2\):/);
@@ -220,15 +221,15 @@ test("tool formats locations and hover, and maps service failures to Error text"
 
   const hover = await lspTool.run({
     operation: "hover", file_path: "src/a.js", line: 11, character: 3,
-  }, {
+  }, withGrants({
     cwd,
     lsp: { query: async () => ({ operation: "hover", server: "fake", hover: { text: "**T**" }, locations: [] }) },
-  });
+  }, ["lsp.query"]));
   assert.match(hover.text, /Hover at src\/a\.js:11:3:\n\*\*T\*\*/);
 
   const unavailable = await lspTool.run({
     operation: "hover", file_path: "src/a.js", line: 11, character: 3,
-  }, { cwd, lsp: { query: async () => { throw Object.assign(new Error("no server"), { code: "LSP_UNAVAILABLE" }); } } });
+  }, withGrants({ cwd, lsp: { query: async () => { throw Object.assign(new Error("no server"), { code: "LSP_UNAVAILABLE" }); } } }, ["lsp.query"]));
   assert.equal(unavailable.isError, true);
   assert.match(unavailable.text, /Error: LSP_UNAVAILABLE: no server/);
 });

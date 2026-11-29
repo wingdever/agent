@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadTools } from "../../../core/tools/registry.js";
-import presentTool, { MAX_FILES, relativeDisplay } from "../../../tools/present/run.js";
+import presentTool, { MAX_FILES, relativeDisplay } from "../../../tools/deliverable/present/run.js";
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "present-tools-test-"));

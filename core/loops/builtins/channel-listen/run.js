@@ -183,6 +183,9 @@ export function attach(core, config = {}) {
           // capability, autonomous mode auto-denies ask tools instead of hanging.
           autonomy: config.canPromptUser === true ? "supervised" : "autonomous",
           onEvent,
+          profile,
+          profileId: profile.id,
+          profileSource: profile.source,
           loops: profile.loops,
           channelDelivery: delivery,
           channelToken: token,

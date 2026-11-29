@@ -1,6 +1,6 @@
 # bash 工具权限策略层规划（Phase 2）
 
-> 配套解析层见 `docs/tool/bash.md` 与 `tools/bash/parse/`（Phase 1 已完成）。
+> 配套解析层见 `docs/tool/bash.md` 与 `tools/shell/bash/parse/`（Phase 1 已完成）。
 > 本文件是 **规划**，不含实现代码；实现前需用户确认本规划。
 
 ## 目标
@@ -107,17 +107,17 @@
 ## 模块结构（实现时）
 
 ```
-tools/bash/policy/
+tools/shell/bash/policy/
   schema.js     # 策略文件加载 + 校验 + 回退（损坏/缺失 → default=ask）
   match.js      # 复合键匹配、argv 前缀匹配、dynamic 具体化（env 约束）
   evaluate.js   # evaluate(ir, policy) -> Decision（单条决策 + 聚合）
   index.js      # 入口 export evaluate, loadPolicy
 ```
 
-- 复用 Phase 1 的 `parseCommand`（`tools/bash/parse/index.js`）与 IR 字段
+- 复用 Phase 1 的 `parseCommand`（`tools/shell/bash/parse/index.js`）与 IR 字段
   （`program`, `argv`, `wrappers`, `dynamic`, `readWrite`, `raw`, `range`, `dynamicSubcommands`）。
-- 不修改 `tools/bash/run.js`（Phase 2 纯决策函数，集成留到后续阶段/Phase 3）。
-- 与 `unbash` 同为 ESM；`index.js` 由 `tools/bash/run.js` 惰性 `await import()` 加载，加载失败即 fail-closed（`policy engine unavailable`）。
+- 不修改 `tools/shell/bash/run.js`（Phase 2 纯决策函数，集成留到后续阶段/Phase 3）。
+- 与 `unbash` 同为 ESM；`index.js` 由 `tools/shell/bash/run.js` 惰性 `await import()` 加载，加载失败即 fail-closed（`policy engine unavailable`）。
 
 ## 测试用例规划（实现时）
 
@@ -145,6 +145,6 @@ tools/bash/policy/
 ## 已确认的设计决策（用户拍板）
 
 - **外层 deny 语义**：接受「外层 deny/ask 不削弱内层 allow」。即便存在 `rm`→allow 规则，只要 `sudo rm` 被 deny 规则命中，整体仍为 deny。依据：用户确认"复合匹配 + 外层优先"（见上表"包装器处置"）。
-- **文件名/位置**：策略文件定为 `user/bash-policy.json`，与现有 per-tool `user/permissions.json` 并列；模块目录 `tools/bash/policy/`。
+- **文件名/位置**：策略文件定为 `user/bash-policy.json`，与现有 per-tool `user/permissions.json` 并列；模块目录 `tools/shell/bash/policy/`。
 
-以上两点已冻结，实现时不再变更。规划冻结后，按 AGENTS.md 规则需用户最终 check ok 方可进入 `tools/bash/policy/` 实现（Phase 2 纯决策函数，不接 `run.js`/UI）。
+以上两点已冻结，实现时不再变更。规划冻结后，按 AGENTS.md 规则需用户最终 check ok 方可进入 `tools/shell/bash/policy/` 实现（Phase 2 纯决策函数，不接 `run.js`/UI）。

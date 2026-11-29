@@ -4,7 +4,7 @@
 // explicitly a user-created terminal: it is never visible to agent terminal_*
 // tools and its first keystroke is already under user control.
 
-import { resolveWorkspaceFolder } from "./../../context/workspace.js";
+import { resolveWorkspaceFolder } from "./../../context/index.js";
 
 const anyId = { oneOf: [{ type: "string" }, { type: "number" }] };
 const sessionParams = {

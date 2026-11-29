@@ -33,7 +33,7 @@
 
   var overlay = null, streamSwitchEl = null, translateSwitchEl = null, autoCompactSwitchEl = null, reasoningControlSel = null;
   var state = { stream: false, translate: { enabled: true }, reasoningControl: "think-switch", autoCompact: true };
-  var AGENT_FIELDS = ["identity", "persona", "provider", "model", "effort"];
+  var AGENT_FIELDS = ["identity", "persona", "instructions", "provider", "model", "effort", "toolsMode", "tools"];
   var providers = [];
 
   function getSettings() { return state; }

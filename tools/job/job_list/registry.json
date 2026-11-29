@@ -1,0 +1,16 @@
+{
+  "name": "job_list",
+  "requires": ["background.job"],
+  "description": "List the background jobs and the user jobs (tasks delegated to the human via request_user_job) for this session, each with `job_id`, status, and a short label or description. Use it to recall what is running and what you have asked the user to do.",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "mode": "read",
+  "group": "job",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "prompt": "job_list: list the background jobs (`job_...`) and the user jobs (`ujob_...`) for this session, each with its `job_id`, status, and a short label or description.",
+  "promptSection": "job_list"
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCommand, flatCommands, classifyProgram } from "../../../../tools/bash/parse/index.js";
+import { parseCommand, flatCommands, classifyProgram } from "../../../../tools/shell/bash/parse/index.js";
 
 // helper: find first simple command by program name across the IR
 function firstCommand(ir, program) {

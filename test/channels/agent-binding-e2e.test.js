@@ -34,7 +34,11 @@ test("a channel bound to qq-bot loads an agent whose loops send replies", async 
 
     const options = chatOptions(profile);
     assert.equal(options.model, "spark-x2.6-4b");
-    assert.ok(options.persona && options.persona.includes("QQ 群机器人"), "prompt used as persona");
+    assert.match(options.identity, /QQ group bot/);
+    assert.match(options.persona, /回复简洁/);
+    assert.match(options.instructions, /群聊中的一员/);
+    assert.equal(profile.toolsMode, "none");
+    assert.deepEqual(options.toolNames, [], "qq-bot is an explicit empty toolset");
 
     // Real callback service: the reply the agent's hook sends must reach QQ.
     const sent = [];

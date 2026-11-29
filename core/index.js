@@ -3,6 +3,9 @@
 // Composition root. Services are created here and returned on a flat `core`
 // object; there is intentionally no core.chat / core.approve facade.
 
+// --- foundation service imports ---
+// New foundation services append here. Order matters: config -> store -> tools
+// -> context -> agent. The integration owner ultimately merges this block.
 import path from "path";
 import config from "./config/index.js";
 import { ModelService } from "./model/index.js";
@@ -10,6 +13,23 @@ import { ContextService } from "./context/index.js";
 import { InteractionService } from "./interactions/index.js";
 import { ToolService } from "./tools/index.js";
 import { AgentRuntime } from "./agent.js";
+import { runTool } from "./tools/executor.js";
+import { createRuntimeSlots } from "./capabilities.js";
+import { loadTools } from "./tools/registry.js";
+import { loadMcpTools } from "./mcp/index.js";
+import _mod0 from "./skills/index.js";
+const { SkillRegistry,
+  FileSystemSkillProvider,
+  setSkillsRegistry, } = _mod0;
+import { resolveWorkspaceFolder } from "./context/workspace.js";
+import { PROJECT_ROOT } from "./../lib/paths/index.js";
+import { fileURLToPath as __fileURLToPath } from "node:url";
+import { dirname as __pathDirname } from "node:path";
+
+// --- extension service imports ---
+// New optional/edge services append here; they must not change foundation
+// construction order. Tool, channel and protocol packages are loaded by their
+// registries and do not become imports in this file.
 import { SubagentRuntime } from "./subagent-runtime.js";
 import { createWorkflowService } from "./workflow/index.js";
 import { JobService } from "./jobs/index.js";
@@ -21,20 +41,10 @@ import { A2AService } from "./a2a/index.js";
 import { BrowserService } from "./browser/index.js";
 import { createFlowService } from "./flow/index.js";
 import { createSnapshotService } from "./snapshots/index.js";
-import { runTool } from "./tools/executor.js";
-import { createCapabilities } from "./capabilities.js";
 import { createRpc } from "./rpc/index.js";
-import { loadTools } from "./tools/registry.js";
-import { loadMcpTools } from "./mcp/index.js";
 import { mountGoal } from "./goal/index.js";
-import _mod0 from "./skills/index.js";
-const { SkillRegistry,
-  FileSystemSkillProvider,
-  setSkillsRegistry, } = _mod0;
-import { resolveWorkspaceFolder } from "./context/workspace.js";
-import { PROJECT_ROOT } from "./../lib/paths/index.js";
-import { fileURLToPath as __fileURLToPath } from "node:url";
-import { dirname as __pathDirname } from "node:path";
+import { Lifecycle } from "./lifecycle.js";
+
 const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
 
 
@@ -49,11 +59,14 @@ async function createCore(overrides = {}) {
     apiKey: overrides.apiKey,
   });
 
-  const { createStore } = await import("./storage/store.js");
+  const lifecycle = new Lifecycle({ logger: console });
+  const { createStore } = await import("./storage/index.js");
   const store = await createStore();
+  lifecycle.add("store", () => store.close());
   // MCP discovery completes before the service exists, so every turn sees the
   // full tool table; a failing server only drops its own tools.
   const mcp = await loadMcpTools();
+  lifecycle.add("mcp", () => mcp.close());
   // Seed the MCP table with the built-in tools instead of copying MCP tools into
   // a new Map: ToolService keeps a reference to this one Map, so a reconnect
   // can add or drop MCP tools in place and the next turn sees the change.
@@ -75,6 +88,7 @@ async function createCore(overrides = {}) {
       if (tool) tool.defaultVisible = false;
     }
   }
+  // --- foundation composition ---
   const interactions = new InteractionService({ store });
   const model = new ModelService({ config });
   const skills = createSkillsRegistry();
@@ -84,7 +98,7 @@ async function createCore(overrides = {}) {
 
   // Slots are composed by the entry layer and handed in: core never imports
   // proxies/ or channels/. Tools reach them only through these handles.
-  const capabilities = createCapabilities({
+  const capabilities = createRuntimeSlots({
     proxies: overrides.proxies || [],
     channels: overrides.channels || null,
   });
@@ -116,8 +130,17 @@ async function createCore(overrides = {}) {
     goals: null,
     snapshots: null,
     rpc: null,
+    // Single process shutdown entry. The launcher writes pause snapshots first,
+    // then calls dispose; services are cleaned in reverse construction order.
+    dispose: null,
   };
   agent.setCore(core);
+  core.dispose = () => lifecycle.dispose();
+
+  // --- extension composition ---
+  // Append-only block: each extension is constructed after the foundation
+  // service it consumes. Cross-domain order changes belong to the integration
+  // owner, not to a feature branch.
   // The goal module mounts itself over the generic turn lifecycle interfaces
   // (docs/agents/lifecycle.md); the composition only hands it the services.
   core.goals = mountGoal(core, { defaultMaxGoalRounds: config.readGoalConfig().defaultMaxGoalRounds });
@@ -141,25 +164,30 @@ async function createCore(overrides = {}) {
   });
   core.agent.setJobs(core.jobs);
   await core.jobs.init();
+  lifecycle.add("jobs", () => core.jobs.disposeAll());
   // Persistent shell sessions are per agent session, not per turn. The service
   // owns process lifetime and idle reaping; tools only see it through exec.
   core.terminals = new TerminalService();
   core.agent.setTerminals(core.terminals);
+  lifecycle.add("terminals", () => core.terminals.disposeAll());
   // LSP servers are heavyweight, workspace-indexed child processes. The service
   // reads user/lsp.json at construction and starts a server only on first query.
   core.lsp = new LspService({ logger: console });
   core.agent.setLsp(core.lsp);
+  lifecycle.add("lsp", () => core.lsp.disposeAll());
   // Workflow runs read limits from user/settings.json's `workflow` block lazily,
   // so a settings edit applies to the next run without a restart.
   core.workflow = createWorkflowService({ config, getSubagents: () => core.subagents });
+  lifecycle.add("workflow", () => core.workflow.disposeAll());
   // Browser automation is optional and lazy: Chromium starts on the first tool
   // call, never at core construction. Sessions own isolated contexts.
   core.browser = new BrowserService({ logger: console });
+  lifecycle.add("browser", () => core.browser.stop());
   // Flows are user-edited graphs run by the local backend; they never touch an
   // Agent instance (docs/flow/flow.md).
   core.flow = createFlowService({ store, model, config, tools, runTool, capabilities, browser: core.browser, lsp: core.lsp });
   interactions.setRegistry(agent.registry);
-  core.rpc = createRpc(core);
+  core.rpc = await createRpc(core);
   // Scheduled tasks are Host-level timers, not Jobs: they persist a rule and
   // deliver a user follow-up when due. Created last so a due task's first timer
   // callback cannot fire before workflow/flow/rpc exist.
@@ -168,6 +196,7 @@ async function createCore(overrides = {}) {
     resume: (ctx) => core.agent.chat(ctx),
   });
   await core.schedule.init();
+  lifecycle.add("schedule", () => core.schedule.dispose());
   // Pause snapshots cross the process boundary only at quit and start
   // (docs/runtime/turn-pause.md §4): the launcher writes them before closing
   // the store and restores them right after the core is composed.

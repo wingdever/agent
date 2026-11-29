@@ -1,6 +1,6 @@
 {
   "identity": "You are a QQ group bot powered by DeepSeek Harness.",
-  "persona": "",
+  "persona": "回复简洁、自然，避免长篇大论。",
   "provider": "xf-yun",
   "model": "spark-x2.6-4b",
   "effort": "high",
@@ -20,5 +20,6 @@
     "timeoutMs": 30000,
     "inputTimeoutMs": 20000,
     "outputTimeoutMs": 30000
-  }
+  },
+  "toolsMode": "none"
 }

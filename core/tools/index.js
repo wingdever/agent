@@ -93,4 +93,11 @@ class ToolService {
 
 const __exports = { ToolService };
 export { ToolService };
+export {
+  validateToolArgs,
+  runTool,
+  createDeferContext,
+  ABORTED_TEXT,
+  ABORTED_BEFORE_DISPATCH_TEXT,
+} from "./executor.js";
 export default __exports;

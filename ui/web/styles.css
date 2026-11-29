@@ -1103,6 +1103,9 @@ select, textarea, input { font-family: inherit; }
 .agents-save-btn { background: #2563eb; border-color: #2563eb; color: #fff; }
 .agents-save-btn:hover { background: #1d4ed8; }
 .agents-delete-btn:hover { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+.agents-radio-group { display: flex; flex-wrap: wrap; gap: 12px; padding: 2px 0; }
+.agents-radio { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: #374151; cursor: pointer; }
+.agents-radio input { margin: 0; }
 .agents-hint { margin-top: 14px; font-size: 12px; color: #9ca3af; }
 .agents-tools-hint { margin-top: 0; }
 .agents-hooks { display: flex; flex-direction: column; gap: 6px; }

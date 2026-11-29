@@ -1,7 +1,7 @@
 "use strict";
 
 // 二级预定义节点 builtin.translate-input（type: builtin，不在默认 next 链上）。
-// 中→英输入翻译：翻译最后一条 user 消息，失败阻断整轮（与 linear 一致 —— 模型只应看到英文）。
+// 中→英输入翻译：翻译最后一条 user 消息，失败阻断整轮（模型只应看到英文）。
 // 由挂在 assemble-input.before 的普通 hook 调用。
 
 import translation from "./../../../translation.js";

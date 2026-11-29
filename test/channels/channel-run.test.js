@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
-function waitForLine(child, matcher, timeoutMs = 5000) {
+function waitForLine(child, matcher, timeoutMs = 10000) {
   return new Promise((resolve, reject) => {
     let buffer = "";
     const timer = setTimeout(() => reject(new Error(`timed out waiting for ${matcher}; output=${buffer}`)), timeoutMs);

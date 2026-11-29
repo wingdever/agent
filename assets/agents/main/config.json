@@ -1,0 +1,15 @@
+{
+  "identity": "You are an AI agent powered by DeepSeek Harness.",
+  "persona": "",
+  "effort": "none",
+  "tools": [
+    "bash",
+    "str_replace_editor"
+  ],
+  "provider": "local-mock",
+  "model": "mock-model",
+  "translate": {
+    "enabled": true
+  },
+  "name": "主智能"
+}

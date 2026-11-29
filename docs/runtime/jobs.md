@@ -86,4 +86,4 @@ Return value:
 ## 7 测试
 
 - `core/jobs/jobs.test.js`：7 条，覆盖落定、失败、取消、超时、重启恢复、活进程作业不误杀、观察环裁剪与通知只投一次。
-- 集成：真实 `jobs` 表 + `createWorkflowService` + `tools/workflow` 后台路径，验证 job 从 `running` 到 `completed`、结果与通知都到达。
+- 集成：真实 `jobs` 表 + `createWorkflowService` + `tools/agent/workflow` 后台路径，验证 job 从 `running` 到 `completed`、结果与通知都到达。

@@ -1,5 +1,5 @@
 "use strict";
-import { postChatCompletions, trackCapture } from "./network/http/client.js";
+import { postChatCompletions, trackCapture } from "./network/index.js";
 
 // Model request layer: build the Chat Completions payload (including the
 // provider-specific reasoning fields) and POST it. All credentials and the

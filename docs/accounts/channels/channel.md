@@ -261,9 +261,10 @@ M2 的断言落点（`channels/feishu/*.test.js`，19 条）：
 | 文件 | 职责 |
 |---|---|
 | `channels/registry.js` | 发现驱动、读配置、构建实例、按契约断言。只构建，不调用 `start()` |
-| `channels/manager.js` | 持有状态机与消息入口：`stopped / starting / running / stopping / error` |
-| `core/capabilities.js` | 把 manager 作为 `capabilities.channels` 交给工具。给的是**manager**，不是实例快照——状态必须由拥有它的对象回答 |
-| `tools/channels/` | 模型可调的动作：`list` / `status` / `start` / `stop` |
+| `channels/manager.js` | 持有状态机与 pipeline 装配：`stopped / starting / running / stopping / error` |
+| `channels/inbound/admission.js` | 入站准入：校验事件、可选策略、dedupe 认领；在 turn 入队前拒绝 |
+| `core/capabilities.js` | `createRuntimeSlots()` 构造 manager 槽位；工具经 `slot.channel` 权限标签取到 manager。给的是**manager**，不是实例快照——状态必须由拥有它的对象回答 |
+| `tools/channel/channels/` | 模型可调的动作：`list` / `status` / `start` / `stop` |
 | `launcher.js` | 构建 manager，注入 sink（一次入站消息 = 一次 `agent.chat`），并打印 `channels=N configured, none started` |
 
 五条实现约束：
@@ -274,7 +275,7 @@ M2 的断言落点（`channels/feishu/*.test.js`，19 条）：
 4. **失败要看得见**。`start` 失败 → 状态 `error` + 抛错给调用方；一轮 turn 失败 → 仍然投影一个 `error` 事件，卡片不能停在「正在输入」。停止后清空 pipeline，重启的幂等窗口从空开始——不持久化去重记录，跨重启重投会再跑一次，这是有意的取舍（状态存在进程里，重启后如实反映）。
 5. **凭据只在 start 时检查**。驱动可以声明一个可选的 `check()`，返回「现在启动会失败的原因」（飞书是 `credentials.appId` / `appSecret` 缺失，文案里带对应环境变量名）。管理器只在 `start()` 里调它：缺凭据 → 状态 `error`、抛 `channel "<id>" cannot start: …`、**不发起任何连接**；配置里没有凭据但没人启动它，则只是「未连接」，不影响启动。这是为了让「先写好配置、明天再填 secret」成为合法状态。
 
-断言：`channels/manager.test.js` 12 条（不自动启动、start 后消息直达 sink 并投影、重投只跑一轮、start 幂等、stop 后拒绝投递、mid-start stop、无 sink/未知 id/驱动失败、turn 失败仍投影、凭据缺失时拒绝且不建连接、补上凭据后可重试成功、check 只在 start 时被问、stopAll、重复实例 id 拒绝）；`channels/feishu/feishu.test.js` 8 条（含缺凭据能构建但拒绝启动、环境变量提示、无凭据时连接数必须为 0）；`tools/channels/channels-tool.test.js` 7 条（list、单实例省略 id、多实例必须点名、status/stop 只作用于点名的实例、未知 id、无 capability、未知动作）。
+断言：`channels/manager.test.js` 12 条（不自动启动、start 后消息直达 sink 并投影、重投只跑一轮、start 幂等、stop 后拒绝投递、mid-start stop、无 sink/未知 id/驱动失败、turn 失败仍投影、凭据缺失时拒绝且不建连接、补上凭据后可重试成功、check 只在 start 时被问、stopAll、重复实例 id 拒绝）；`channels/feishu/feishu.test.js` 8 条（含缺凭据能构建但拒绝启动、环境变量提示、无凭据时连接数必须为 0）；`test/tools/channels/channels-tool.test.js` 7 条（list、单实例省略 id、多实例必须点名、status/stop 只作用于点名的实例、未知 id、无 capability、未知动作）。
 
 启动冒烟实测：`[launcher] channels=0 configured, none started` + `[http] listening`，配置里没有通道时管理器就是空的；再配一个 `credentials: {}` 的飞书实例启动，输出 `channels=1 configured, none started`，不报凭据错误——启动不需要 secret，只有 start 需要。
 

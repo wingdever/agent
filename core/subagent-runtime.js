@@ -2,6 +2,15 @@
 
 import crypto from "crypto";
 import { parseStructured } from "./../lib/workflow-runtime/index.js";
+import {
+  MAIN_PROFILE_ID,
+  deriveChildProfile,
+  loadAgentProfile,
+  loadMainProfile,
+  profileFromSnapshot,
+  profileHash,
+  profileSnapshot,
+} from "./../lib/agent-profile/index.js";
 
 // One-shot subagent runtime (docs/agents/subagent.md).
 //
@@ -121,6 +130,25 @@ class SubagentRuntime {
     return agent;
   }
 
+  // Read the durable profile baseline of a session. A child must inherit the
+  // direct initiator's snapshot, not today's files and not the main profile.
+  async _profileForSession(sessionId, explicit = null) {
+    if (explicit) return explicit;
+    const row = await this.store.run("session.profile", { id: Number(sessionId) });
+    if (row && row.profile_snapshot) {
+      const restored = profileFromSnapshot(row.profile_snapshot);
+      if (restored) return restored;
+    }
+    const id = (row && row.profile_id) || MAIN_PROFILE_ID;
+    return id === MAIN_PROFILE_ID ? loadMainProfile() : loadAgentProfile(id);
+  }
+
+  async _parentProfile(parent, spec = {}) {
+    if (spec.parentProfile) return spec.parentProfile;
+    if (spec.parentChatCtx && spec.parentChatCtx.profile) return spec.parentChatCtx.profile;
+    return this._profileForSession(parent.id);
+  }
+
   // DSH queue: a follow-up turn must wait until the parent session is idle.
   async _waitParentIdle(sessionId, maxMs = 30000) {
     const key = String(sessionId);
@@ -168,7 +196,7 @@ class SubagentRuntime {
     const delivery = spec.delivery === "caller" ? "caller" : "parent";
     const parent = await this._loadParent(spec.parentSessionId);
     const created = await this._createChild({ ...spec, delivery }, parent);
-    const exec = this._childExec(spec);
+    const exec = this._childExec({ ...spec, parentProfile: created.parentProfile }, created.profile);
     const controller = new AbortController();
     const key = String(created.childId);
     this.controllers.set(key, controller);
@@ -209,39 +237,43 @@ class SubagentRuntime {
   // 工具面按「所有会话相同」的规则取默认可见集，模型与传输参数取当前配置，
   // 子代理一律自主模式（ask -> deny）。这样释放过实例的子代理被唤醒时，
   // 与首次启动走同一条规则，且不需要为它持久化父轮次的瞬时状态。
-  _childExec(spec) {
+  _childExec(spec, childProfile = null) {
     const parentChatCtx = spec.parentChatCtx || {};
+    const profile = childProfile || spec.childProfile || null;
     const settings = this.core.config.readSettings();
-    // The parent turn's tool list is name-for-name the one every session shares;
-    // an explicit list (tests, restricted callers) is kept, otherwise the
-    // default visible set is selected by the same rule turn-start uses.
-    const selected = this.core.tools.select(
-      Array.isArray(parentChatCtx.toolNames) ? parentChatCtx.toolNames : undefined,
-    );
-    let model = parentChatCtx.model;
-    // resolveTarget picks the provider/model pair; it reports no effort, so the
-    // settings value (or the caller's) supplies that part of the route.
+    const tools = profile ? profile.tools : null;
+    const toolNames = tools
+      ? (tools.mode === "none" ? [] : (tools.mode === "selected" ? tools.names.slice() : undefined))
+      : (Array.isArray(parentChatCtx.toolNames) ? parentChatCtx.toolNames : undefined);
+    let model = profile ? profile.model.name : parentChatCtx.model;
     try {
       const target = this.core.config.resolveTarget({
-        provider: parentChatCtx.provider,
-        model: parentChatCtx.model,
+        provider: profile ? profile.model.provider : parentChatCtx.provider,
+        model: profile ? profile.model.name : parentChatCtx.model,
       });
       model = target.model || model;
     } catch (_) {
       // A config that cannot resolve falls back to the caller's fields; the
       // child turn reports the model failure itself.
     }
-    const effort = parentChatCtx.effort || settings.effort;
+    const effort = (profile && profile.model.effort) || parentChatCtx.effort || settings.effort;
     return {
       messages: [{ role: "user", content: spec.prompt }],
       sessionId: null,
       onEvent: () => {},
-      toolNames: selected.map((tool) => tool.name),
+      profile,
+      identity: profile ? profile.identity : undefined,
+      persona: profile ? profile.persona : undefined,
+      instructions: profile ? profile.instructions : undefined,
+      provider: profile ? profile.model.provider : parentChatCtx.provider,
+      toolNames,
       model,
       effort,
-      stream: settings.stream,
+      stream: profile && profile.model.stream !== undefined ? profile.model.stream : settings.stream,
       activity: parentChatCtx.activity,
       autonomy: "autonomous",
+      translate: { enabled: false },
+      loops: [],
       references: [],
       inputSource: "subagent-prompt",
       contextMessages: [{ role: "user", content: SUBAGENT_DELEGATION_CONTEXT }],
@@ -508,12 +540,16 @@ class SubagentRuntime {
       }
       const stored = this.childContexts.get(key) || {};
       const link = await this.store.run("subagent.get", { sub_sess_id: Number(childId) });
-      const created = { childId, name: await this.pathOf(childId) };
+      const childProfile = await this._profileForSession(childId, stored.childProfile);
+      const parentProfile = stored.parentProfile || await this._profileForSession(parentSessionId);
+      const created = { childId, name: await this.pathOf(childId), profile: childProfile, parentProfile };
       return this._launch({
         prompt: content,
         parentSessionId,
         parentChatCtx: stored.parentChatCtx || {},
         parentOnEvent: stored.parentOnEvent,
+        parentProfile,
+        childProfile,
         delivery: link && link.delivery === "caller" ? "caller" : "parent",
         inputSource: "agent-message",
       }, created);
@@ -542,18 +578,34 @@ class SubagentRuntime {
   }
 
   // 两种委派共用的子会话创建：同 workspace、kind=subagent、分配名称并写委派关联。
+  // Profile 从直接发起者的 session snapshot 派生；hooks 固定为空、translate 关闭。
   async _createChild(spec, parent) {
     const agentName = await this._allocateAgentName(spec.parentSessionId, spec.name);
+    const parentProfile = await this._parentProfile(parent, spec);
     const child = await this.store.run("session.create", {
       workspace_id: parent.workspace_id,
       name: spec.description || "subagent",
       kind: "subagent",
     });
+    const profile = deriveChildProfile(parentProfile, {
+      id: `child:${parentProfile.id || MAIN_PROFILE_ID}:${agentName}`,
+      name: agentName,
+      autonomy: "autonomous",
+    });
+    if (spec.provider) profile.model.provider = spec.provider;
+    if (spec.model) profile.model.name = spec.model;
+    await this.store.run("session.profile.set", {
+      id: child.id,
+      profile_id: profile.id,
+      profile_source: "child",
+      profile_snapshot: JSON.stringify(profileSnapshot(profile)),
+      profile_hash: profileHash(profile),
+    });
     await this.store.run("subagent.add", {
       sub_sess_id: child.id, par_sess_id: spec.parentSessionId, agent_name: agentName,
       delivery: spec.delivery === "caller" ? "caller" : "parent",
     });
-    return { childId: child.id, name: await this.pathOf(child.id) };
+    return { childId: child.id, name: await this.pathOf(child.id), profile, parentProfile };
   }
 
   // 后台跑子循环；调用方已经写完会话与关联行。
@@ -564,8 +616,14 @@ class SubagentRuntime {
     this.childContexts.set(key, {
       parentChatCtx: spec.parentChatCtx || {},
       parentOnEvent: spec.parentOnEvent,
+      parentProfile: created.parentProfile || spec.parentProfile || (spec.parentChatCtx && spec.parentChatCtx.profile) || null,
+      childProfile: created.profile || spec.childProfile || null,
     });
-    const task = this._runChild(spec, childId)
+    const task = this._runChild({
+      ...spec,
+      childProfile: created.profile || spec.childProfile || null,
+      parentProfile: created.parentProfile || spec.parentProfile || (spec.parentChatCtx && spec.parentChatCtx.profile) || null,
+    }, childId)
       .catch((e) => this._deps.logger.warn("[subagent] background run failed:", (e && e.message) || e))
       .finally(() => {
         this.tasks.delete(key);
@@ -577,6 +635,8 @@ class SubagentRuntime {
 
   async _runChild(spec, childId) {
     const { prompt, cwd, parentChatCtx = {}, modelCallId, inputSource } = spec;
+    const profile = spec.childProfile || await this._profileForSession(childId);
+    const parentProfile = spec.parentProfile || await this._profileForSession(spec.parentSessionId);
     let stopReason = "completed";
     let closingText = "";
     let diagnostic;
@@ -592,10 +652,21 @@ class SubagentRuntime {
       messages: [{ role: "user", content: prompt }],
       sessionId: childId,
       onEvent: () => {},                  // child trajectory stays isolated (§4.1)
-      toolNames: parentChatCtx.toolNames, // same tool list as the parent: the request prefix must stay cacheable
-      model: parentChatCtx.model,
-      effort: parentChatCtx.effort,
-      stream: parentChatCtx.stream,
+      profile,
+      identity: profile.identity,
+      persona: profile.persona,
+      instructions: profile.instructions,
+      provider: profile.model.provider,
+      // The child's tool surface is its own snapshot: none stays none, selected
+      // stays selected, all stays all. It never widens to the default set.
+      toolNames: profile.tools.mode === "none"
+        ? []
+        : (profile.tools.mode === "selected" ? profile.tools.names.slice() : undefined),
+      model: profile.model.name,
+      effort: profile.model.effort,
+      stream: profile.model.stream,
+      translate: { enabled: false },
+      loops: [],
       activity: parentChatCtx.activity,
       autonomy: "autonomous",             // no approval prompts; ask -> deny
       references: [],

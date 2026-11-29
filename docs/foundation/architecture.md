@@ -20,18 +20,16 @@ graph TD
     subgraph 既有依赖["既有核心模块（M0 未改）"]
         COMP["compaction.js<br/>压缩检查/落库"]
         TMETER["token-meter.js<br/>anchorFrom"]
-        BCHAT["bare-chat.js<br/>runBareChat"]
+        BCHAT["loops/node-graph.js<br/>bare profile"]
         TRANS["translation.js"]
         SYSP["system-prompt.js"]
         PERM["permissions.js / fs-policy.js"]
         LOOPS["loops/loops-config.js"]
-        LINEAR["loops/linear.js<br/>loops/assemble-input"]
     end
 
     IDX -->|require + 转发| STREAM
     IDX -->|require + 转发| TANCHOR
     IDX -->|require + 转发| CRUN
-    LINEAR -->|调用| USERIN
 
     CRUN -->|调用| STREAM
     CRUN -->|调用| COMP

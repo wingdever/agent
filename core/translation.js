@@ -23,7 +23,7 @@
 // English-immersion contract only applies while auto-translation is enabled.
 export const LANGUAGE_POLICY = "Always answer in English.";
 
-import { postChatCompletions, trackCapture } from "./network/http/client.js";
+import { postChatCompletions, trackCapture } from "./network/index.js";
 
 const DEFAULT_CONFIG = {
   enabled: true,

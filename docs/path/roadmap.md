@@ -2,7 +2,7 @@
 
 主线：满足个人使用的 agent 助手，采用 DSH 的模型通信格式，并兼容其插件生态。
 支线：学习harness开发以及作为求职作品，各子系统做到完整自洽、设计可讲清楚即可。
-里程：minimal → tool → workflow → role → auto → team → colony → serviceization → distributed → users → eval → robustness
+里程：minimal → tool → workflow → role → auto → team → colony → serviceization → remote-control → distributed → users → eval → robustness
 
 ## principles & collaboration rules
 
@@ -79,6 +79,12 @@ flowchart LR
         m75a["微服务框架"]
         m75b["容器化部署"]
     end
+    subgraph M76["M7.6 remote-control（移动远程控制）"]
+        direction TB
+        m76a["Flutter Android 客户端"]
+        m76b["配对 / 认证 / 多服务器"]
+        m76c["会话 / 流式事件 / 审批"]
+    end
     subgraph M8["M8 distributed-agents（群众合作）"]
         direction TB
         m8a["网络传输与寻址"]
@@ -106,7 +112,7 @@ flowchart LR
         m11e["渐进部署"]
     end
 
-    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7 --> M75 --> M8 --> M9 --> M10 --> M11
+    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7 --> M75 --> M76 --> M8 --> M9 --> M10 --> M11
     m1a -.->|依赖| m3g
     m2a -.-> m3f
     m2b -.-> m3f
@@ -123,14 +129,17 @@ flowchart LR
     m3h -.->|服务边界复用| m75a
     m75a -.->|部署单元| m75b
     m75b -.->|跨主机运行底座| m8a
+    m75b -.->|部署形态与令牌入口| m76a
+    m3j -.->|事件与 transport 复用| m76a
     m8d -.->|课题对照| m11c
     m7b -.->|使命按 user 隔离| m9a
     m9a -.->|scope 虚拟地址| m9c
 
     EP["增强包（不进主线，随需排期）：settings / net-track / interaction-ux / session-fork / edit-undo / trajectory-standard / computer-use·voice·browser；personal-pack：auto-translate"]
+    GP["goal-pack（不进主线顺序）：G1 增量更新 / G2 外部 C 端扣点 agent 接入"]
 ```
 
-> 实线 = 主线里程碑顺序；虚线 = 跨里程碑依赖（与下文条目描述一致）。
+> 实线 = 主线里程碑顺序；虚线 = 跨里程碑依赖（与下文条目描述一致）。G1/G2 是独立目标，不插进 M0–M11 顺序，见 `goal-pack`。
 
 ## main line
 
@@ -229,7 +238,7 @@ subagent 是 agent 的内含委派能力而非独立构成层（subagent ⊂ age
 
 #### dsh-compat
 
-与 DSH（cordis）生态双向兼容。格式决策：**双向适配** —— 宿主内部保持轻量模型，边界适配层物化 cordis 接口（cordis 接口是进程内 ctx 对象 API，不是协议）。适配形态：**一核两面** —— 单一「上下文桥」模块，核心是映射表（我们的服务名 ↔ ctx 键；我们的事件名 ↔ cordis 事件名 + 派发模式；config schema 映射），出向面 = 薄 cordis 插件（`apply` → 引导宿主 → provide + 事件桥 + disposer），入向面 = **真 cordis Context 子宿主**（npm `@deepseek-ai/cordis`，`new Context()` + loader，即 16 行宿主，**非 mini ctx 仿造**）+ 缝适配器（把 DSH 包要读的槽位填上、桥接到我们根 ctx 的服务）+ profile 加载器（cordis.yml 子集）。出向：注册前缀键 `ctx.microAgent`（一个服务：chat/stream/session API）+ 事件桥（turn/step/tool → cordis 事件，默认 emit，拦截点用 waterfall）+ entry config（model/provider 等），与 DSH 自带 `ctx.agents` 共存（flat 命名空间；更深接缝替换 = v2，另议），可装入 DSH 或任何 cordis host（cordis.yml profile 加一条 entry）。入向：真 cordis 子宿主 + 缝适配器 + 加载器，加载 DSH 能力包（`@deepseek-ai/dsh-*` 0.0.1-rc 段，钉版本使用）与 profile（cordis.yml include/patches）。优先级：**出向先行**（面小、真 cordis host 验证映射表），入向等出向摸清 ctx 语义后再做。依赖策略：**pnpm**（项目级决定：pnpm 是更好的包管理器、且与 dsh-* 生态（pnpm workspace）对齐；cordis + dsh-* 钉版本；本地快照只作只读参照）。npm 上的 dsh-* 包 peerDeps 为真实版本号（`workspace:^` 仅存在于本地源码快照），npm 亦可安装；选 pnpm 是项目级偏好，非 dsh-compat 必需。待定：入向试点包、具体 seam 键集 / 事件映射。见 refs/dsh.md（含「cordis 接口实态」「接入机制图解」节）、本地 `reference/deepseek-harness/`（vendor/cordis 源码 + docs/cordis-primer.md + 12 份 cordis.yml 实例）。
+与 DSH（cordis）生态双向兼容。格式决策：**双向适配** —— 宿主内部保持轻量模型，边界适配层物化 cordis 接口（cordis 接口是进程内 ctx 对象 API，不是协议）。适配形态：**一核两面** —— 单一「上下文桥」模块，核心是映射表（我们的服务名 ↔ ctx 键；我们的事件名 ↔ cordis 事件名 + 派发模式；config schema 映射），出向面 = 薄 cordis 插件（`apply` → 引导宿主 → provide + 事件桥 + disposer），入向面 = **真 cordis Context 子宿主**（npm `@deepseek-ai/cordis`，`new Context()` + loader，即 16 行宿主，**非 mini ctx 仿造**）+ 缝适配器（把 DSH 包要读的槽位填上、桥接到我们根 ctx 的服务）+ profile 加载器（cordis.yml 子集）。出向：注册前缀键 `ctx.microAgent`（一个服务：chat/stream/session API）+ 事件桥（turn/step/tool → cordis 事件，默认 emit，拦截点用 waterfall）+ entry config（model/provider 等），与 DSH 自带 `ctx.agents` 共存（flat 命名空间；更深接缝替换 = v2，另议），可装入 DSH 或任何 cordis host（cordis.yml profile 加一条 entry）。入向：真 cordis 子宿主 + 缝适配器 + 加载器，加载 DSH 能力包（`@deepseek-ai/dsh-*` 0.0.1-rc 段，钉版本使用）与 profile（cordis.yml include/patches）。优先级：**出向先行**（面小、真 cordis host 验证映射表），入向等出向摸清 ctx 语义后再做。依赖策略：**pnpm**（项目级决定：pnpm 是更好的包管理器、且与 dsh-* 生态（pnpm workspace）对齐；cordis + dsh-* 钉版本；本地快照只作只读参照）。npm 上的 dsh-* 包 peerDeps 为真实版本号（`workspace:^` 仅存在于本地源码快照），npm 亦可安装；选 pnpm 是项目级偏好，非 dsh-compat 必需。待定：入向试点包、具体 seam 键集 / 事件映射。见 refs/dsh.md（含「cordis 接口实态」「接入机制图解」节）、本地 `docs/history/reference/deepseek-harness/`（vendor/cordis 源码 + docs/cordis-primer.md + 12 份 cordis.yml 实例）。
 
 #### channels
 
@@ -373,6 +382,20 @@ colony 作为容器嵌套包含 agent（含其 subagent 委派能力）/ agent-t
 这两项一起做：微服务框架定义可部署单元，容器化部署提供运行与交付形态。只做容器化而不拆服务，得到的是「单进程镜像」；只拆服务而不容器化，部署与升级不可复现。
 
 
+### M7.6 remote-control（移动远程控制）
+
+判据：不打开桌面端，手机能安全地连到自己的 Agent 服务，完成看会话、发消息、中断/继续、处理审批与提问四个动作；断线重连后会话不丢，多服务器可切换。
+
+定位：这是主线里的**移动控制面**，不是新 Agent、不是新 transport，也不替代 channels 的 IM 入口。它直接连自有 HTTP/WebSocket RPC，复用现有 session/stream 事件和 session snapshot；只做客户端与配对/认证，不复制一套 agent runtime。
+
+前置依赖：M7.5 的容器化/服务化提供稳定的部署形态与令牌入口；M1 的 session 恢复提供断线后的会话基线；M3 channels 的 transport/事件接口作为复用面。
+
+#### Flutter Android 客户端
+
+- 目标：Flutter 单代码库出 Android 客户端，先单服务器直连，再多服务器地址簿；会话列表、消息流、发送与中断、审批/提问、附件上传、断线重连、后台推送。
+- 分期：RC0 骨架 + 配对/令牌与安全存储；RC1 会话列表、消息流、发送与中断；RC2 审批、提问、附件上传；RC3 后台推送、多服务器切换、断线重连；RC4 交互与跨端一致性打磨。
+- 边界：不引入新的工具权限层级；远程控制仍走服务端权限 gate，token 只代表「能连」，不代表「能执行任意工具」。
+
 ### M8 distributed-agents（群众合作）
 
 判据：agent 可跨主机部署、经网络互联为对等节点，节点间能互相发现、寻址与通信；在无中心调度的前提下自组织形成协作网络，人类可借助该网络承载跨主体协作。
@@ -457,6 +480,38 @@ fixture 任务评测框架、SWE-bench / GAIA / AgentBench / WebArena / OSWorld 
 
 发布侧健壮性 —— LLM 特性的 A/B 实验、灰度 / 金丝雀 / 影子部署、特性开关与回滚（发布风险治理属健壮性而非评测）。
 
+## goal-pack（新增目标，2026-11-29）
+
+这两个目标不改变 M0–M11 的既有顺序，作为独立目标推进；具体排期在启动前再定。
+
+### G1 增量更新（incremental update）
+
+目的：已经运行的 agent 不靠“全量重建 / 删库重来”吸收变化，而是按差异更新配置、提示词、知识/技能和代码/部署；更新失败可回滚，已有会话和 Profile snapshot 不丢。
+
+判据：
+
+- 配置 / 提示词 / 技能 / 知识变更以 diff 应用，只重算变化分片，不重建全量索引。
+- 每次更新有版本号、dry-run 差异和回滚入口；失败回滚不需要手工修数据。
+- 更新不重置已有 session、Profile snapshot、memory 和 skill 状态；开发期允许删库，但“删库”不能作为默认更新路径。
+- self-evolution 的“提议 → 评审 → 应用”复用同一条 apply pipeline，不另造一套写入路径。
+- 代码 / 部署更新放在第二期，依赖 M7.5 的容器化与回滚能力；第一期只做配置、提示词、知识/技能。
+
+边界：不引入 migrations 框架，不引入 sandbox；增量更新不是 self-evolution 本身，后者负责“提议什么”，本目标负责“如何安全应用”。
+
+### G2 接通其他有免费额度的 C 端扣点 agent（consumer-agent bridge）
+
+目的：把其他 C 端 agent 的免费额度 / 积分作为可选的外部 agent 后端接进来，降低单一模型 provider 的依赖；按点数计量、用完即停，不自动充值。
+
+判据：
+
+- 新增 `external-agent` 适配层，而不是新 transport：把外部 agent 的一轮对话归一化为现有 `token / done / error` 事件，并保存外部会话 ID 与本地 session 的映射。
+- 支持至少一个真实 C 端 agent 的多轮 + 流式接入；工具调用、附件等能力按对方实际能力声明，不伪造 capability。
+- 复用 token-meter / network-tracker，增加 points 维度：本次扣点、剩余免费额度、当日/当月预算；额度耗尽自动停止并回退到默认 provider。
+- 鉴权只走官方 API / OAuth，或用户自己已登录的会话；不绕过配额与风控，不共享他人凭证，不逆向私有接口。
+- 路由可按 Profile / 任务显式选择外部 agent，也可配置 fallback 链；默认仍走本地 provider。
+
+边界：不做 C 端 UI 克隆，不自动付费 / 自动充值，不把外部 agent 当作可信工具执行面；它的输出仍按不可信内容处理。
+
 ## personal-pack（不进主线，随需排期）
 
 - auto-translate：点词翻译 / 生词本 / 发音（翻译不落库，旧会话直接删除不做迁移）。
@@ -481,7 +536,9 @@ fixture 任务评测框架、SWE-bench / GAIA / AgentBench / WebArena / OSWorld 
 
 ## strategic-direction
 
-主线从单 agent 起步，经能力复用、subagent、agent-role、自治运行时、agent-team，到 agent-colony 持续生态、服务化与容器化部署、群众合作、多用户、评测，最终以健壮性构建收尾；可观测性作为模块设计基本准则贯穿各里程碑，健壮性课题按「先功能实现、再界面美观、最后恶劣条件健壮」的开发优先级放在最后统一收口。
+主线从单 agent 起步，经能力复用、subagent、agent-role、自治运行时、agent-team，到 agent-colony 持续生态、服务化与容器化部署、移动远程控制、群众合作、多用户、评测，最终以健壮性构建收尾；可观测性作为模块设计基本准则贯穿各里程碑，健壮性课题按「先功能实现、再界面美观、最后恶劣条件健壮」的开发优先级放在最后统一收口。
+
+两个独立目标并行观察：G1 增量更新让运行中的 agent 按差异演进而不是全量重建；G2 外部 C 端扣点 agent 接入把免费额度作为可选后端，但不改变默认本地 provider 路径。
 
 ## 外部参照
 
@@ -520,7 +577,7 @@ fixture 任务评测框架、SWE-bench / GAIA / AgentBench / WebArena / OSWorld 
 | 消息排队 / 中断 / 编辑重发 | Cline / Goose / Codex（instant_interrupt） | 消息排队 / 中断 / 编辑重发 |
 | 会话 fork / 检查点回退 | Codex /fork / Pi 会话树 / OpenCode --fork / Goose fork / OpenHands selective undo / Gemini /restore | 会话 fork（Pi 会话树是完整形态） |
 | 文件改动检查点/回退（edit-undo） | Cline checkpoints / OpenHands selective undo / Gemini /restore | 文件改动检查点 / 回退 |
-| 多渠道入口（IM/移动） | OpenClaw（Telegram/Discord/Slack/WhatsApp）/ Hermes（同） | 多渠道入口（可插拔客户端，走现有 transport） |
+| 多渠道入口（IM/移动） | OpenClaw（Telegram/Discord/Slack/WhatsApp）/ Hermes（同） | M3 channels（可插拔 IM 客户端）+ M7.6 remote-control（Flutter Android 控制面） |
 | 轨迹/经验格式标准化 | Letta（trajectory 包）/ DSH（session-query） | 轨迹 / 经验格式标准化 |
 | agent 间通信 / 交接协议 | OpenAI SDK handoff=工具+input_filter / OpenClaw team RFC / Claude Code 跨会话消息 / Codex worktree / CrewAI context+guardrail | 交接=动作（工具调用）、输入过滤 + 依赖声明 + 校验门；跨会话消息为先行形态 |
 | **自我进化 / 学习闭环** | Hermes（自动建技能+后台反思+GEPA 生态）、Pi（自己写扩展）、Claude Code（auto memory）、Letta（sleep-time） | 自我进化 / 学习闭环 |

@@ -109,7 +109,7 @@ Agent Team 让一棵 subagent 树里的成员共享一块持久任务板。它�
 ## 8 测试
 
 - `core/team/team.test.js`：8 条，覆盖创建/列表/认领/完成、依赖解锁、CAS 与授权、Lead 改派、写范围告警、删除墓碑与依赖者保护、存储层 CAS 败者、上限与环检测。
-- 工具冒烟：真实 `team_tasks` 表 + `tools/team_task_create/get`，验证紧凑 JSON 视图。
+- 工具冒烟：真实 `team_tasks` 表 + `tools/team/team_task_create` 与 `tools/team/team_task_get`，验证紧凑 JSON 视图。
 - `createCore` 冒烟：`core.team` 装配、38 个工具、四个 `team_task_*` 已加载。
 - Agent 轮次冒烟：临时 mock 模型返回 `team_task_create` 调用，node-graph 主循环完成 `tool_call → tool_result → 任务入板`，证明 `exec.team` 注入生效。
 - 全量 `node --test`：360 tests / 360 pass / 0 fail。

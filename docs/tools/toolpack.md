@@ -1,22 +1,31 @@
-# 工具包
+# 工具包（toolpack）
 
 ## 范围
 
-工具包（toolpack）是**一个能力所包含的多个工具**的聚合单位。一个工具包拥有：成员工具、共享的提示段、以及这段提示里用到的变量值。
+工具包（toolpack，产品能力包）是**一个产品能力所包含的多个工具**的聚合单位。一个工具包拥有：成员工具、共享的提示段、以及这段提示里用到的变量值。
 
-它解决的是"归属"问题：`create_goal` / `get_goal` / `update_goal` 组成 goal 能力，它们的提示段里有一个"至少 N 轮"的阈值；这个阈值属于 goal 能力，不属于任何一个工具，也不属于 goal 模块的配置。工具包就是承载它的对象。
+工具包是打包与配置单位，不是权限边界。工具能调用什么由 `requires` 声明的权限标签决定，见 [`../glossary.md`](../glossary.md) 与 [`../agents/capabilities.md`](../agents/capabilities.md)。
 
-工具包不改变工具的加载、选择与执行方式：工具仍然按 `tools/<name>/registry.json` 独立注册，工具包是在加载完成后合成的。
+它解决的是"归属"问题：`create_goal` / `get_goal` / `update_goal` 组成 goal 产品能力，它们的提示段里有一个"至少 N 轮"的阈值；这个阈值属于 goal 产品能力，不属于任何一个工具，也不属于 goal 模块的配置。工具包就是承载它的对象。
+
+工具包不改变工具的加载、选择与执行方式：工具仍然按 `tools/<pack>/<tool>/registry.json` 独立注册，包名直接取第一层目录名，工具包对象是在加载完成后合成的。
 
 ## 1 定义
 
-### 1.1 工具声明自己属于哪个包
+### 1.1 目录即包
 
-`tools/<name>/registry.json`：
+工具目录是 `tools/<pack>/<tool>/`，第一层目录名就是包名：
+
+| 路径 | 含义 |
+|---|---|
+| `tools/<pack>/<tool>/registry.json` | 工具声明；`group` 仍只用于 UI 分类，不再决定包 |
+| `tools/<pack>/lib/` | 包内共享 helper，无 `registry.json`，扫描时跳过 |
+
+`registry.json` 里的包相关字段：
 
 | 字段 | 必填 | 含义 |
 |---|---|---|
-| `package` | 否 | 包名；缺省取该工具的 `group` |
+| `package` | 否 | 已废弃；包名以第一层目录为准，写了不一致值只记警告 |
 | `promptSection` | 否 | 提示段名；缺省取包名。一个包可以有多个段（如 `job` 的四个工具各成一段） |
 | `promptVarDefaults` | 否 | 该包提示变量的默认值；**只允许写在组长上** |
 
@@ -25,18 +34,17 @@
 ### 1.2 一个例子
 
 ```json
-// tools/create_goal/registry.json（goal 包的组长）
+// tools/goal/create_goal/registry.json（goal 包的组长）
 {
   "name": "create_goal",
   "group": "goal",
-  "package": "goal",
   "promptSection": "goal",
   "promptVarDefaults": { "blockedAfterConsecutiveRounds": 3 },
   "prompt": "... persists for at least {{blockedAfterConsecutiveRounds}} consecutive goal rounds ..."
 }
 ```
 
-`get_goal` / `update_goal` 只需 `"group": "goal"`（或显式 `"package": "goal"`）。`todo_write` 的 `group` 也是 `goal`，但它不属于 goal 能力，因此显式写 `"package": "todo"`。
+`get_goal` / `update_goal` 与 `create_goal` 同在 `tools/goal/` 下，因此自动属于 goal 包。`todo_write` 的 `group` 也是 `goal`，但它不属于 goal 产品能力，所以单独放在 `tools/todo/todo_write/`，包名自然是 `todo`。
 
 ## 2 用户配置
 

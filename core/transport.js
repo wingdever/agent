@@ -1,6 +1,5 @@
 "use strict";
-import { createHttpTransport } from "./transports/http.js";
-import { createIpcTransport } from "./transports/ipc.js";
+import { createHttpTransport, createIpcTransport } from "./transports/index.js";
 
 // 传输层注册表：默认 http，可由 AGENT_TRANSPORT 切换
 const registry = { http: createHttpTransport, ipc: createIpcTransport };

@@ -39,12 +39,43 @@ test("chat.send resolves a preset on the server and overrides caller toolNames",
     });
     const ctx = fx.ctx();
     assert.equal(ctx.identity, "You are a source curator.");
-    assert.equal(ctx.persona, "Terse.\n\nCollect sources.");
+    assert.equal(ctx.persona, "Terse.");
+    assert.equal(ctx.instructions, "Collect sources.");
     assert.deepEqual(ctx.toolNames, ["read", "web_fetch"], "preset allowlist wins");
     assert.deepEqual(ctx.loops, fx.hooks);
     assert.equal(ctx.model, "preset-model", "preset model used when caller omits one");
     assert.equal(ctx.effort, "low", "caller effort still wins");
     assert.equal(ctx.messages.length, 1);
+  } finally {
+    fs.rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
+
+test("chat.send maps toolsMode none and all without leaking caller toolNames", async () => {
+  const fx = fixture();
+  try {
+    const allDir = path.join(fx.dir, "agents", "allbot");
+    fs.mkdirSync(allDir, { recursive: true });
+    fs.writeFileSync(path.join(allDir, "config.json"), JSON.stringify({
+      name: "全集", identity: "all", toolsMode: "all",
+    }));
+    fs.writeFileSync(path.join(allDir, "tools.json"), JSON.stringify(["read"]));
+    const noneDir = path.join(fx.dir, "agents", "nonebot");
+    fs.mkdirSync(noneDir, { recursive: true });
+    fs.writeFileSync(path.join(noneDir, "config.json"), JSON.stringify({
+      name: "空集", identity: "none", toolsMode: "none",
+    }));
+    fs.writeFileSync(path.join(noneDir, "tools.json"), JSON.stringify(["read"]));
+
+    await fx.rpc.handle("chat.send", {
+      messages: [{ role: "user", content: "go" }], agentId: "allbot", toolNames: ["bash"],
+    });
+    assert.equal("toolNames" in fx.ctx(), false, "all omits toolNames so the runtime resolves the default set");
+
+    await fx.rpc.handle("chat.send", {
+      messages: [{ role: "user", content: "go" }], agentId: "nonebot", toolNames: ["bash"],
+    });
+    assert.deepEqual(fx.ctx().toolNames, [], "none overrides the caller and the saved list");
   } finally {
     fs.rmSync(fx.dir, { recursive: true, force: true });
   }
@@ -61,6 +92,7 @@ test("chat.send without agentId leaves caller params untouched", async () => {
     assert.deepEqual(ctx.toolNames, ["bash"]);
     assert.equal(ctx.loops, undefined);
     assert.equal(ctx.persona, undefined);
+    assert.equal(ctx.instructions, undefined);
   } finally {
     fs.rmSync(fx.dir, { recursive: true, force: true });
   }

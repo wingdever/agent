@@ -8,6 +8,7 @@ import {
   nextOccurrence,
   normalizeTiming,
 } from "./time.js";
+import { loadMainProfile, persistSessionProfile } from "../../lib/agent-profile/index.js";
 
 function scheduleError(code, message) {
   const error = new Error(message);
@@ -407,6 +408,9 @@ class ScheduleService {
       description: "Scheduled task: " + task.title,
       activity: "research",
     });
+    try { await persistSessionProfile(this.store, session.id, loadMainProfile(), { source: "external" }); } catch (e) {
+      if (this.logger && this.logger.warn) this.logger.warn("[profile] scheduled session snapshot failed: " + ((e && e.message) || e));
+    }
     return session.id;
   }
 

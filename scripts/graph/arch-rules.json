@@ -89,7 +89,7 @@
       "allow": [
         "core/tools/registry.js"
       ],
-      "allowNote": "core/tools/registry.js scans tools/*/registry.json and loads each entry; this is the declared slot loader, not a static dependency."
+      "allowNote": "core/tools/registry.js scans tools/<pack>/<tool>/registry.json and loads each entry; this is the declared slot loader, not a static dependency."
     },
     {
       "id": "ui-no-core-direct",
@@ -228,6 +228,25 @@
       "allow": []
     }
   ],
+  "coreDomains": {
+    "severity": "error",
+    "entry": "index.js",
+    "$comment": "Cross-subdomain references inside core/ must go through the target subdomain's index.js. Root-level core files (core/*.js) are composition/leaf modules and are not a subdomain. `allow` is the explicit burn-down list; it should stay empty.",
+    "allow": []
+  },
+  "coreRoot": {
+    "severity": "error",
+    "entry": "index.js",
+    "compositionRoot": "core/index.js",
+    "$comment": "Root-level core modules (core/*.js) are shared contracts. Apart from the composition root core/index.js, they must reach a subdomain through its index.js, not an internal file. `allow` is the explicit exception list and should stay empty.",
+    "allow": []
+  },
+  "coreRuntime": {
+    "severity": "error",
+    "compositionRoot": "core/index.js",
+    "runtimeModules": ["core/agent.js", "core/subagent-runtime.js"],
+    "$comment": "core/index.js is the only composition root and must never be imported back into core. Subdomains must not import the runtime/composition modules agent or subagent-runtime."
+  },
   "cycles": {
     "severity": "warn",
     "$comment": "Dependency cycles are not automatically wrong (store/compaction, context/compaction-runner legitimately interlock), so they are reported for review rather than failed.",

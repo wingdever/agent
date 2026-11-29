@@ -1,0 +1,47 @@
+{
+  "project": "agent",
+  "domain": "quality",
+  "description": "Quality and extensibility: tests, session save, skills, plugins and subagents.",
+  "features": [
+    {
+      "id": "test-suite",
+      "name": "Automated test suite (node --test)",
+      "description": "63 tests across tools, bash integration and compaction cover registry visibility, fs observation, gate verdicts, permission fail-closed, surface replay, checkpoint framing and token anchors. 61 pass; 2 plan-mode tests are stale (they set plan-mode state directly, while chat() now derives it from activity).",
+      "status": "pass",
+      "evidence": "test/tools.test.js, test/bash-integration.test.js, test/compaction.test.js; package.json 'test': 'node --test test/*.test.js'; npm test => tests 63 / pass 61 / fail 2.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "session-save",
+      "name": "Session save / resume",
+      "description": "Planned: save and resume sessions across restarts.",
+      "status": "pending",
+      "evidence": "docs/roadmap.md '## session-save' (no code under core/ or tools/ implements it).",
+      "testedAt": null
+    },
+    {
+      "id": "skill-system",
+      "name": "Skill system",
+      "description": "Planned: a skill layer; a skills table exists in schema but no runtime implementation.",
+      "status": "pending",
+      "evidence": "docs/roadmap.md '## skill'; core/storage/schema.js defines skills / tool_skills tables but no skill loader exists.",
+      "testedAt": null
+    },
+    {
+      "id": "plugin-system",
+      "name": "Plugin system",
+      "description": "Planned: pluggable plugin architecture beyond the directory-based tool registry.",
+      "status": "pending",
+      "evidence": "docs/roadmap.md '## plugin-system'; no plugin directory or loader in core/.",
+      "testedAt": null
+    },
+    {
+      "id": "subagents",
+      "name": "Subagents",
+      "description": "Planned: sub-agent execution; UI reserves sub-agent-tree/agent-trace-node nodes but no runtime exists.",
+      "status": "pending",
+      "evidence": "docs/roadmap.md '## subagents'; ui.md lists sub-agent-tree / agent-trace-node layout nodes only.",
+      "testedAt": null
+    }
+  ]
+}

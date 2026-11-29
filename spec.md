@@ -24,11 +24,10 @@ foundation 基础与接入
 runtime 运行时
   agent-instance              会话级运行时实例与注册表
   inbox                       轮次 / step 边界输入队列
-  bare-chat                   无持久化连续对话
+  bare-profile                NodeGraph 无持久化单请求 profile
   agent-mode                  presence / autonomy / activity 三轴
   loop-registry               引擎与节点注册表
   loop-node-graph             图执行引擎（活跃）
-  loop-linear                 线性引擎（冻结参考）
   loop-nodes                  turn-start / assemble-system / assemble-input /
                               resolve-target / pre-step / model-call /
                               tool-execute / decide-next 八节点
@@ -60,7 +59,7 @@ context 上下文
 tools-core 工具内核
   directory-tool-registry     目录扫描加载 registry.json
   tool-execution-pipeline     参数校验 / 执行 / 结果整形
-  capability-surface          能力标签登记与 exec 装配
+  capability-surface          工具权限标签登记与 exec 装配
   tool-schema                 工具参数 JSON Schema 校验
   tool-result                 结果文本化 / 截尾 / spill
   tool-service                工具选择 / 定义 / 目录投影
@@ -147,7 +146,7 @@ storage 存储
 ### 2.2 runtime 运行时
 
 **agent-instance**
-- 职责：负责会话级运行时实例与实例索引——跨轮次持有一个会话的运行态（相位、abort、inbox、本会话计划态与 todo 投影），按 `ctx.mode==="bare"` 分到 bare-chat，否则选 loop 引擎。注册表派生光标 `current()`（未指定会话时的缺省实例：显式选中 → 最近活跃的普通会话 → 等待开启的 bare 会话 → 无；子代理不默认成为光标）。不读配置、不暴露 RPC、不持有会话事实（消息落在 store）。
+- 职责：负责会话级运行时实例与实例索引——跨轮次持有一个会话的运行态（相位、abort、inbox、本会话计划态与 todo 投影），按 `ctx.mode==="bare"` 分到 NodeGraph bare profile，否则走 persisted profile。注册表派生光标 `current()`（未指定会话时的缺省实例：显式选中 → 最近活跃的普通会话 → 等待开启的 bare 会话 → 无；子代理不默认成为光标）。不读配置、不暴露 RPC、不持有会话事实（消息落在 store）。
 - 接口：`AgentRegistry` 构造 `({ shared, gates })`；`get(sessionId)`；`getOrCreate(sessionId)`；`has(sessionId)`；`list()`；`current()`；`setCurrent(agentOrSessionId)`；`touch(sessionId)`；`openBare()`；`dispose(sessionId)`；`createTransient(sessionId?)`。`Agent` 字段：身份（`sessionId` / `kind` / `parentSessionId` / `agentName` / `persist`）、共享服务引用、`gates`、运行态（`phase` / `inbox` / `planMode` / `todos`）、每轮投递态 `turn`。方法：`beginTurn(opts)`；`enqueue(message, target)`；`claimNextTurn()` / `claimNextStep()` / `hasPending()`；`interrupt()`；`whenIdle()`；plan 态与 todo 读写。
 - 命名：类 `Agent` / `AgentRegistry`；相位 `idle` / `running`；队列目标 `next-turn` / `next-step`；投递态字段 `emit` / `autonomy` / `effort` / `activity`；注册表方法 `get` / `getOrCreate` / `dispose` / `list`；光标 `current()` / `setCurrent()` / `touch()` / `openBare()`。
 
@@ -156,10 +155,10 @@ storage 存储
 - 接口：`Agent.enqueue(message, target)`；`claimNextTurn()`；`claimNextStep()`；`hasPending()`。
 - 命名：队列字段 `nextTurn` / `nextStep`；目标字面量 `next-turn` / `next-step`。
 
-**bare-chat**
-- 职责：负责无持久化对话——内存历史、强制空工具集、不落库，但保留翻译与 turn 事件契约。跑在不注册的临时实例上。不负责会话模式。
-- 接口：`runBareChat(core, ctx, agent): Promise<void>`。
-- 命名：函数 `runBareChat`；模式信号 `ctx.mode === "bare"`。
+**bare-profile**
+- 职责：NodeGraph 的无持久化执行 profile——内存历史、强制空工具集、不落库、每轮重装 system prompt，但保留翻译与 turn 事件契约。跑在不注册的临时实例上。
+- 接口：`AgentRuntime.chat({ mode: "bare", ... })` → `NodeGraphEngine.runLoop`；`ctx.bare === true` 是节点内的 profile 标记。
+- 命名：模式信号 `ctx.mode === "bare"`；不再有独立的 `runBareChat`。
 
 **agent-mode**
 - 职责：负责三轴状态语义——presence（in/out）、autonomy（supervised/autonomous）、activity（九值枚举）。不负责各轴的实现机制（plan-mode 等各自模块）。
@@ -167,19 +166,14 @@ storage 存储
 - 命名：枚举值小写连字符，如 `plan-mode` / `build-code` / `human-learn`。
 
 **loop-registry**
-- 职责：负责引擎与节点注册——按 `AGENT_LOOP_ENGINE` 选引擎，扫描 `nodes/` 与 `builtins/` 载入节点定义。不负责执行。
+- 职责：负责引擎与节点注册——只返回生产引擎 `node-graph`，扫描 `nodes/` 与 `builtins/` 载入节点定义。不负责执行。
 - 接口：`getLoop(name?): LoopEngine`；`listEngineNames(): string[]`；`DEFAULT_ENGINE`；`loadNodes(): Map<nodeId, Node>`；`NODES_DIR` / `BUILTINS_DIR`。
-- 命名：节点目录 kebab-case（如 `assemble-system/`）；引擎名 `node-graph` / `linear`。
+- 命名：节点目录 kebab-case（如 `assemble-system/`）；生产引擎名只有 `node-graph`。
 
 **loop-node-graph**
 - 职责：负责图执行——按节点 `next` 指针驱动 turn/step，维护 `ctx` 传递。不负责单节点逻辑，不持有会话状态（由 `ctx.agent` 携带）。
 - 接口：`runLoop(agent, ctx): Promise<void>`；`NodeGraphEngine`。
 - 命名：类 `<Name>Engine`；执行入口统一 `runLoop`。
-
-**loop-linear**
-- 职责：线性执行引擎，冻结为参考实现，不随默认路径演进。
-- 接口：`runLoop(agent, ctx): Promise<void>`。
-- 命名：与图引擎共用 `runLoop` 入口，靠注册表区分。
 
 **loop-nodes**
 - 职责：八个步骤节点各自封装单一职责：turn-start（turn 初始化与相位占用）、assemble-system（system prompt）、assemble-input（输入投影与运行时上下文快照）、resolve-target（provider/model 解析）、pre-step（plan/todo/压缩门）、model-call（请求与落 step）、tool-execute（审批与执行）、decide-next（终止判定）。节点不跨职责。
@@ -294,19 +288,19 @@ storage 存储
 ### 2.5 tools-core 工具内核
 
 **directory-tool-registry**
-- 职责：负责扫描 `tools/*/registry.json` 并加载 `run`，收集 name / description / parameters / requires / type / prompt / promptSection / timeoutMs / concurrencySafe / defaultVisible。不负责执行。
+- 职责：负责扫描 `tools/<pack>/<tool>/registry.json` 并加载 `run`，收集 name / description / parameters / requires / type / prompt / promptSection / timeoutMs / concurrencySafe / defaultVisible。不负责执行。
 - 接口：`loadTools(): Map<name, ToolDef>`；`TOOLS_DIR`。
 - 命名：目录名即工具名 snake_case；清单文件固定 `registry.json`。
 
 **tool-execution-pipeline**
-- 职责：负责工具调用的参数校验、审批前错误返回、执行与错误归一。`exec` 按工具声明的 `requires` 从能力表装配，新工具不改装配点。不负责结果渲染。
+- 职责：负责工具调用的参数校验、审批前错误返回、执行与错误归一。`exec` 按工具声明的 `requires` 从权限表装配，新工具不改装配点。不负责结果渲染。
 - 接口：`validateToolArgs(def, args)`；`runTool(def, args, ctx): Promise<Result>`；`buildExec({ ... })`。
 - 命名：校验 `validateToolArgs`；执行 `runTool`；装配 `buildExec`。
 
 **capability-surface**
-- 职责：负责把各服务自报的能力合并成一张只读标签表，并按 `requires` 取出子集。不负责能力实现，不扫描 tools 目录。
-- 接口：`registerCapabilities(source)`；`resolve(requires): Record<tag, fn>`；`listCapabilities()`；标签形如 `<domain>.<verb>`。
-- 命名：标签 `<domain>.<verb>`；字段 `capabilities`。
+- 职责：负责把权限适配器合并成一张只读标签表，并按 `requires` 取出子集。不负责权限实现，不扫描 tools 目录。
+- 接口：`createToolGrants({ requires, services, agent }): Record<tag, fn>`；`toolGrantTags()`；标签形如 `<domain>.<verb>`。
+- 命名：权限标签 `<domain>.<verb>`；装配袋字段 `capabilities`。
 
 **tool-schema**
 - 职责：负责工具参数的 JSON Schema 校验，错误文案对齐既有格式。不负责业务参数语义。
@@ -435,7 +429,7 @@ storage 存储
 
 - core 服务：`core/<domain>/index.js` 或 `core/<domain>.js`。
 - 循环节点：`core/loops/nodes/<node-id>/{registry.json,run.js}`；内建节点：`core/loops/builtins/<node-id>/`。
-- 工具：`tools/<tool_name>/{registry.json,run.js}`；共享实现 `tools/lib/`。
+- 工具：`tools/<pack>/<tool_name>/{registry.json,run.js}`；包内共享实现 `tools/<pack>/lib/`。
 - 配置与数据：`user/*.json`（进程级）；`data/store.db`；抓取 `log/network/track/`；溢出 `tmp/tool-output/`。
 
 ### 3.3 接口
@@ -488,9 +482,9 @@ usage              user-job-request    user-job-update
 ### 5.1 完全插槽
 
 **tools**
-- 契约：目录 `tools/<name>/`；`registry.json` 声明 `name / description / parameters / requires / type / prompt / promptSection / timeoutMs / concurrencySafe / defaultVisible / result / entry`；入口 `run.js` 导出 `run(args, ctx) → { text, meta }`（或 `default.run`）。`requires` 列出所需能力标签，`exec` 按标签装配 `{ cwd, sessionId, callId, toolName, agent, capabilities }`。
-- 扫描：`loadTools()` 扫 `tools/*/registry.json`，无 registry 的目录（如 `tools/lib/`）跳过；校验 name 非空、entry 不越界、run 为函数；失败逐个跳过并记录，不影响其他工具。
-- 扩展：新建 `tools/<name>/` 放入上述两文件即被加载，无需改动扫描器或调用方，也无需改动 tool-execute 节点。
+- 契约：目录 `tools/<pack>/<tool>/`；`registry.json` 声明 `name / description / parameters / requires / type / prompt / promptSection / timeoutMs / concurrencySafe / defaultVisible / result / entry`；入口 `run.js` 导出 `run(args, ctx) → { text, meta }`（或 `default.run`）。`requires` 列出所需权限标签，`exec` 按标签装配 `{ cwd, sessionId, callId, toolName, agent, capabilities }`。
+- 扫描：`loadTools()` 先扫 `tools/` 第一层包目录，再扫包内工具目录的 `registry.json`；无 registry 的目录（如 `tools/<pack>/lib/`）跳过；校验 name 非空、entry 不越界、run 为函数；失败逐个跳过并记录，不影响其他工具。
+- 扩展：在 `tools/<pack>/<tool>/` 放入上述两文件即被加载，无需改动扫描器或调用方，也无需改动 tool-execute 节点。
 
 **loop nodes**
 - 契约：目录 `core/loops/nodes/<node-id>/`；`registry.json` + `run.js` 导出 `run(input, ctx) → { output, next?, done? }`。
@@ -503,9 +497,9 @@ usage              user-job-request    user-job-update
 - 扩展：新建 builtin 目录即生效。
 
 **loop engines**
-- 契约：目录型 `core/loops/<name>/index.js` 或文件型 `core/loops/<name>.js`，导出 `runLoop(agent, ctx)`。
-- 扫描：`listEngineNames()` 扫目录与 `.js` 文件，排除 `nodes` / `builtins` / `registry` / `shared` / `loops-config`；`getLoop(name)` 加载，未知或非默认失败回落 `DEFAULT_ENGINE`（`node-graph`）。
-- 扩展：放入一个导出 `runLoop` 的目录或文件即被列举与加载，经 `AGENT_LOOP_ENGINE` 选中。
+- 契约：唯一生产引擎 `node-graph`；`runLoop(agent, ctx)`。
+- 扫描：`listEngineNames()` 固定返回 `["node-graph"]`；`getLoop(name)` 对任何非生产名称告警并回落 `node-graph`。
+- 扩展：不再通过新增文件切换生产引擎；新增执行形态应作为 NodeGraph profile 或节点接入。
 
 **skills**
 - 契约：来源根目录下 `<name>/SKILL.md`（目录包）或 `<name>.md`（单文件）；frontmatter 声明 `name / description / whenToUse? / disable-model-invocation / user-invocable / metadata`，正文为技能内容。

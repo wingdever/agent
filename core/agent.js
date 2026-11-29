@@ -1,9 +1,18 @@
 "use strict";
 
 import crypto from "crypto";
-import { runBareChat } from "./bare-chat.js";
 import { getLoop } from "./loops/index.js";
 import { AgentRegistry } from "./memory/index.js";
+import {
+  MAIN_PROFILE_ID,
+  loadAgentProfile,
+  loadMainProfile,
+  profileFromSnapshot,
+  profileHash,
+  profileSnapshot,
+} from "./../lib/agent-profile/index.js";
+
+const BARE_LOOP_ENGINE = "node-graph";
 
 // Process container: the shared services, the agent registry, and the process
 // gates that outlive any one turn.
@@ -185,7 +194,10 @@ class AgentRuntime {
     if (ctx.mode === "bare") {
       const agent = this.registry.openBare();
       this.registry.setCurrent(agent);
-      return runBareChat(this.core, ctx, agent);
+      // Bare is a NodeGraph execution profile, not a second loop: no store,
+      // no tools, per-turn system prompt, one model request.
+      const loop = await getLoop(BARE_LOOP_ENGINE);
+      return loop.runLoop(this.core, ctx, agent);
     }
     let agent;
     if (ctx.sessionId != null) {
@@ -229,14 +241,100 @@ class AgentRuntime {
     }
     this.registry.setCurrent(agent);
     this.registry.touch(agent.sessionId);
-    return this._runLoop(agent, {
+    const profile = await this._resolveTurnProfile(agent, ctx);
+    agent.profile = profile;
+    return this._runLoop(agent, this._applyProfile({
       ...ctx,
       sessionId: agent.sessionId,
       messages: [{ role: "user", content: opening.content }],
       inputSource: opening.source,
       autonomy: opening.autonomous ? "autonomous" : ctx.autonomy,
       claim: opening.claim || null,
-    });
+    }, profile));
+  }
+
+  // Resolve the profile for one persisted session. The snapshot is the baseline:
+  // a running session never silently changes personality because the files on
+  // disk were edited, and a restart reads the same profile the first turn used.
+  async _resolveTurnProfile(agent, ctx = {}) {
+    if (agent.sessionId != null && this.store) {
+      let row = null;
+      try { row = await this.store.run("session.profile", { id: agent.sessionId }); } catch (_) { row = null; }
+      if (row && row.profile_snapshot) {
+        const restored = profileFromSnapshot(row.profile_snapshot);
+        if (restored) return restored;
+      }
+      if (ctx.profile) {
+        const explicit = ctx.profile;
+        await this._freezeSessionProfile(agent, explicit, ctx.profileSource || explicit.source);
+        return explicit;
+      }
+      const id = ctx.profileId || ctx.agentId || (row && row.profile_id) || MAIN_PROFILE_ID;
+      let profile;
+      try {
+        profile = id === MAIN_PROFILE_ID ? loadMainProfile() : loadAgentProfile(id);
+      } catch (error) {
+        // An invalid binding must fail closed, not become the main agent's full
+        // toolset. Keep the message precise so the entry can report it.
+        throw new Error("profile resolve failed for session " + agent.sessionId + ": " + ((error && error.message) || error));
+      }
+      await this._freezeSessionProfile(agent, profile, profile.source);
+      return profile;
+    }
+    if (ctx.profile) return ctx.profile;
+    return ctx.profileId && ctx.profileId !== MAIN_PROFILE_ID
+      ? loadAgentProfile(ctx.profileId)
+      : loadMainProfile();
+  }
+
+  async _freezeSessionProfile(agent, profile, source) {
+    if (!agent.sessionId || !this.store || !profile) return;
+    let row = null;
+    try { row = await this.store.run("session.profile", { id: agent.sessionId }); } catch (_) { row = null; }
+    if (row && row.profile_snapshot) return;
+    const snapshot = profileSnapshot(profile);
+    if (!snapshot) return;
+    try {
+      await this.store.run("session.profile.set", {
+        id: agent.sessionId,
+        profile_id: profile.id || MAIN_PROFILE_ID,
+        profile_source: source || profile.source || "external",
+        profile_snapshot: JSON.stringify(snapshot),
+        profile_hash: profileHash(profile),
+      });
+    } catch (e) {
+      // Snapshot persistence is a safety baseline, not a reason to fail a turn.
+      // Surface the warning; the live profile still applies to this turn.
+      console.warn("[profile] snapshot write failed for session " + agent.sessionId + ": " + ((e && e.message) || e));
+    }
+  }
+
+  // Apply the resolved profile to the turn context. Identity, prompt and hooks
+  // are profile-owned; model/effort/stream and autonomy may be overridden by
+  // the entry (composer, channel capability) for this turn only.
+  _applyProfile(ctx, profile) {
+    if (!profile) return ctx;
+    const next = Object.assign({}, ctx);
+    if (profile.identity) next.identity = profile.identity;
+    if (typeof profile.persona === "string") next.persona = profile.persona;
+    if (typeof profile.instructions === "string") next.instructions = profile.instructions;
+    if (profile.model && profile.model.provider) next.provider = profile.model.provider;
+    if (profile.model && profile.model.name && ctx.model === undefined) next.model = profile.model.name;
+    if (profile.model && profile.model.effort && ctx.effort === undefined) next.effort = profile.model.effort;
+    if (profile.model && profile.model.stream !== undefined && ctx.stream === undefined) next.stream = profile.model.stream;
+    if (profile.translate && typeof profile.translate === "object") next.translate = profile.translate;
+    if (profile.tools) {
+      if (profile.tools.mode === "none") next.toolNames = [];
+      else if (profile.tools.mode === "selected") next.toolNames = profile.tools.names.slice();
+      else delete next.toolNames;
+    }
+    if (profile.hooks) next.loops = profile.hooks.mode === "none" ? [] : profile.hooks.entries.slice();
+    if (profile.permissions && profile.permissions.autonomy && profile.permissions.autonomy !== "default" && ctx.autonomy === undefined) {
+      next.autonomy = profile.permissions.autonomy;
+    }
+    next.profileId = profile.id || MAIN_PROFILE_ID;
+    next.profileSource = profile.source || "external";
+    return next;
   }
 
   // The caller's own opening input, if any. An empty source is the human's:
@@ -278,8 +376,7 @@ class AgentRuntime {
   }
 
   async _runLoop(agent, ctx) {
-    const engineName = process.env.AGENT_LOOP_ENGINE;
-    const loop = await getLoop(engineName);
+    const loop = await getLoop();
     return loop.runLoop(this.core, ctx, agent);
   }
 
@@ -287,13 +384,13 @@ class AgentRuntime {
   // stored turn and step are adopted, the model request that produced the
   // paused batch is not repeated, and the turn ends normally afterwards.
   async resumeTurn(agent) {
-    const engineName = process.env.AGENT_LOOP_ENGINE;
-    const loop = await getLoop(engineName);
+    const loop = await getLoop();
     if (typeof loop.resumeLoop !== "function") {
       throw new Error("loop engine '" + engineName + "' cannot continue a paused turn");
     }
     this.registry.setCurrent(agent);
     this.registry.touch(agent.sessionId);
+    agent.profile = await this._resolveTurnProfile(agent, {});
     return loop.resumeLoop(this.core, agent);
   }
 

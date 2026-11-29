@@ -1,7 +1,7 @@
 # 上下文压缩（compaction / `/compact`）
 
 > 复刻 DeepSeek Harness (DSH) 的上下文压缩方式。DSH 侧的事实来源：
-> `reference/deepseek-harness/packages/compaction/*`、`docs/subsystems/compaction.md`。
+> `docs/history/reference/deepseek-harness/packages/compaction/*`、`docs/subsystems/compaction.md`。
 > 本文记录本项目的语义、数据结构、触发策略、实现链路，以及与 DSH 的异同。
 > 事件溯源的背景概念见 [event-sourcing.md](../event-sourcing.md)。
 

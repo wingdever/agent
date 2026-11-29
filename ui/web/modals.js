@@ -60,14 +60,18 @@
   // 注册一个主视图。name 与 index.html 左栏按钮的 data-view 一致。
   App.registerView = function registerView(name, spec) {
     spec = spec || {};
-    // 聊天页的 DOM 写在 index.html 里，不需要 mount；其余页首次进入时再建。
+    // 注册表先给 title/sessionHeader，页面文件随后补 mount/header：合并而不是覆盖，
+    // 否则后注册的一方会把先注册的字段丢掉（例如 flow 页丢失标题）。
+    var previous = views[name] || {};
     views[name] = {
       name: name,
-      title: spec.title || "",
-      mount: spec.mount || null,
-      header: spec.header || null,
-      sessionHeader: !!spec.sessionHeader,
-      headerNode: null,
+      title: spec.title !== undefined ? spec.title : (previous.title || ""),
+      mount: spec.mount || previous.mount || null,
+      header: spec.header || previous.header || null,
+      sessionHeader: spec.sessionHeader !== undefined ? !!spec.sessionHeader : !!previous.sessionHeader,
+      headerNode: previous.headerNode || null,
+      dirty: !!previous.dirty,
+      confirming: !!previous.confirming,
     };
     // 会话控制组是常驻节点，切页时会真正移出右槽；回聊天页时需要能重新取回。
     if (spec.sessionHeader && !App.sessionHeaderControls) {

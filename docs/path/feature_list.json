@@ -1,6 +1,45 @@
 {
   "project": "agent",
   "description": "A micro AI agent for learning harness engineering: three-layer (core / transport / UI) Electron app with a pluggable tool system, event-sourced storage, and DSH-style context compaction.",
+  "generatedFrom": "docs/path/features/*.json",
+  "domains": [
+    {
+      "domain": "core-runtime",
+      "file": "docs/path/features/core-runtime.json",
+      "description": "Core runtime: loop, chat modes, model access and context assembly.",
+      "count": 9
+    },
+    {
+      "domain": "tools",
+      "file": "docs/path/features/tools.json",
+      "description": "Tool surface: registry, execution, built-in tools and async job tools.",
+      "count": 20
+    },
+    {
+      "domain": "orchestration",
+      "file": "docs/path/features/orchestration.json",
+      "description": "Orchestration: jobs, team tasks, schedules, goals, todos and plan mode.",
+      "count": 20
+    },
+    {
+      "domain": "policy-storage",
+      "file": "docs/path/features/policy-storage.json",
+      "description": "Policy and persistence: permissions, fs policy, storage, context and meters.",
+      "count": 13
+    },
+    {
+      "domain": "ui",
+      "file": "docs/path/features/ui.json",
+      "description": "User interfaces: Electron shell and the browser UI.",
+      "count": 2
+    },
+    {
+      "domain": "quality",
+      "file": "docs/path/features/quality.json",
+      "description": "Quality and extensibility: tests, session save, skills, plugins and subagents.",
+      "count": 5
+    }
+  ],
   "features": [
     {
       "id": "layered-architecture",
@@ -27,14 +66,6 @@
       "testedAt": "2026-11-05"
     },
     {
-      "id": "electron-ui",
-      "name": "Electron Default UI",
-      "description": "Electron client creates a BrowserWindow with a preload bridge; renderer is a standalone web app under ui/web. UI subprojects register in launcher.js.",
-      "status": "pass",
-      "evidence": "ui/electron/main.js, preload.js, ui/electron/package.json; ui/web/index.html + app.js; launcher.js UIS map.",
-      "testedAt": "2026-11-05"
-    },
-    {
       "id": "agent-loop",
       "name": "Agent Loop (unbounded turn/step)",
       "description": "One chat() call is one turn of repeating steps; each step is one model request, and the loop continues while the model returns tool_calls with no hardcoded step cap.",
@@ -44,10 +75,10 @@
     },
     {
       "id": "bare-chat-vs-session",
-      "name": "bare-chat vs persisted session modes",
-      "description": "Session-mode layer: core.chat() dispatches by an EXPLICIT ctx.mode === \"bare\" signal (sent by the UI's runBareChat) BEFORE choosing a loop engine; NOT inferred from !sessionId (there are legitimate no-sessionId callers that still need the tool loop). bare goes to core/bare-chat.js runBareChat — NOT a loop engine — with tools=[] hard-forced, per-request system prompt, in-memory history (bareHistory), no persistence, but still input/output translation and the linear termination/[turn]/turn-end contract. persisted selects a workspace, persists turns/steps/messages to the DB, supports tool calls, and chooses the engine (linear/node-graph) only in this branch via AGENT_LOOP_ENGINE.",
+      "name": "bare profile vs persisted session modes",
+      "description": "Session-mode layer: core.chat() dispatches by an EXPLICIT ctx.mode === \"bare\" signal (sent by the UI's runBareChat) BEFORE entering NodeGraph; NOT inferred from !sessionId (there are legitimate no-sessionId callers that still need the tool loop). bare is a NodeGraph profile with tools=[] hard-forced, per-request system prompt, in-memory history (bareHistory), no persistence, no plan/todo/queue side effects, but still input/output translation and the shared [turn]/turn-end contract. persisted selects a workspace, persists turns/steps/messages to the DB, supports tool calls, pause/resume and subagent. node-graph is the only production engine; linear has been removed.",
       "status": "pass",
-      "evidence": "core/index.js chat() dispatches ctx.mode===\"bare\" -> runBareChat() else _runLoop(); ui/web/app.js runBareChat passes mode:\"bare\"; core/bare-chat.js runBareChat(core, ctx); docs/behavior.md 'mode-selector' section; docs/agent-mode.md session-mode layer.",
+      "evidence": "core/agent.js chat() routes ctx.mode===\"bare\" to NodeGraph bare profile; ui/web/app.js runBareChat passes mode:\"bare\"; core/loops/node-graph.js BARE_HOOKS and ctx.bare; docs/runtime/behavior.md \"mode-selector\"; docs/runtime/agent-mode.md session-mode layer.",
       "testedAt": "2026-11-05"
     },
     {
@@ -85,9 +116,9 @@
     {
       "id": "directory-tool-registry",
       "name": "Directory-based pluggable tool registry",
-      "description": "Each tools/<name>/ subdir declares its interface via registry.json (name, description, parameters, type, entry, prompt, timeoutMs, defaultVisible); a loader scans and registers them at core startup.",
+      "description": "Each tools/<pack>/<tool>/ directory declares its interface via registry.json (name, description, parameters, mode, entry, prompt, timeoutMs, defaultVisible); loadTools() scans the pack level, then the tool level, at core startup.",
       "status": "pass",
-      "evidence": "core/tools/registry.js loadTools(); 20 tool dirs each with registry.json (read/write/edit/glob/grep/bash/ask_user_question/web_search/web_fetch/goals/todo/jobs/plan/builtins); docs/tool.md '工具注册机制'; README.md 'Tools'.",
+      "evidence": "core/tools/registry.js loadTools() two-level scan; 62 tool dirs under 17 pack dirs, each with registry.json; test/core/tools/toolpacks.test.js 'the registry scans tools/<pack>/<tool>'; docs/tools/tools.md '工具注册机制'.",
       "testedAt": "2026-11-05"
     },
     {
@@ -103,7 +134,7 @@
       "name": "read — line-numbered file read",
       "description": "Read a UTF-8 text file and return line-numbered content, with optional offset/limit paging. Records a per-session file observation (present at mtime:size, or absent) that write/edit later depend on.",
       "status": "pass",
-      "evidence": "tools/read/registry.json (params file_path, offset, limit; prompt 'Use the read tool — not shell commands like cat'); tools/read/run.js; core/tools/fs-observe.js record().",
+      "evidence": "tools/fs/read/registry.json (params file_path, offset, limit; prompt 'Use the read tool — not shell commands like cat'); tools/fs/read/run.js; core/tools/fs-observe.js record().",
       "testedAt": "2026-11-05"
     },
     {
@@ -111,7 +142,7 @@
       "name": "write — create or replace file",
       "description": "Create or fully replace a UTF-8 text file. Enforces fs-observation-policy: an existing file must have been read first and the observed version (mtime:size) must still match, otherwise the write is refused.",
       "status": "pass",
-      "evidence": "tools/write/registry.json (params file_path, content); tools/write/run.js; core/tools/fs-observe.js assertVersion(); test/tools.test.js 'read/write/edit follow fs observation'.",
+      "evidence": "tools/fs/write/registry.json (params file_path, content); tools/fs/write/run.js; core/tools/fs-observe.js assertVersion(); test/tools.test.js 'read/write/edit follow fs observation'.",
       "testedAt": "2026-11-05"
     },
     {
@@ -119,7 +150,7 @@
       "name": "edit — literal string replacement",
       "description": "Edit an existing UTF-8 text file by replacing a literal old_string with new_string, optionally replace_all. Requires a prior present observation; refuses a stale observed version or a missing file.",
       "status": "pass",
-      "evidence": "tools/edit/registry.json (params file_path, old_string, new_string, replace_all); tools/edit/run.js; core/tools/fs-observe.js; test/tools.test.js 'write rejects a stale observed version'.",
+      "evidence": "tools/fs/edit/registry.json (params file_path, old_string, new_string, replace_all); tools/fs/edit/run.js; core/tools/fs-observe.js; test/tools.test.js 'write rejects a stale observed version'.",
       "testedAt": "2026-11-05"
     },
     {
@@ -127,7 +158,7 @@
       "name": "glob — file path discovery",
       "description": "Find files (not directories) matching a glob pattern, including hidden and ignored files, in modification-time order. Caps at 100 paths and spills the complete list to a reported file; concurrencySafe, 30s timeout.",
       "status": "pass",
-      "evidence": "tools/glob/registry.json (params pattern, path; timeoutMs 30000; concurrencySafe true); tools/glob/run.js; tools/lib/ripgrep.js; test/tools.test.js 'glob caps at 100 paths and spills the rest'.",
+      "evidence": "tools/fs/glob/registry.json (params pattern, path; timeoutMs 30000; concurrencySafe true); tools/fs/glob/run.js; tools/fs/lib/ripgrep.js; test/tools.test.js 'glob caps at 100 paths and spills the rest'.",
       "testedAt": "2026-11-05"
     },
     {
@@ -135,7 +166,7 @@
       "name": "grep — ripgrep content search",
       "description": "Search file contents with a ripgrep regex, returning line-numbered matches grouped by file. Caps at 250 matches and spills the rest; supports an include glob; concurrencySafe, 30s timeout.",
       "status": "pass",
-      "evidence": "tools/grep/registry.json (params pattern, path, include; timeoutMs 30000; concurrencySafe true); tools/grep/run.js; test/tools.test.js 'grep caps at 250 matches and spills the rest'.",
+      "evidence": "tools/fs/grep/registry.json (params pattern, path, include; timeoutMs 30000; concurrencySafe true); tools/fs/grep/run.js; test/tools.test.js 'grep caps at 250 matches and spills the rest'.",
       "testedAt": "2026-11-05"
     },
     {
@@ -143,7 +174,7 @@
       "name": "bash — shell command execution",
       "description": "Execute a bash -c command in a fresh shell with optional workdir, returning stdout/stderr and an exit-code marker. 120s default timeout (hard cap 600s, kills the process group), each stream capped to last 64KB with full spill to a file, and an opt-in program/args command gate from user/bash-policy.json that fails closed to ask/deny. No sandbox is implemented.",
       "status": "pass",
-      "evidence": "tools/bash/registry.json (params description, command, timeoutMs, workdir; timeoutMs 120000); tools/bash/run.js (gate, truncation, timeout, DSH_* env vars); tools/bash/policy/; test/bash-integration.test.js 8 cases; AGENTS.md 'no sandbox'.",
+      "evidence": "tools/shell/bash/registry.json (params description, command, timeoutMs, workdir; timeoutMs 120000); tools/shell/bash/run.js (gate, truncation, timeout, DSH_* env vars); tools/shell/bash/policy/; test/bash-integration.test.js 8 cases; AGENTS.md 'no sandbox'.",
       "testedAt": "2026-11-05"
     },
     {
@@ -151,7 +182,7 @@
       "name": "web_search — Tavily web search",
       "description": "Search the web via Tavily, merging up to four queries, and render an optional summary answer plus a list of source URLs. 30s timeout, concurrencySafe; results are marked untrusted and should be followed up with web_fetch.",
       "status": "pass",
-      "evidence": "tools/web_search/registry.json (params queries; timeoutMs 30000; concurrencySafe true); tools/web_search/run.js; tools/lib/web/{config,search,tavily,network,trust}.js; docs/tool.md 'P3 已实现'.",
+      "evidence": "tools/web/web_search/registry.json (params queries; timeoutMs 30000; concurrencySafe true); tools/web/web_search/run.js; tools/web/lib/{config,search,tavily,network,trust}.js; docs/tool.md 'P3 已实现'.",
       "testedAt": "2026-11-05"
     },
     {
@@ -159,7 +190,7 @@
       "name": "web_fetch — URL to bounded markdown",
       "description": "Fetch one HTTP(S) URL under the public-network policy and render the response as bounded markdown/text (HTML converted via turndown), with a 30s timeout. Returns statusCode/truncated in meta.",
       "status": "pass",
-      "evidence": "tools/web_fetch/registry.json (params url; timeoutMs 30000; concurrencySafe true); tools/web_fetch/run.js; tools/lib/web/{transport,render,policy,trust}.js; package.json turndown + @joplin/turndown-plugin-gfm.",
+      "evidence": "tools/web/web_fetch/registry.json (params url; timeoutMs 30000; concurrencySafe true); tools/web/web_fetch/run.js; tools/web/lib/{transport,render,policy,trust}.js; package.json turndown + @joplin/turndown-plugin-gfm.",
       "testedAt": "2026-11-05"
     },
     {
@@ -167,7 +198,7 @@
       "name": "ask_user_question — suspend for user input",
       "description": "Ask the user one or more concise questions for confirmation, a choice, or missing information. The turn pauses until the UI answers; in autonomous mode the request resolves without waiting.",
       "status": "pass",
-      "evidence": "tools/ask_user_question/registry.json (type interaction; params questions); tools/ask_user_question/run.js; core/index.js requestUserQuestion()/answerQuestions()/isAutonomous(); test/tools.test.js 'ask_user_question blocks until the UI answers'.",
+      "evidence": "tools/interaction/ask_user_question/registry.json (type interaction; params questions); tools/interaction/ask_user_question/run.js; core/index.js requestUserQuestion()/answerQuestions()/isAutonomous(); test/tools.test.js 'ask_user_question blocks until the UI answers'.",
       "testedAt": "2026-11-05"
     },
     {
@@ -175,7 +206,7 @@
       "name": "request_user_job — delegate real-world task to human",
       "description": "Delegate a task to the human user; the turn pauses until the user submits a free-text report via an interactive card. Returns the report plus a job_id for later recall via job_output / job_list.",
       "status": "pass",
-      "evidence": "tools/request_user_job/registry.json (type interaction; params description, title); tools/request_user_job/run.js; core/index.js requestUserJob()/answerUserJob(); schema.js user_jobs table; ui.md user-job-request.",
+      "evidence": "tools/interaction/request_user_job/registry.json (type interaction; params description, title); tools/interaction/request_user_job/run.js; core/index.js requestUserJob()/answerUserJob(); schema.js user_jobs table; ui.md user-job-request.",
       "testedAt": "2026-11-05"
     },
     {
@@ -183,7 +214,7 @@
       "name": "Background jobs — registry, output ring, completion notice",
       "description": "Agent-owned background work: a tool starts a job, gets job_... immediately, and the run settles later. Jobs persist status/detail/result/output, keep a 200-line observation ring, notify the owning session with a job-settle follow-up turn, and are marked failed after a restart.",
       "status": "pass",
-      "evidence": "core/jobs/index.js JobService start/get/list/output/wait/kill/init; schema.js jobs table; store.js job.* ops; core/index.js createCore() wires core.jobs and agent.setJobs(); tools/workflow/run.js run_in_background.",
+      "evidence": "core/jobs/index.js JobService start/get/list/output/wait/kill/init; schema.js jobs table; store.js job.* ops; core/index.js createCore() wires core.jobs and agent.setJobs(); tools/agent/workflow/run.js run_in_background.",
       "testedAt": "2026-11-23"
     },
     {
@@ -191,7 +222,7 @@
       "name": "job_output — read background or user job result/status",
       "description": "Fetch the result or current status of a background job (`job_...`) or a user job (`ujob_...`). Background jobs return result plus recent output when settled, or a running status with the output tail. Never blocks.",
       "status": "pass",
-      "evidence": "tools/job_output/registry.json (type read; params job_id); tools/job_output/run.js branches on exec.jobs for job_* and store.run('userJob.get') for ujob_*; core/jobs/index.js output().",
+      "evidence": "tools/job/job_output/registry.json (type read; params job_id); tools/job/job_output/run.js branches on exec.jobs for job_* and store.run('userJob.get') for ujob_*; core/jobs/index.js output().",
       "testedAt": "2026-11-23"
     },
     {
@@ -199,7 +230,7 @@
       "name": "job_list — list background and user jobs",
       "description": "List the current session's background jobs (`job_...`) and user jobs (`ujob_...`), each with job_id, status and a short label or description.",
       "status": "pass",
-      "evidence": "tools/job_list/registry.json (type read; no params); tools/job_list/run.js reads exec.jobs.list() and store.run('userJob.list', {session_id}).",
+      "evidence": "tools/job/job_list/registry.json (type read; no params); tools/job/job_list/run.js reads exec.jobs.list() and store.run('userJob.list', {session_id}).",
       "testedAt": "2026-11-23"
     },
     {
@@ -207,7 +238,7 @@
       "name": "job_kill — cancel a background or user job",
       "description": "Cancel a background job (`job_...`) by stopping its live run, or recall a pending user job (`ujob_...`). Terminal jobs report their current status instead.",
       "status": "pass",
-      "evidence": "tools/job_kill/registry.json (type read; params job_id); tools/job_kill/run.js calls exec.jobs.kill() or core.interactions.killUserJob(); core/jobs/index.js kill().",
+      "evidence": "tools/job/job_kill/registry.json (type read; params job_id); tools/job/job_kill/run.js calls exec.jobs.kill() or core.interactions.killUserJob(); core/jobs/index.js kill().",
       "testedAt": "2026-11-23"
     },
     {
@@ -215,8 +246,32 @@
       "name": "job_wait — bounded wait for a background job",
       "description": "Wait for a background job to settle, up to timeout_ms (capped at 30000, default 10000). Returns the result and output tail when settled, or a running status with the output tail on timeout.",
       "status": "pass",
-      "evidence": "tools/job_wait/registry.json (type read; params job_id, timeout_ms); tools/job_wait/run.js calls exec.jobs.wait(); core/jobs/index.js wait() caps at 30 s.",
+      "evidence": "tools/job/job_wait/registry.json (type read; params job_id, timeout_ms); tools/job/job_wait/run.js calls exec.jobs.wait(); core/jobs/index.js wait() caps at 30 s.",
       "testedAt": "2026-11-23"
+    },
+    {
+      "id": "tool-lib",
+      "name": "Pack-local shared helpers (ripgrep / web / shell / fs / terminal / browser)",
+      "description": "Shared implementation helpers live under each pack: fs/lib (ripgrep, fs-edit), shell/lib (bash gate/output), browser/lib (snapshot formatting), terminal/lib, and web/lib (config, transport, network policy, trust, Tavily client, search, HTML rendering).",
+      "status": "pass",
+      "evidence": "tools/fs/lib/ripgrep.js; tools/fs/lib/fs-edit.js; tools/shell/lib/{bash-gate,bash-output}.js; tools/browser/lib/format.js; tools/web/lib/{config,errors,network,policy,render,search,tavily,transport,trust}.js.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "shell-tool",
+      "name": "Standalone shell tool",
+      "description": "Planned: a dedicated shell feature distinct from the existing bash tool.",
+      "status": "pending",
+      "evidence": "docs/roadmap.md '## shell'; tools/shell/ currently hosts bash + bash-persistent, with no separate shell tool.",
+      "testedAt": null
+    },
+    {
+      "id": "browser-tools",
+      "name": "Browser tools (Playwright Chromium)",
+      "description": "Session-scoped Chromium contexts exposed as browser_navigate/snapshot/click/type/press/screenshot/tabs; ref-based snapshots and a private-network guard without adding a new agent loop.",
+      "status": "pass",
+      "evidence": "core/browser/index.js; tools/browser/browser_*/; docs/runtime/browser.md; node --test core/browser/browser.test.js (5/5).",
+      "testedAt": "2026-11-24"
     },
     {
       "id": "team-task-board",
@@ -231,7 +286,7 @@
       "name": "team_task_create — add a shared task",
       "description": "Create one unowned pending task on the shared Team task board. Any member of the subagent tree can add a task, optionally with blocker task ids and advisory workspace-relative write scopes.",
       "status": "pass",
-      "evidence": "tools/team_task_create/registry.json (type control; params subject, description, blocked_by, write_scopes); tools/team_task_create/run.js calls exec.team.createTask(); core/team/index.js createTask().",
+      "evidence": "tools/team/team_task_create/registry.json (type control; params subject, description, blocked_by, write_scopes); tools/team/team_task_create/run.js calls exec.team.createTask(); core/team/index.js createTask().",
       "testedAt": "2026-11-23"
     },
     {
@@ -239,7 +294,7 @@
       "name": "team_task_get — read one shared task",
       "description": "Read the complete latest value of one shared task, including readiness, owner, revision, blockers and write-scope warnings; deleted tasks remain readable as tombstones.",
       "status": "pass",
-      "evidence": "tools/team_task_get/registry.json (type control; param task_id); tools/team_task_get/run.js calls exec.team.getTask(); core/team/index.js getTask()/_view().",
+      "evidence": "tools/team/team_task_get/registry.json (type control; param task_id); tools/team/team_task_get/run.js calls exec.team.getTask(); core/team/index.js getTask()/_view().",
       "testedAt": "2026-11-23"
     },
     {
@@ -247,7 +302,7 @@
       "name": "team_task_list — list shared tasks",
       "description": "List shared tasks with status, owner, unowned, readiness filters and cursor/limit paging; deleted tasks are excluded and results include revision, blockers and write-scope warnings.",
       "status": "pass",
-      "evidence": "tools/team_task_list/registry.json (type control; params status, owner, unowned, ready, cursor, limit); tools/team_task_list/run.js calls exec.team.listTasks(); core/team/index.js listTasks().",
+      "evidence": "tools/team/team_task_list/registry.json (type control; params status, owner, unowned, ready, cursor, limit); tools/team/team_task_list/run.js calls exec.team.listTasks(); core/team/index.js listTasks().",
       "testedAt": "2026-11-23"
     },
     {
@@ -255,7 +310,7 @@
       "name": "team_task_update — CAS task transition",
       "description": "Compare-and-set one shared task action using expected_revision: claim, release, edit, set_dependencies, complete, reopen, reassign or delete. Owners and the Lead mutate their tasks; only the Lead reassigns.",
       "status": "pass",
-      "evidence": "tools/team_task_update/registry.json (type control; params task_id, expected_revision, action, subject, description, blocked_by, write_scopes, owner); tools/team_task_update/run.js calls exec.team.updateTask(); core/team/index.js updateTask() + store team.task.cas.",
+      "evidence": "tools/team/team_task_update/registry.json (type control; params task_id, expected_revision, action, subject, description, blocked_by, write_scopes, owner); tools/team/team_task_update/run.js calls exec.team.updateTask(); core/team/index.js updateTask() + store team.task.cas.",
       "testedAt": "2026-11-23"
     },
     {
@@ -271,7 +326,7 @@
       "name": "schedule_create — create a Host scheduled task",
       "description": "Create a persisted schedule for this_session, new_once or new targets. Timing accepts after/at/every/daily/weekly/cron/rrule; the service validates the rule and resolves target identity.",
       "status": "pass",
-      "evidence": "tools/schedule_create/registry.json (type control; params title, prompt, target, timing); tools/schedule_create/run.js calls exec.schedule.create().",
+      "evidence": "tools/schedule/schedule_create/registry.json (type control; params title, prompt, target, timing); tools/schedule/schedule_create/run.js calls exec.schedule.create().",
       "testedAt": "2026-11-23"
     },
     {
@@ -279,7 +334,7 @@
       "name": "schedule_list — list Host scheduled tasks",
       "description": "List schedules visible to every session, filtering active versus paused/ended and paging by limit/offset.",
       "status": "pass",
-      "evidence": "tools/schedule_list/registry.json (type control; params active, limit, offset); tools/schedule_list/run.js calls exec.schedule.list().",
+      "evidence": "tools/schedule/schedule_list/registry.json (type control; params active, limit, offset); tools/schedule/schedule_list/run.js calls exec.schedule.list().",
       "testedAt": "2026-11-23"
     },
     {
@@ -287,7 +342,7 @@
       "name": "schedule_view — read one scheduled task",
       "description": "Read timing, target, committed next occurrence, status, revision and last delivery receipt for one schedule.",
       "status": "pass",
-      "evidence": "tools/schedule_view/registry.json (type control; param id); tools/schedule_view/run.js calls exec.schedule.view().",
+      "evidence": "tools/schedule/schedule_view/registry.json (type control; param id); tools/schedule/schedule_view/run.js calls exec.schedule.view().",
       "testedAt": "2026-11-23"
     },
     {
@@ -295,7 +350,7 @@
       "name": "schedule_edit — CAS update, pause, resume or delete",
       "description": "Compare-and-set one scheduled task using expected_revision. Supports title/prompt/timing/target changes and active pause/resume, or permanent delete.",
       "status": "pass",
-      "evidence": "tools/schedule_edit/registry.json (type control; params id, action, expected_revision, title, prompt, target, active, timing); tools/schedule_edit/run.js calls exec.schedule.edit(); core/schedule/index.js edit().",
+      "evidence": "tools/schedule/schedule_edit/registry.json (type control; params id, action, expected_revision, title, prompt, target, active, timing); tools/schedule/schedule_edit/run.js calls exec.schedule.edit(); core/schedule/index.js edit().",
       "testedAt": "2026-11-23"
     },
     {
@@ -303,7 +358,7 @@
       "name": "create_goal — persisted session goal",
       "description": "Create a persisted goal with an optional max_goal_rounds cap, intended for long-running objectives. The registry describes automatic continuation rounds, but that driver is not implemented yet (tracked as the pending goal-auto-continue feature).",
       "status": "pass",
-      "evidence": "tools/create_goal/registry.json (type goal; params objective, max_goal_rounds); tools/create_goal/run.js; core/goals.js createGoalService().create() + header note; schema.js goals table.",
+      "evidence": "tools/goal/create_goal/registry.json (type goal; params objective, max_goal_rounds); tools/goal/create_goal/run.js; core/goals.js createGoalService().create() + header note; schema.js goals table.",
       "testedAt": "2026-11-05"
     },
     {
@@ -311,7 +366,7 @@
       "name": "get_goal — read current session goal",
       "description": "Read the current session goal, including the id and revision that update_goal requires.",
       "status": "pass",
-      "evidence": "tools/get_goal/registry.json (type goal; no params); tools/get_goal/run.js; core/goals.js get().",
+      "evidence": "tools/goal/get_goal/registry.json (type goal; no params); tools/goal/get_goal/run.js; core/goals.js get().",
       "testedAt": "2026-11-05"
     },
     {
@@ -319,7 +374,7 @@
       "name": "update_goal — mutate current goal",
       "description": "Update the current goal by goal_id + revision (optimistic concurrency) with actions edit/pause/resume/complete/blocked, optionally changing objective, max_goal_rounds or blocked_reason. State transitions and revision CAS are real; the DSH goal-round authority driver is not implemented, so the '3 consecutive rounds' rule is a prompt hint only.",
       "status": "pass",
-      "evidence": "tools/update_goal/registry.json (type goal; params goal_id, revision, action, objective, max_goal_rounds, blocked_reason); tools/update_goal/run.js; core/goals.js update() + header comment 'automatic continuation-round driver is not implemented yet'; test/tools.test.js goal service cases.",
+      "evidence": "tools/goal/update_goal/registry.json (type goal; params goal_id, revision, action, objective, max_goal_rounds, blocked_reason); tools/goal/update_goal/run.js; core/goals.js update() + header comment 'automatic continuation-round driver is not implemented yet'; test/tools.test.js goal service cases.",
       "testedAt": "2026-11-05"
     },
     {
@@ -327,7 +382,7 @@
       "name": "todo_write — replace task list",
       "description": "Record and update a task list to plan multi-step work and show progress: one todo per concrete step, kept in_progress while active, marked completed as done. The list is replaced on each call and reset at every turn start.",
       "status": "pass",
-      "evidence": "tools/todo_write/registry.json (type todo; params todos); tools/todo_write/run.js; core/todo-state.js reset(); core/index.js resets todo at turn start; test/tools.test.js todo_write cases.",
+      "evidence": "tools/todo/todo_write/registry.json (type todo; params todos); tools/todo/todo_write/run.js; core/todo-state.js reset(); core/index.js resets todo at turn start; test/tools.test.js todo_write cases.",
       "testedAt": "2026-11-05"
     },
     {
@@ -335,7 +390,7 @@
       "name": "exit_plan_mode — present plan for approval",
       "description": "Only available in plan mode. Presents a markdown plan for user review; approval exits plan mode, rejection keeps it active and returns the user's feedback in the tool result. Turn pauses on a plan-review event.",
       "status": "pass",
-      "evidence": "tools/exit_plan_mode/registry.json (type plan; params plan); tools/exit_plan_mode/run.js; core/plan-mode.js; core/index.js requestPlanReview()/answerPlanReview(); docs/tool.md 'P5 提前实现'; two test/tools.test.js plan-mode cases are stale.",
+      "evidence": "tools/interaction/exit_plan_mode/registry.json (type plan; params plan); tools/interaction/exit_plan_mode/run.js; core/plan-mode.js; core/index.js requestPlanReview()/answerPlanReview(); docs/tool.md 'P5 提前实现'; two test/tools.test.js plan-mode cases are stale.",
       "testedAt": "2026-11-05"
     },
     {
@@ -343,7 +398,7 @@
       "name": "calculator — arithmetic evaluation (hidden)",
       "description": "Evaluate an arithmetic expression containing only numbers and +-*/(). Hidden from the model by default (defaultVisible: false), available as an opt-in builtin.",
       "status": "pass",
-      "evidence": "tools/calculator/registry.json (type builtin; defaultVisible false; params expression); tools/calculator/run.js regex-whitelist + Function evaluation.",
+      "evidence": "tools/utility/calculator/registry.json (type builtin; defaultVisible false; params expression); tools/utility/calculator/run.js regex-whitelist + Function evaluation.",
       "testedAt": "2026-11-05"
     },
     {
@@ -351,16 +406,32 @@
       "name": "get_current_time — ISO8601 clock (hidden)",
       "description": "Return the current date and time as an ISO8601 string. Hidden from the model by default (defaultVisible: false), available as an opt-in builtin; takes no parameters.",
       "status": "pass",
-      "evidence": "tools/get_current_time/registry.json (type builtin; defaultVisible false; no params); tools/get_current_time/run.js Date().toISOString().",
+      "evidence": "tools/utility/get_current_time/registry.json (type builtin; defaultVisible false; no params); tools/utility/get_current_time/run.js Date().toISOString().",
       "testedAt": "2026-11-05"
     },
     {
-      "id": "tool-lib",
-      "name": "tools/lib shared helpers (ripgrep / web)",
-      "description": "Shared implementation library for tools: a ripgrep wrapper for glob/grep, and a web subsystem (config, transport, network policy, trust, Tavily client, search, HTML rendering) backing web_search/web_fetch.",
+      "id": "goals-and-todos",
+      "name": "Goal & todo tools",
+      "description": "create_goal / get_goal / update_goal (goal service) and todo_write project task state into the session.",
       "status": "pass",
-      "evidence": "tools/lib/ripgrep.js; tools/lib/web/{config,errors,network,policy,render,search,tavily,transport,trust}.js.",
+      "evidence": "core/goals.js createGoalService(); core/todo-state.js reset(); tools/goal/create_goal, get_goal, update_goal, todo_write registries; schema.js goals table; docs/tool.md 'P2 已实现'.",
       "testedAt": "2026-11-05"
+    },
+    {
+      "id": "plan-mode",
+      "name": "Plan mode & exit_plan_mode",
+      "description": "plan-mode activity puts a session into plan mode; a request-scoped policy is injected each step, and exit_plan_mode shows a markdown plan and blocks until the user approves or gives feedback.",
+      "status": "pass",
+      "evidence": "core/plan-mode.js setActive()/isActive()/POLICY; tools/interaction/exit_plan_mode registry; core/index.js chat() sets planMode from activity==='plan-mode', requestPlanReview()/answerPlanReview()/setPlanMode(); docs/tool.md 'P5 已提前实现 plan 模式'; docs/agent-mode.md. Two test/tools.test.js plan-mode cases are stale against this activity-driven behavior.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "goal-auto-continue",
+      "name": "Goal auto-continue turns",
+      "description": "Planned: goals automatically drive the agent loop to continue working, rather than being passive records.",
+      "status": "pending",
+      "evidence": "docs/tool.md 'P2 已实现 ... goal 自动续轮待做'; core/goals.js currently only provides CRUD service. Design: docs/agents/goal.md (goal service, tools, /goal command, round driver) over the generic turn lifecycle interface in docs/agents/lifecycle.md. Unattended task cycles are a separate category (docs/agents/unattended.md); pusher-worker is one candidate plan (docs/agents/pusher-worker.md) and does not redefine goal.",
+      "testedAt": null
     },
     {
       "id": "permission-gate",
@@ -427,14 +498,6 @@
       "testedAt": "2026-11-05"
     },
     {
-      "id": "plan-mode",
-      "name": "Plan mode & exit_plan_mode",
-      "description": "plan-mode activity puts a session into plan mode; a request-scoped policy is injected each step, and exit_plan_mode shows a markdown plan and blocks until the user approves or gives feedback.",
-      "status": "pass",
-      "evidence": "core/plan-mode.js setActive()/isActive()/POLICY; tools/exit_plan_mode registry; core/index.js chat() sets planMode from activity==='plan-mode', requestPlanReview()/answerPlanReview()/setPlanMode(); docs/tool.md 'P5 已提前实现 plan 模式'; docs/agent-mode.md. Two test/tools.test.js plan-mode cases are stale against this activity-driven behavior.",
-      "testedAt": "2026-11-05"
-    },
-    {
       "id": "agent-mode-axes",
       "name": "Agent mode (presence / autonomy / activity)",
       "description": "Three orthogonal axes: presence (in/out), autonomy (supervised/autonomous, where autonomous auto-denies all ask calls), and activity (9 values: plan-mode/intent-recog/goal-mode/build-code/discuss-doc/research/review-proj/human-learn/diagnose, default research). plan-mode is the only activity that drives the built-in plan-mode mechanism (POLICY injection + exit_plan_mode); the other activities are placeholder enums the model interprets from context. bare-chat is no longer an activity value but a separate session mode (bare/persisted) dispatched by an explicit ctx.mode===\"bare\" signal in core.chat() (not inferred from !sessionId).",
@@ -447,15 +510,7 @@
       "name": "Human-in-the-loop interaction tools",
       "description": "ask_user_question, request_user_job (+ job_list / job_output / job_kill) suspend the turn and emit UI cards; in autonomous mode they resolve without waiting.",
       "status": "pass",
-      "evidence": "tools/ask_user_question, tools/request_user_job, tools/job_list, tools/job_output, tools/job_kill registries; core/index.js requestUserQuestion()/answerQuestions()/requestUserJob()/answerUserJob()/killUserJob(); schema.js user_jobs table; ui.md ask-user-prompt/user-job-request.",
-      "testedAt": "2026-11-05"
-    },
-    {
-      "id": "goals-and-todos",
-      "name": "Goal & todo tools",
-      "description": "create_goal / get_goal / update_goal (goal service) and todo_write project task state into the session.",
-      "status": "pass",
-      "evidence": "core/goals.js createGoalService(); core/todo-state.js reset(); tools/create_goal, get_goal, update_goal, todo_write registries; schema.js goals table; docs/tool.md 'P2 已实现'.",
+      "evidence": "tools/interaction/ask_user_question, tools/interaction/request_user_job, tools/job/job_list, tools/job/job_output, tools/job/job_kill registries; core/index.js requestUserQuestion()/answerQuestions()/requestUserJob()/answerUserJob()/killUserJob(); schema.js user_jobs table; ui.md ask-user-prompt/user-job-request.",
       "testedAt": "2026-11-05"
     },
     {
@@ -480,6 +535,14 @@
       "description": "All chat/completions and /models requests are teed to structured + raw JSON capture files under log/network/track/, with sensitive headers redacted and a one-line stdout summary per call.",
       "status": "pass",
       "evidence": "core/network/http/client.js postChatCompletions()/fetchModels()/trackCapture(); core/network/http/tracker.js (NETTRACK/NETTRACK_QUIET, data/raw trees, redactHeaders); docs/log.md; docs/http.md.",
+      "testedAt": "2026-11-05"
+    },
+    {
+      "id": "electron-ui",
+      "name": "Electron Default UI",
+      "description": "Electron client creates a BrowserWindow with a preload bridge; renderer is a standalone web app under ui/web. UI subprojects register in launcher.js.",
+      "status": "pass",
+      "evidence": "ui/electron/main.js, preload.js, ui/electron/package.json; ui/web/index.html + app.js; launcher.js UIS map.",
       "testedAt": "2026-11-05"
     },
     {
@@ -529,30 +592,6 @@
       "status": "pending",
       "evidence": "docs/roadmap.md '## subagents'; ui.md lists sub-agent-tree / agent-trace-node layout nodes only.",
       "testedAt": null
-    },
-    {
-      "id": "shell-tool",
-      "name": "Standalone shell tool",
-      "description": "Planned: a dedicated shell feature distinct from the existing bash tool.",
-      "status": "pending",
-      "evidence": "docs/roadmap.md '## shell'; no shell tool directory under tools/.",
-      "testedAt": null
-    },
-    {
-      "id": "goal-auto-continue",
-      "name": "Goal auto-continue turns",
-      "description": "Planned: goals automatically drive the agent loop to continue working, rather than being passive records.",
-      "status": "pending",
-      "evidence": "docs/tool.md 'P2 已实现 ... goal 自动续轮待做'; core/goals.js currently only provides CRUD service. Design: docs/agents/goal.md (goal service, tools, /goal command, round driver) over the generic turn lifecycle interface in docs/agents/lifecycle.md. Unattended task cycles are a separate category (docs/agents/unattended.md); pusher-worker is one candidate plan (docs/agents/pusher-worker.md) and does not redefine goal.",
-      "testedAt": null
-    },
-    {
-      "id": "browser-tools",
-      "name": "Browser tools (Playwright Chromium)",
-      "description": "Session-scoped Chromium contexts exposed as browser_navigate/snapshot/click/type/press/screenshot/tabs; ref-based snapshots and a private-network guard without adding a new agent loop.",
-      "status": "pass",
-      "evidence": "core/browser/index.js; tools/browser_*/; docs/runtime/browser.md; node --test core/browser/browser.test.js (5/5).",
-      "testedAt": "2026-11-24"
     }
   ]
 }

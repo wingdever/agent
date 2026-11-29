@@ -7,6 +7,7 @@
  * UI, transport or launcher modules.
  */
 import { randomUUID } from "node:crypto";
+import { loadMainProfile, persistSessionProfile } from "../../lib/agent-profile/index.js";
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -127,6 +128,9 @@ export function createAcpServer({ core, logger = console, name = ACP_AGENT_NAME 
         description: "ACP session at " + cwd,
         activity: "coding",
       });
+      try { await persistSessionProfile(core.store, row.id, loadMainProfile(), { source: "external" }); } catch (e) {
+        core.logger?.warn?.("[profile] ACP session snapshot failed: " + ((e && e.message) || e));
+      }
       const acpSessionId = String(row.id);
       const record = {
         sessionId: acpSessionId,
