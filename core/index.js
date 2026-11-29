@@ -31,6 +31,7 @@ import { dirname as __pathDirname } from "node:path";
 // construction order. Tool, channel and protocol packages are loaded by their
 // registries and do not become imports in this file.
 import { SubagentRuntime } from "./subagent-runtime.js";
+import { PageService, RouterRuntime } from "./router/index.js";
 import { createWorkflowService } from "./workflow/index.js";
 import { JobService } from "./jobs/index.js";
 import { TerminalService } from "./../lib/terminals/index.js";
@@ -113,6 +114,8 @@ async function createCore(overrides = {}) {
     agent,
     capabilities,
     subagents: null,
+    pages: null,
+    router: null,
     workflow: null,
     jobs: null,
     terminals: null,
@@ -147,6 +150,12 @@ async function createCore(overrides = {}) {
   agent.setSubagents(() => core.subagents);
   context.setRuntime(agent);
   core.subagents = new SubagentRuntime(core);
+  // Page is the governance container; it owns the router role and the 1:1
+  // agent governance session. Router dispatches work to an external CodeBuddy
+  // worker and owns its ACP processes and a loopback report server.
+  core.pages = new PageService(core);
+  core.router = new RouterRuntime(core);
+  lifecycle.add("router", () => core.router.dispose());
   // Team reuses the subagent tree as membership; the board is rooted at the
   // tree's root session and is shared by every descendant.
   core.team = new TeamService({

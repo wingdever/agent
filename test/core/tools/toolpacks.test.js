@@ -52,7 +52,7 @@ test("the registry scans tools/<pack>/<tool> and uses the pack directory as the 
   const packs = [...new Set([...tools.values()].map((item) => item.packageName))].sort();
   assert.deepEqual(packs, [
     "agent", "browser", "channel", "code", "deliverable", "fs", "goal",
-    "interaction", "job", "schedule", "shell", "skill", "team", "terminal",
+    "interaction", "job", "router", "schedule", "shell", "skill", "team", "terminal",
     "todo", "utility", "web",
   ]);
 });

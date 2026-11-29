@@ -72,13 +72,25 @@ function agentFixture() {
   ]));
   fs.writeFileSync(path.join(agentDir, "prompt"), "You are a QQ bot.");
   fs.writeFileSync(path.join(agentDir, "tools.json"), JSON.stringify(["bash", "read"]));
-  return { dir, agentDir };
+  // Child profiles inherit model/tool defaults from the base. Keep that base
+  // inside the fixture so a deployment-level provider in agent/config.json
+  // cannot leak into these expectations.
+  const baseDir = path.join(dir, "agent");
+  const baseAssetsDir = path.join(dir, "assets", "agent");
+  fs.mkdirSync(baseDir, { recursive: true });
+  fs.mkdirSync(baseAssetsDir, { recursive: true });
+  const baseConfig = JSON.stringify({ identity: "base identity", persona: "", tools: [] });
+  fs.writeFileSync(path.join(baseDir, "config.json"), baseConfig);
+  fs.writeFileSync(path.join(baseAssetsDir, "config.json"), baseConfig);
+  return { dir, agentDir, baseDir, baseAssetsDir };
 }
 
 test("loadAgentProfile reads the full agents/<name>/ directory", () => {
   const fx = agentFixture();
   try {
-    const profile = loadAgentProfile("wingbot", { agentsDir: path.join(fx.dir, "agents") });
+    const profile = loadAgentProfile("wingbot", {
+      agentsDir: path.join(fx.dir, "agents"), baseDir: fx.baseDir, baseAssetsDir: fx.baseAssetsDir,
+    });
     assert.equal(profile.id, "wingbot");
     assert.equal(profile.config.model, "gpt-x");
     assert.deepEqual(profile.loops, [{ on: "model-call", slot: "after", target: "builtin.channel-send" }]);
@@ -115,11 +127,11 @@ test("instructions.md is preferred over legacy prompt unless config overrides it
 test("loadAgentProfile rejects invalid names and missing agents fall back to the base profile", () => {
   const fx = agentFixture();
   try {
-    const baseDir = path.join(fx.dir, "agent");
-    fs.mkdirSync(baseDir, { recursive: true });
-    fs.writeFileSync(path.join(baseDir, "config.json"), JSON.stringify({ identity: "base identity", tools: ["bash"] }));
+    fs.writeFileSync(path.join(fx.baseDir, "config.json"), JSON.stringify({ identity: "base identity", tools: ["bash"] }));
     assert.throws(() => loadAgentProfile("../escape", { agentsDir: path.join(fx.dir, "agents") }), /invalid agent name/);
-    const bare = loadAgentProfile("empty", { agentsDir: path.join(fx.dir, "agents"), baseDir });
+    const bare = loadAgentProfile("empty", {
+      agentsDir: path.join(fx.dir, "agents"), baseDir: fx.baseDir, baseAssetsDir: fx.baseAssetsDir,
+    });
     assert.equal(bare.id, "empty");
     assert.deepEqual(bare.loops, []);
     assert.deepEqual(bare.tools, { mode: "selected", names: ["bash"] });
@@ -158,7 +170,9 @@ test("toolsMode none and all override the selected list", () => {
 test("chatOptions accepts both flat and full agent profiles", () => {
   const fx = agentFixture();
   try {
-    const full = loadAgentProfile("wingbot", { agentsDir: path.join(fx.dir, "agents") });
+    const full = loadAgentProfile("wingbot", {
+      agentsDir: path.join(fx.dir, "agents"), baseDir: fx.baseDir, baseAssetsDir: fx.baseAssetsDir,
+    });
     assert.deepEqual(chatOptions(full), {
       identity: "You are wingbot.",
       persona: "from config",

@@ -1,0 +1,9 @@
+{
+  "name": "CodeBuddy",
+  "description": "External CodeBuddy agent over ACP with full host permissions",
+  "command": "codebuddy",
+  "args": ["--acp", "--permission-mode", "bypassPermissions"],
+  "env": {},
+  "endpoint": "http://127.0.0.1:18870",
+  "bridgePort": 18870
+}

@@ -1,0 +1,36 @@
+{
+  "name": "router_dispatch",
+  "requires": ["router.dispatch"],
+  "description": "Delegate a self-contained task from this page to an independent external worker (CodeBuddy) that works in its own session and directory. The worker runs with full host permissions and reports back with a structured result; this tool returns immediately and the result arrives as a follow-up message when an agent holds the router role. Use subagent instead when the work should stay inside this harness with inherited permissions.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "cwd": {
+        "type": "string",
+        "description": "Working directory for the worker, relative paths resolve against your current directory. Omitted uses your current directory."
+      },
+      "worker_id": {
+        "type": "string",
+        "description": "Id of the worker to dispatch to, from page.workers. Omitted uses the default worker."
+      },
+      "description": {
+        "type": "string",
+        "description": "A short (3-5 word) description of the task, for display."
+      },
+      "prompt": {
+        "type": "string",
+        "description": "The complete, self-contained task for the worker. It does not share this conversation's context, so include everything it needs."
+      }
+    },
+    "required": ["description", "prompt"]
+  },
+  "mode": "both",
+  "group": "agent",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "prompt": "Use {{tools}} for independent work that should run in a separate external worker with its own session. Use subagent tools for work that should stay inside this harness.",
+  "promptSection": "router",
+  "concurrencySafe": true,
+  "result": "text",
+  "timeoutMs": 30000
+}

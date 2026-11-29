@@ -20,7 +20,7 @@ test("schema fragments keep the expected table order and no duplicates", () => {
     "tool_result_prunes", "user_jobs", "jobs", "job_owners", "team_tasks",
     "schedules", "subagents", "subagent_prompts", "subagent_settles",
     "flows", "flow_runs", "flow_node_runs", "a2a_instances", "a2a_contexts",
-    "a2a_tasks", "a2a_messages",
+    "a2a_tasks", "a2a_messages", "router_tasks", "router_assignments", "router_reports",
   ];
   assert.deepEqual(tables, expected);
   assert.equal(new Set(tables).size, tables.length);

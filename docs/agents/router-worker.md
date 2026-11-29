@@ -1,0 +1,157 @@
+# page-worker
+
+## 1 范围
+
+page 不是可创建的领域实体，而是有且只有一个的交互区域。human 与 agent 在这里共同治理：router 角色可以由 human 接管，也可以由 agent 接管，worker 在这个区域里接收任务并回报结果。human、agent、worker 都在 page 下，共用同一份 Task/Assignment/Report。
+
+page 的可变状态只有两项：`router_holder` 和治理会话绑定，存在 `user/router.json`；工作本身存在 `router_*` 表里。没有选 page 或建 page 的动作。
+
+worker 不是子代理。子代理是本项目会话树里的本地会话：它从父会话派生 profile、继承权限门、结果以结算通知回灌父会话。worker 是外部进程：它有独立的 ACP session 和 cwd，不继承治理会话的 profile 或上下文，不在 `subagents` 控制面树里，执行工具时不经过本项目的权限门。
+
+只支持一次性委派：一次 Assignment 跑完即结束，不提供续跑、重定向或 `interrupt` 中断，也不实现 Source、Trigger、Thread、Eval、Policy、Mandate、Subscription 这些事件与授权概念。
+
+## 2 领域模型
+
+### 2.1 交互区域
+
+`user/router.json` 保存 `router_holder`（`agent` 或 `human`）和 `governance_session_id`。治理会话是 agent 接收 Report、调用派工工具的会话，由路由页进入时绑定当前会话。human 通过 UI 访问同一个区域，不经过该会话。
+
+### 2.2 Task
+
+一个 Task 是一次授权工作的记录，持有标题、自足的任务 prompt、工作目录和状态。状态为 `open`，收到 Report 后变为 `ended`。所有 Task 都属于这唯一的交互区域，不需要归属列。
+
+### 2.3 Assignment
+
+Assignment 把 Task 绑定到一次外部 worker 运行，字段包括 `worker_id`（`worker-<task id>`）、ACP session id、停止原因和状态。状态从 `pending` 开始，结束时为 `ended`。Task 与 Assignment 分开，使 Task 的状态不依赖某一次 worker 会话；一条 Task 可以有多条 Assignment，流程只创建一条。
+
+每次 Assignment 生成一个随机 token，只在进程内存中通过 loopback MCP server 映射到该 Assignment，Assignment 结束时撤销。token 不落盘，也不进入模型可见的参数。
+
+### 2.4 Report
+
+Report 是 worker 的结构化回报，包含 `status` 和 `summary`，以及 human 验收时写入的 `reviewed_at` 和 `reviewed_by`。状态取 `ready`、`blocked`、`failed`、`dropped`。worker 通过 `router_report` 工具提交，工具只在 loopback MCP server 上提供。
+
+worker 结束一轮但没有调用 `router_report` 时，运行时按 ACP `stopReason` 生成一条推导 Report：`cancelled` 和请求失败映射为 `failed`，`max_tokens` 映射为 `blocked`，其他正常结束映射为 `blocked` 并说明 worker 未提交报告。推导走与 `router_report` 相同的落库和分流路径，保证每条 Assignment 最终只有一条 Report。
+
+### 2.5 router_holder
+
+`router_holder` 取 `agent` 或 `human`，决定交互区域与 agent 治理会话之间是否通信。holder 是区域的当前状态，不是会话的附属属性；切换写入 `user/router.json` 并触发治理会话的暂停或恢复。
+
+### 2.6 worker type 与实例
+
+worker 分两层：`type` 决定怎么驱动，`instance` 是某个 type 的一份具体配置。codebuddy 是其中一种 type；同一种 type 可以有多个实例，例如 `codebuddy/default` 与 `codebuddy/review`。
+
+type 模板在 `assets/router/workers/<type>.json`，字段包括 `name`、`description`、`command`、`args` 和 `env`。实例配置在 `user/router/workers/<type>/<instance>.json`，可覆盖模板的任意字段，`env` 与模板合并。实例 id 在 type 内唯一，对模型公开的 `worker_id` 是 `<type>/<instance>`。
+
+路由页按 type 分组列出全部实例，派工时按 `worker_id` 选一个实例，Assignment 记录实际选中的实例 id。实例配置还包含 `endpoint`、`bridgePort` 和 `user`：endpoint 是网桥地址，bridgePort 是网桥监听端口，user 是运行网桥的 OS 用户。`user/router/workers/` 为空时，回落到 codebuddy type 的 `default` 实例。
+
+## 3 架构
+
+```mermaid
+flowchart LR
+  subgraph P["page：唯一交互区域"]
+    H["human / UI"] --> RPC["派工 RPC"]
+    A["agent / 治理会话"] --> T["router_dispatch"]
+    RPC --> RT["RouterRuntime"]
+    T --> RT
+    HOLD["user/router.json<br/>router_holder"] --> RT
+    RT --> DB[("store<br/>Task / Assignment / Report")]
+  end
+
+  subgraph B["worker bridge 进程：每实例一个，systemd User= 隔离账号"]
+    BC["bridge HTTP/SSE"] --> BR["bridge runtime<br/>报告历史 SQLite WAL"]
+    BR --> MS["loopback HTTP MCP server<br/>router_report"]
+    MS --> WD["ACP client → codebuddy --acp"]
+  end
+
+  RT -->|"POST /assignments"| BC
+  BR -->|"SSE progress/report frames"| RT
+  DB -->|"holder=agent 时回灌"| A
+  DB -->|"holder=human 时在 UI 呈现"| H
+```
+
+代码落点：`core/router/page-service.js` 读取 `user/router.json` 并维护 holder 与治理会话绑定，`core/router/runtime.js` 是 RouterRuntime，`core/router/bridge-client.js` 是 router 侧的网桥客户端，`core/rpc/handlers/page.js` 是 human 侧入口，`tools/router/dispatch/` 是 agent 侧派工工具。`worker-bridge.js` 是网桥 CLI，`lib/worker-service/runtime.js` 是网桥运行时，`lib/worker-driver/` 放共享的 worker 指令与 Report 推导。治理会话的暂停与恢复复用 `docs/runtime/turn-pause.md` 的机制。
+
+RouterRuntime 不再启动 worker 进程。它按所选实例的 `endpoint` 把派工 POST 给网桥，网桥在自己的进程里启动 ACP 会话、挂载 loopback MCP server，并把 `router_report` 提交的结构化结果写入自己的报告历史，经 SSE 推回 router。router 收到 Report 后写入自己的 store 并按 `router_holder` 分流。两个进程各写各的库，没有共享 db。
+
+网桥进程以独立 OS 用户运行（`systemd User=`），因此每个实例拿到独立的 HOME 和密钥环，账号隔离由宿主环境保证。端点用 bearer token 鉴权，token 文件与 channel service 同模式（0600）。治理会话的暂停与恢复仍由 page service 负责。
+
+## 4 一轮任务的流程
+
+1. 派工方提交 `description`、`prompt` 和可选 `cwd`。agent 从治理会话调用 `router_dispatch`，human 从路由页调用派工 RPC，两者进入同一个 `RouterRuntime.dispatch()`
+2. `RouterRuntime.dispatch()` 在一个串行写事务里创建 Task 和 Assignment，随后把带 `assignmentId` 的派工请求 POST 给所选实例的网桥
+3. 网桥在自己的进程里启动 ACP 会话（cwd 为解析后的工作目录，挂载 loopback MCP server），再发一轮 `session/prompt`
+4. worker 在任务 prompt 下工作，结束时调用 `router_report` 提交结构化结果
+5. 网桥把 Report 写入自己的报告历史并通过 SSE 推回；router 收到后写入 `router_reports`，把 Assignment 和 Task 标为 `ended`，再按 `router_holder` 分流
+6. worker 结束但没有调用 `router_report` 时，网桥按 ACP `stopReason` 生成推导 Report，走相同路径
+
+回灌文本首行说明 worker 名称和 `status`，其后是 Report 的 `summary`。治理会话正在轮次中时，结果作为 `source=router-report` 的输入进入 `next-step` 队列，由下一个 step 边界领取；治理会话空闲时，以 `inputSource=router-report` 的用户消息起一轮。
+
+## 5 直接对话
+
+路由页提供与 Task 委派并存的第二种交互：human 选一个 worker 开会话，像聊天一样多轮来回。对话不创建 Task，也不产生 Report；想把对话变成任务，走派工表单。
+
+开会话时网桥启动 ACP 进程并保活，一个 session 可多次 `session/prompt`。worker 的文本与推理经 ACP `sessionUpdate` 投影成 `chat` 帧，沿 SSE 推给 router，再由 `page.subscribe` 转给 UI；一轮结束时推 `chat_end` 帧带 `stopReason`。会话由 `page.chat_close` 关闭并终止 worker 进程。
+
+直接对话与 `router_holder` 无关：human 随时可以开会话，不受 agent 是否接管 router 的影响；对话消息不进入 agent 治理会话，也不回灌给它。会话只存在网桥进程内存里，网桥重启即丢失，不做持久化。
+
+## 6 角色接管
+
+`router_holder=agent` 时，治理会话正常收发。agent 接收回灌的 Report，调用 `router_dispatch` 派工。
+
+`router_holder=human` 时，治理会话暂停收发，agent 不再接收 Report，也不再能派工。已派出的 worker 不受影响，继续跑完；它们的进展经 `page.subscribe` 实时显示在路由页，Report 只写入交互区域，由 human 在 UI 查看，不回灌治理会话。human 可以用 `page.cancel` 终止在跑的 Assignment。agent 侧停止的是与区域的通信，不是 worker 的执行。
+
+human 交还角色时，治理会话原地恢复，保留原会话与历史。agent 从 store 读取暂停期间累积的 Task 和 Report，按当前状态继续治理，不依赖人工交接文本。正在运行的 Assignment 不因交接而重启或中止。
+
+## 7 入口
+
+### 6.1 router_dispatch
+
+`router_dispatch` 是 fire-and-forget 的 agent 侧派工工具，返回 `started worker-<task id>`，不等待 worker 完成。参数与约束：
+
+| 参数 | 必填 | 说明 |
+|---|---|---|
+| `description` | 是 | 任务的简短描述，3–5 个词，用于显示 |
+| `prompt` | 是 | 完整的自足任务描述；worker 看不到治理会话的上下文 |
+| `cwd` | 否 | worker 工作目录，相对路径按调用方当前目录解析，省略则继承调用方目录 |
+
+工具位于 agent 工具组，声明 `router.dispatch` grant。grant 在 tool-execute 节点由 `routerDispatch` 提供，注入事件回调、治理会话上下文和默认工作目录。`router_holder=human` 时工具拒绝派工。工具本身经过常规的权限门；worker 进程内的工具调用不再经过这道门。
+
+system prompt 对 router 和 subagent 的选择做了区分：独立、需要外部权限的工作用 `router_dispatch`，需要留在当前 harness 内、继承权限的工作用 `subagent` 或 `subagent_fork`。
+
+### 6.2 human 侧 RPC
+
+UI 通过 RPC 调用同一个 `RouterRuntime.dispatch()`，参数与 agent 侧一致，调用方标记为 human。派工结果写入 store 后在 UI 呈现，不进入治理会话。这条路径与 `router_dispatch` 共用 Task/Assignment/Report 的创建、执行与回报逻辑，只有入口和结果呈现不同。
+
+human 侧还有 `page.state`、`page.bind_session`、`page.workers`、`page.tasks`、`page.review`、`page.subscribe`、`page.cancel` 以及直接对话的 `page.chat_open`、`page.chat_prompt`、`page.chat_close`：前四者读取区域状态、绑定治理会话、列出可选 worker 与读取 Task/Assignment/Report 视图，`page.review` 把 `reviewed_at` 和 `reviewed_by` 写入 Report，`page.subscribe` 是流式 RPC，把网桥推来的 `progress` 和 `report` 帧转给 UI，`page.cancel` 调网桥的取消端点终止在跑的 Assignment。验收只改变报告上的事实，不改变 Task 的 `ended` 状态。派工 RPC 和 `router_dispatch` 都接受可选的 `worker_id`。
+
+## 8 权限与安全边界
+
+worker 以 bypass 模式运行，能读写文件、执行命令、访问网络。router 不实现沙箱，工具直接操作真实系统；worker 的权限边界由 CodeBuddy 侧配置决定，不由本项目决定。
+
+由此产生几条约束：
+
+- 派工 prompt 必须禁止 worker 再派 subagent，禁止破坏性操作和外发动作（push、发消息等），并把工作限制在任务目录内。这些是 prompt 约束，不是执行层强制。
+- Assignment token 按 Assignment 隔离并在结束时撤销，避免一个 worker 冒充另一个 Assignment 提交 Report。
+- Report 的可信度依赖 worker 自报。没有 review 或 PR 校验环节，看到 `ready` 不等于工作真的完成；要求 worker 在 `summary` 里附证据可以缓解，但不能替代校验。
+- 需要更强隔离时，把 worker 放到受限的 CodeBuddy 权限档，而不是在本项目里加一层假的沙箱判断。
+- 一个 worker 是完整的 CodeBuddy 会话，token 开销高于本地子代理。
+
+## 9 存储
+
+工作事实由 `core/storage/schema/router.js` 定义，按域片段加入全局 schema：
+
+| 表 | 关键列 | 用途 |
+|---|---|---|
+| `router_tasks` | `title`、`prompt`、`cwd`、`status` | 工作单元与状态 |
+| `router_assignments` | `task_id`、`worker_id`、`acp_session_id`、`status`、`stop_reason` | 一次 worker 运行的绑定 |
+| `router_reports` | `assignment_id`、`status`、`summary`、`reviewed_at`、`reviewed_by` | 结构化回报与验收 |
+
+网桥另有自己的报告历史（SQLite WAL，位于 `data/workers/reports-<instance>.db`），用于跨进程重连后的 SSE 重放；它是网桥的本地事实，不影响 router 的 store。
+
+区域状态不在库里：`user/router.json` 保存 `router_holder` 与 `governance_session_id`，`user/router/workers/<type>/` 保存各 type 的实例配置，默认 type 模板在 `assets/router/workers/`。开发期改结构直接改 DDL 并重建 `data/store.db`，不写迁移。RouterRuntime 的写操作走 store 的进程内串行链，不引入跨进程租约。
+
+## 10 生命周期与失败
+
+RouterRuntime 持有活跃 Assignment 表。`abort()` 会终止 worker 进程，`dispose()` 先 abort 所有活跃 worker，等待它们在途的收尾完成后关闭 MCP server，保证进程退出前没有 Report 还在写库。ACP client 有 30 分钟墙钟超时，超时终止 worker 并生成 `failed` Report。
+
+worker 启动失败、ACP 协议错误、MCP 请求失败都会进入 `failed` Report，不向派工方抛异常。治理会话暂停期间，Report 仍写入 store；交还后由恢复的会话读取。治理会话已删除时 Report 回灌丢弃并记录告警，不暂存、不补发。

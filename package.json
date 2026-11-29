@@ -18,7 +18,8 @@
     "providers:all": "node providers/index.js",
     "channel": "node channel-run.js",
     "acp": "node acp-server.js",
-    "a2a": "node a2a-server.js"
+    "a2a": "node a2a-server.js",
+    "worker-bridge": "node worker-bridge.js"
   },
   "devDependencies": {
     "cytoscape": "^3.35.0",

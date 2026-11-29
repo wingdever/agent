@@ -50,6 +50,6 @@ test("the declared tag catalog is explicit", () => {
     "a2a.call", "background.job", "browser.control", "code.run",
     "delegation.fork", "delegation.interrupt", "delegation.list", "delegation.send", "delegation.spawn", "delegation.wait",
     "goal.manage", "interaction.approval", "interaction.plan", "interaction.question", "interaction.user-job",
-    "lsp.query", "plan.mode", "schedule.manage", "slot.channel", "slot.proxy", "team.manage", "terminal.manage", "workflow.run",
+    "lsp.query", "plan.mode", "router.dispatch", "schedule.manage", "slot.channel", "slot.proxy", "team.manage", "terminal.manage", "workflow.run",
   ]);
 });

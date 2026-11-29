@@ -224,6 +224,7 @@ const TOOL_GRANT_ADAPTERS = {
   ]),
   "lsp.query": ({ runtime = {} }) => sourceGrant("lsp.query", runtime.lsp, ["query"]),
   "a2a.call": ({ runtime = {} }) => sourceGrant("a2a.call", runtime.a2a && runtime.a2a.client, ["call"]),
+  "router.dispatch": ({ runtime = {} }) => singleGrant("router.dispatch", "dispatch", runtime.routerDispatch),
   "interaction.approval": ({ runtime = {} }) => singleGrant("interaction.approval", "request", runtime.requestApproval),
   "interaction.question": ({ runtime = {} }) => singleGrant("interaction.question", "ask", runtime.askUserQuestion),
   "interaction.plan": ({ runtime = {} }) => Object.freeze({

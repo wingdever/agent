@@ -9,6 +9,7 @@ import fs from "fs";
 import path from "path";
 import compaction from "./../compaction.js";
 import { effectiveSettings } from "./../../lib/agent-profile/index.js";
+import { readServiceToken } from "./../../lib/channel-token.js";
 import { fileURLToPath as __fileURLToPath } from "node:url";
 import { dirname as __pathDirname } from "node:path";
 const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
@@ -23,6 +24,10 @@ const PERMISSIONS_FILE = path.join(USER_DIR, "permissions.json");
 const BASH_POLICY_FILE = path.join(USER_DIR, "bash-policy.json");
 const FS_POLICY_FILE = path.join(USER_DIR, "fs-policy.json");
 const GOAL_FILE = path.join(USER_DIR, "goal.json");
+const ROUTER_FILE = path.join(USER_DIR, "router.json");
+const ROUTER_WORKERS_DIR = path.join(USER_DIR, "router", "workers");
+const DEFAULT_WORKER_TYPES_DIR = path.join(__dirname, "..", "..", "assets", "router", "workers");
+const WORKER_DATA_DIR = path.join(__dirname, "..", "..", "data", "workers");
 
 function readJSON(file, fallback) {
   try {
@@ -265,6 +270,110 @@ function readGoalConfig() {
   return { defaultMaxGoalRounds };
 }
 
+// user/router.json holds the single interaction area's mutable state. There is
+// one page, so no entity row is needed: the router holder and its governance
+// session binding are deployment facts, not rows in the business store.
+const DEFAULT_ROUTER_STATE = { router_holder: "agent", governance_session_id: null };
+
+function readRouterRaw() {
+  const data = readJSON(ROUTER_FILE, {});
+  if (!data || typeof data !== "object" || Array.isArray(data)) return { ...DEFAULT_ROUTER_STATE };
+  const holder = data.router_holder === "human" ? "human" : "agent";
+  const sessionId = Number.isSafeInteger(Number(data.governance_session_id))
+    ? Number(data.governance_session_id)
+    : null;
+  return { router_holder: holder, governance_session_id: sessionId };
+}
+
+function writeRouterState(patch) {
+  const next = { ...readRouterRaw(), ...(patch || {}) };
+  return writeJSON(ROUTER_FILE, next);
+}
+
+// A worker type decides how an instance is driven. Each type has a template
+// in assets; user/router/workers/<type>/<instance>.json overrides it. The
+// default (codebuddy) is one type with one instance when no user config exists.
+function readWorkerTypeTemplate(type) {
+  const file = path.join(DEFAULT_WORKER_TYPES_DIR, `${type}.json`);
+  const data = readJSON(file, null);
+  if (!data || typeof data.command !== "string" || !data.command.trim()) {
+    throw new Error("worker type template is missing or invalid: " + file);
+  }
+  return data;
+}
+
+function defaultWorkers() {
+  const template = readWorkerTypeTemplate("codebuddy");
+  return [{
+    id: "codebuddy/default",
+    type: "codebuddy",
+    instance: "default",
+    name: template.name || "CodeBuddy",
+    description: template.description || "",
+    command: template.command,
+    args: Array.isArray(template.args) ? template.args.slice() : [],
+    env: template.env && typeof template.env === "object" && !Array.isArray(template.env) ? { ...template.env } : {},
+    endpoint: typeof template.endpoint === "string" ? template.endpoint : "",
+    bridgePort: Number.isInteger(template.bridgePort) ? template.bridgePort : 0,
+    user: typeof template.user === "string" ? template.user : "",
+    bridgeToken: typeof template.bridgeToken === "string" ? template.bridgeToken : "",
+  }];
+}
+
+// The bridge and router share one token file, the same way the channel service
+// does. A worker may override it via `bridgeToken` or an env var.
+function readBridgeToken({ env = process.env } = {}) {
+  if (env && env.WORKER_BRIDGE_TOKEN) return String(env.WORKER_BRIDGE_TOKEN);
+  return readServiceToken({ dir: WORKER_DATA_DIR, env: { ...env, CHANNEL_SERVICE_TOKEN: "" } });
+}
+
+function readWorkersRaw() {
+  let typeDirs = [];
+  try {
+    typeDirs = fs.readdirSync(ROUTER_WORKERS_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  } catch (_) {
+    typeDirs = [];
+  }
+  if (!typeDirs.length) return defaultWorkers();
+
+  const workers = [];
+  for (const type of typeDirs) {
+    const template = readWorkerTypeTemplate(type);
+    let files = [];
+    try {
+      files = fs.readdirSync(path.join(ROUTER_WORKERS_DIR, type))
+        .filter((name) => name.endsWith(".json"))
+        .sort();
+    } catch (_) {
+      files = [];
+    }
+    for (const file of files) {
+      const data = readJSON(path.join(ROUTER_WORKERS_DIR, type, file), null);
+      if (!data || typeof data !== "object" || Array.isArray(data)) continue;
+      const instance = file.slice(0, -5);
+      const instanceEnv = data.env && typeof data.env === "object" && !Array.isArray(data.env) ? data.env : {};
+      workers.push({
+        id: `${type}/${instance}`,
+        type,
+        instance,
+        name: typeof data.name === "string" ? data.name : (template.name || instance),
+        description: typeof data.description === "string" ? data.description : (template.description || ""),
+        command: typeof data.command === "string" && data.command.trim() ? data.command : template.command,
+        args: Array.isArray(data.args) ? data.args.filter((arg) => typeof arg === "string") : (Array.isArray(template.args) ? template.args.slice() : []),
+        env: { ...(template.env || {}), ...instanceEnv },
+        endpoint: typeof data.endpoint === "string" ? data.endpoint : (template.endpoint || ""),
+        bridgePort: Number.isInteger(data.bridgePort) ? data.bridgePort : (template.bridgePort || 0),
+        user: typeof data.user === "string" ? data.user : (template.user || ""),
+        bridgeToken: typeof data.bridgeToken === "string" ? data.bridgeToken : (template.bridgeToken || ""),
+      });
+    }
+  }
+  return workers.length ? workers : defaultWorkers();
+}
+
 const __exports = {
   USER_DIR,
   SETTINGS_FILE,
@@ -275,6 +384,11 @@ const __exports = {
   BASH_POLICY_FILE,
   FS_POLICY_FILE,
   GOAL_FILE,
+  ROUTER_FILE,
+  ROUTER_WORKERS_DIR,
+  DEFAULT_WORKER_TYPES_DIR,
+  WORKER_DATA_DIR,
+  readBridgeToken,
   readJSON,
   writeJSON,
   readSettings,
@@ -303,6 +417,10 @@ const __exports = {
   writeFsPolicyRaw,
   readGoalRaw,
   readGoalConfig,
+  readRouterRaw,
+  writeRouterState,
+  readWorkerTypeTemplate,
+  readWorkersRaw,
 };
-export { USER_DIR, SETTINGS_FILE, MCP_FILE, LSP_FILE, PROVIDERS_FILE, PERMISSIONS_FILE, BASH_POLICY_FILE, FS_POLICY_FILE, readJSON, writeJSON, readSettings, writeSettings, readMcp, writeMcp, readLsp, writeLsp, readProviders, writeProviders, findProvider, enabledModels, resolveProvider, resolveTarget, resolveDefaultFromProviders, resolveContextWindow, reasoningParamFor, readPermissionFile, writePermissionFile, permissionsSnapshot, readPermissionsRaw, writePermissionsRaw, readBashPolicyRaw, writeBashPolicyRaw, readFsPolicyRaw, writeFsPolicyRaw };
+export { USER_DIR, SETTINGS_FILE, MCP_FILE, LSP_FILE, PROVIDERS_FILE, PERMISSIONS_FILE, BASH_POLICY_FILE, FS_POLICY_FILE, ROUTER_FILE, ROUTER_WORKERS_DIR, DEFAULT_WORKER_TYPES_DIR, WORKER_DATA_DIR, readBridgeToken, readJSON, writeJSON, readSettings, writeSettings, readMcp, writeMcp, readLsp, writeLsp, readProviders, writeProviders, findProvider, enabledModels, resolveProvider, resolveTarget, resolveDefaultFromProviders, resolveContextWindow, reasoningParamFor, readPermissionFile, writePermissionFile, permissionsSnapshot, readPermissionsRaw, writePermissionsRaw, readBashPolicyRaw, writeBashPolicyRaw, readFsPolicyRaw, writeFsPolicyRaw, readRouterRaw, writeRouterState, readWorkerTypeTemplate, readWorkersRaw };
 export default __exports;

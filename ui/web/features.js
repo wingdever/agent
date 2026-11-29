@@ -12,6 +12,7 @@ window.AppFeatures = {
     { name: "chat", title: "聊天", sessionHeader: true },
     { name: "trajectory", title: "轨迹", sessionHeader: true, script: "trajectory.js" },
     { name: "terminal", title: "终端", script: "terminal-panel.js" },
+    { name: "page", title: "路由", script: "page-ui.js" },
     { name: "channels", title: "通道", script: "channel-ui.js" },
     { name: "agents", title: "智能", script: "agent-ui.js" },
     { name: "flow", title: "流程", script: "flow-canvas.js" },
@@ -28,6 +29,7 @@ window.AppFeatures = {
     "initToolDetail",      // modals.js：tool-call 检视器 DOM 缓存
     "initArtifactPreview", // modals.js：产物预览 DOM 缓存
     "initSidebar",         // sidebar.js：工作区/会话树/回收站/搜索 绑定
+    "initPageUI",          // page-ui.js：路由治理页
     "initTerminalPanel",   // terminal-panel.js：终端主视图页
     "initChannelsUI",      // channel-ui.js：通道主视图页
     "initAgentsUI",        // agent-ui.js：智能配置档页

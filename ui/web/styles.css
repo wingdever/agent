@@ -1120,3 +1120,69 @@ select, textarea, input { font-family: inherit; }
 .agents-tab.active { border-bottom-color: #2563eb; color: #1d4ed8; font-weight: 600; }
 .agents-panel[hidden] { display: none; }
 .agents-topology.loop-topology { flex: none; width: 100%; border-right: 0; padding: 10px 12px; }
+
+/* route-page: 单 page 治理视图 */
+.route-page { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px; overflow: auto; min-width: 0; min-height: 0; background: #fff; }
+.route-page[hidden] { display: none; }
+.route-governance { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fafafa; }
+.route-page-title { font-size: 15px; font-weight: 600; color: #111827; }
+.route-holder { font-size: 12px; color: #6b7280; }
+.route-holder-btn { border: 1px solid #93c5fd; background: #eff6ff; color: #1d4ed8; border-radius: 6px; height: 28px; padding: 0 12px; font-size: 12px; cursor: pointer; }
+.route-holder-btn:hover { background: #dbeafe; }
+.route-pause-notice { padding: 8px 12px; border: 1px solid #fcd34d; border-radius: 8px; background: #fffbeb; color: #92400e; font-size: 12px; }
+.route-pause-notice[hidden] { display: none; }
+.route-worker-list { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; }
+.route-worker-title { font-size: 12px; font-weight: 600; color: #374151; }
+.route-worker-type { margin-top: 4px; font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: .04em; }
+.route-worker-item { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; background: #f9fafb; font-size: 12px; }
+.route-worker-name { font-weight: 600; color: #111827; }
+.route-worker-id { color: #6b7280; }
+.route-worker-desc { margin-left: auto; color: #9ca3af; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-dispatch-form { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; }
+.route-dispatch-form[hidden] { display: none; }
+.route-description, .route-prompt, .route-cwd, .route-worker-select { border: 1px solid #d1d5db; border-radius: 6px; padding: 7px 9px; font-size: 13px; font-family: inherit; color: #374151; }
+.route-description, .route-cwd, .route-worker-select { height: 34px; }
+.route-prompt { grid-column: 1 / -1; min-height: 64px; resize: vertical; }
+.route-dispatch-btn { border: 1px solid #2563eb; background: #2563eb; color: #fff; border-radius: 6px; padding: 0 16px; font-size: 13px; cursor: pointer; }
+.route-dispatch-btn:hover { background: #1d4ed8; }
+.route-task-list { display: flex; flex-direction: column; gap: 12px; }
+.route-group { border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; }
+.route-group-title { padding: 7px 12px; background: #f3f4f6; color: #374151; font-size: 12px; font-weight: 600; }
+.route-task { border-top: 1px solid #e5e7eb; }
+.route-task:first-of-type { border-top: 0; }
+.route-task-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; }
+.route-task-head:hover { background: #f9fafb; }
+.route-task-title { font-size: 13px; color: #111827; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-task-worker { font-size: 11px; color: #9ca3af; }
+.route-task-status { font-size: 11px; color: #1d4ed8; background: #eff6ff; border-radius: 10px; padding: 2px 8px; }
+.route-review-btn { border: 1px solid #86efac; background: #f0fdf4; color: #15803d; border-radius: 6px; height: 26px; padding: 0 10px; font-size: 12px; cursor: pointer; }
+.route-review-btn:hover { background: #dcfce7; }
+.route-task-progress { padding: 4px 12px; font-size: 11px; color: #1d4ed8; background: #eff6ff; }
+.route-cancel-btn { margin: 6px 12px; border: 1px solid #fecaca; background: #fff; color: #b91c1c; border-radius: 6px; height: 24px; padding: 0 10px; font-size: 11px; cursor: pointer; }
+.route-cancel-btn:hover { background: #fef2f2; }
+.route-task-detail { padding: 8px 12px 12px; background: #fafafa; border-top: 1px dashed #e5e7eb; }
+.route-detail-label { font-size: 11px; color: #9ca3af; margin-top: 6px; }
+.route-detail-text { margin: 2px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; color: #374151; }
+.route-detail-meta { margin-top: 8px; font-size: 11px; color: #15803d; }
+.route-empty { padding: 24px; text-align: center; color: #9ca3af; font-size: 13px; }
+
+/* route-chat: human↔worker direct conversation, parallel to delegation */
+.route-chat { display: flex; flex-direction: column; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; overflow: hidden; }
+.route-chat-header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #f3f4f6; border-bottom: 1px solid #e5e7eb; }
+.route-chat-title { font-size: 12px; font-weight: 600; color: #374151; margin-right: auto; }
+.route-chat-worker { border: 1px solid #d1d5db; border-radius: 6px; height: 28px; padding: 0 8px; font-size: 12px; }
+.route-chat-open, .route-chat-close { border: 1px solid #93c5fd; background: #eff6ff; color: #1d4ed8; border-radius: 6px; height: 28px; padding: 0 12px; font-size: 12px; cursor: pointer; }
+.route-chat-close { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
+.route-chat-open[hidden], .route-chat-close[hidden] { display: none; }
+.route-chat-log { display: flex; flex-direction: column; gap: 8px; padding: 12px; height: 220px; overflow: auto; }
+.route-chat-empty { margin: auto; color: #9ca3af; font-size: 12px; }
+.route-chat-row { display: flex; flex-direction: column; gap: 2px; max-width: 85%; }
+.route-chat-from-worker { align-self: flex-start; }
+.route-chat-from-human { align-self: flex-end; }
+.route-chat-role { font-size: 10px; color: #9ca3af; text-transform: uppercase; }
+.route-chat-text { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; color: #374151; background: #f9fafb; border-radius: 6px; padding: 6px 8px; }
+.route-chat-from-human .route-chat-text { background: #eff6ff; }
+.route-chat-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #e5e7eb; }
+.route-chat-input { flex: 1; border: 1px solid #d1d5db; border-radius: 6px; padding: 7px 9px; font-size: 13px; font-family: inherit; }
+.route-chat-send { border: 1px solid #2563eb; background: #2563eb; color: #fff; border-radius: 6px; padding: 0 16px; font-size: 12px; cursor: pointer; }
+.route-chat-input:disabled, .route-chat-send:disabled { opacity: .5; cursor: not-allowed; }

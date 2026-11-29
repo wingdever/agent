@@ -85,6 +85,20 @@ export default async function run(input, ctx) {
       subagentStartChild: (a) => services.subagents.startChild(a),
     } : {};
 
+    const routerDispatch = (a) => {
+      if (!services.router || !services.pages) {
+        throw new Error("router service is unavailable");
+      }
+      return services.router.dispatch({
+        ...a,
+        actor: "agent",
+        parentOnEvent: ctx.emit,
+        parentChatCtx,
+        defaultCwd: ctx.cwd,
+        modelCallId: callId,
+      });
+    };
+
     const workflowEngine = services.workflow ? {
       // The workflow tool owns the run's lifecycle; here it only gets the
       // ability to start one attributed to the calling agent and session.
@@ -138,6 +152,7 @@ export default async function run(input, ctx) {
       startJob,
       emit: ctx.emit,
       ...delegation,
+      routerDispatch,
       workflowEngine,
       ...(allowRunCode ? {
         runCode: (request) => runProgram({
