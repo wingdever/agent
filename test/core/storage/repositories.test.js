@@ -224,3 +224,97 @@ test("tool and skill registry ops are served by the registry repository", async 
     await cleanup(h);
   }
 });
+
+test("router ops are served by the router repository and settle once", async () => {
+  const h = await harness();
+  try {
+    const now = new Date().toISOString();
+    const created = await h.store.run("router.task.create", {
+      title: "repo task",
+      prompt: "do the work",
+      cwd: { path: h.dir, machine: "host" },
+      workerId: "codebuddy/test",
+      now,
+    });
+    assert.equal(created.taskId, 1);
+    assert.equal(created.assignmentId, 1);
+
+    const first = await h.store.run("router.report.settle", {
+      assignmentId: created.assignmentId,
+      status: "ready",
+      summary: "finished",
+      acpSessionId: "acp-1",
+      now,
+    });
+    assert.equal(first.created, true);
+    assert.equal(first.report.summary, "finished");
+
+    const replay = await h.store.run("router.report.settle", {
+      assignmentId: created.assignmentId,
+      status: "failed",
+      summary: "should not replace",
+      now,
+    });
+    assert.equal(replay.created, false);
+    assert.equal(replay.report.status, "ready");
+    assert.equal(replay.report.summary, "finished");
+
+    const rows = await h.store.run("router.task.list");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].taskStatus, "open", "settlement does not close the Task thread");
+    assert.equal(rows[0].assignmentStatus, "ended");
+    assert.equal(rows[0].reportStatus, "ready");
+    assert.deepEqual(rows[0].cwd, { path: h.dir, machine: "host" });
+    assert.equal(rows[0].acpSessionId, "acp-1");
+
+    const task = await h.store.run("router.task.get", { taskId: created.taskId });
+    assert.equal(task.status, "open");
+    assert.equal(task.workerId, "codebuddy/test");
+    assert.equal(task.acpSessionId, "acp-1");
+    assert.deepEqual(task.cwd, { path: h.dir, machine: "host" });
+
+    const next = await h.store.run("router.assignment.create", {
+      taskId: created.taskId,
+      workerId: "codebuddy/test",
+      now,
+    });
+    assert.equal(next.assignmentId, 2);
+    const settledNext = await h.store.run("router.report.settle", {
+      assignmentId: next.assignmentId,
+      status: "ready",
+      summary: "continued",
+      acpSessionId: "acp-2",
+      now,
+    });
+    assert.equal(settledNext.created, true);
+
+    const latest = await h.store.run("router.task.list");
+    assert.equal(latest.length, 1, "listTasks shows one row per Task, not per Assignment");
+    assert.equal(latest[0].assignmentId, 2);
+    assert.equal(latest[0].acpSessionId, "acp-2");
+    assert.equal(latest[0].reportStatus, "ready");
+
+    const closed = await h.store.run("router.task.close", { taskId: created.taskId, now });
+    assert.equal(closed.status, "ended");
+    assert.equal((await h.store.run("router.task.list"))[0].taskStatus, "ended");
+    await assert.rejects(
+      h.store.run("router.assignment.create", { taskId: created.taskId, workerId: "codebuddy/test", now }),
+      /task is closed/,
+    );
+
+    const reviewed = await h.store.run("router.report.review", {
+      reportId: latest[0].reportId,
+      reviewedBy: "human",
+      now,
+    });
+    assert.equal(reviewed.reviewedBy, "human");
+    assert.equal((await h.store.run("router.task.list"))[0].reviewedBy, "human");
+
+    await assert.rejects(
+      h.store.run("router.report.review", { reportId: 99, now }),
+      /report not found/,
+    );
+  } finally {
+    await cleanup(h);
+  }
+});

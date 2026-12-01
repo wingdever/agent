@@ -49,7 +49,7 @@ them. A task packet still declares a narrower path set.
 | C channels | `channels/**`, `docs/accounts/channels/**` | C2, C3, C4 | inbound policy, projectors, session binding, new channel type |
 | D proxies / accounts | `proxies/**`, `accounts/**`, `docs/accounts/proxy.md` | C2, C3 | Lark action domains, OAuth refresh, error classification |
 | E ui / mobile | `ui/**`, `apps/mobile/**`, `docs/ui/**` (except protected `docs/ui/ui.md`) | C0, C3, C8 | web views, Flutter skeleton, server address book |
-| F collaboration / protocols | `core/team/**`, `core/workflow/**`, `core/flow/**`, `core/jobs/**`, `core/schedule/**`, `core/a2a/**`, `core/acp/**`, `docs/flow/**` | C1, C3, C4, C5 | team tasks, workflow nodes, A2A/ACP lifecycle |
+| F collaboration / protocols | `core/team/**`, `core/workflow/**`, `core/flow/**`, `core/jobs/**`, `core/schedule/**`, `core/a2a/**`, `core/acp/**`, `lib/acp-bridge/**`, `acp-bridge.js`, `docs/flow/**` | C1, C3, C4, C5 | team tasks, workflow nodes, A2A/ACP lifecycle |
 | G docs / ops | `docs/<area>/**` except `docs/path/**`; `docs/path/features/<domain>.json`; `scripts/**` except `scripts/verify/**`, `scripts/docs/**`, `scripts/graph/**` | C7 | module docs, feature-domain updates, doctor, deployment scripts |
 
 Protected files from `AGENTS.md` (`data-struct.md`, `ui.md`) stay read-only for

@@ -109,6 +109,43 @@ function readText(file) {
   try { return fs.readFileSync(file, "utf8").trim(); } catch (_) { return ""; }
 }
 
+function writeProfileAtomically(dir, { stored, files, instructionsName }) {
+  const parent = path.dirname(dir);
+  const base = path.basename(dir);
+  const suffix = process.pid + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+  const tmp = path.join(parent, ".profile-tmp-" + base + "-" + suffix);
+  const backup = path.join(parent, ".profile-bak-" + base + "-" + suffix);
+  fs.mkdirSync(parent, { recursive: true });
+  try {
+    fs.mkdirSync(tmp, { recursive: true });
+    // Preserve files the profile writer does not own (for example an old
+    // prompt file or local attachments) while replacing the four managed files.
+    if (fs.existsSync(dir)) fs.cpSync(dir, tmp, { recursive: true });
+    fs.writeFileSync(path.join(tmp, "config.json"), JSON.stringify(stored, null, 2));
+    fs.writeFileSync(path.join(tmp, instructionsName), files.instructions);
+    fs.writeFileSync(path.join(tmp, "tools.json"), JSON.stringify(files.tools, null, 2));
+    fs.writeFileSync(path.join(tmp, "loops.json"), JSON.stringify(files.loops, null, 2));
+
+    if (fs.existsSync(dir)) {
+      fs.renameSync(dir, backup);
+      try {
+        fs.renameSync(tmp, dir);
+      } catch (error) {
+        // Put the old profile back if the swap failed. If this restore also
+        // fails, the backup stays beside the target for manual recovery.
+        if (!fs.existsSync(dir)) fs.renameSync(backup, dir);
+        throw error;
+      }
+      try { fs.rmSync(backup, { recursive: true, force: true }); } catch (_) { /* best effort */ }
+    } else {
+      fs.renameSync(tmp, dir);
+    }
+  } catch (error) {
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) { /* best effort */ }
+    throw error;
+  }
+}
+
 function readProfileFiles(dir) {
   const tools = readJson(path.join(dir, "tools.json"), []);
   const loops = readJson(path.join(dir, "loops.json"), []);
@@ -235,7 +272,6 @@ export default function defineAgentCommands(
       // Validate all files before any write: a bad hook must not leave a
       // half-updated profile.
       const currentDir = id === MAIN_PROFILE_ID ? mainDir : dirOf(id);
-      const configFile = path.join(currentDir, "config.json");
       const current = readProfileFiles(currentDir);
       const files = validateFiles({
         instructions: payload.instructions !== undefined
@@ -248,7 +284,7 @@ export default function defineAgentCommands(
 
       // tools.json/instructions.md/loops.json are authoritative for every
       // profile, main included. config.json keeps only scalar route/auth fields.
-      const existing = readConfig(configFile);
+      const existing = readConfig(path.join(currentDir, "config.json"));
       const stored = Object.assign({}, existing, config);
       delete stored.tools;
       delete stored.instructions;
@@ -261,14 +297,12 @@ export default function defineAgentCommands(
       );
       if (id === MAIN_PROFILE_ID && !stored.name) stored.name = "主智能";
 
-      fs.mkdirSync(currentDir, { recursive: true });
-      fs.writeFileSync(configFile, JSON.stringify(stored, null, 2));
       const instructionsName = payload.instructions !== undefined || !fs.existsSync(path.join(currentDir, "prompt"))
         ? "instructions.md"
         : "prompt";
-      fs.writeFileSync(path.join(currentDir, instructionsName), files.instructions);
-      fs.writeFileSync(path.join(currentDir, "tools.json"), JSON.stringify(files.tools, null, 2));
-      fs.writeFileSync(path.join(currentDir, "loops.json"), JSON.stringify(files.loops, null, 2));
+      // Four files are one profile. Write them in a sibling temp directory and
+      // swap the directory, so a crash cannot leave config and tools disagreeing.
+      writeProfileAtomically(currentDir, { stored, files, instructionsName });
 
       return Object.assign({ id, toolsMode: stored.toolsMode }, stored, files);
     },

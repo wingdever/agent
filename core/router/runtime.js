@@ -8,17 +8,23 @@
 // decided by the current router_holder at report time.
 
 import crypto from "node:crypto";
-import path from "node:path";
 import { createBridgeClient } from "./bridge-client.js";
 import config from "./../config/index.js";
 import { fallbackReport } from "../../lib/worker-driver/fallback.js";
+import { normalizeCwd, outboundCwd } from "./cwd.js";
 
 const REPORT_INPUT_SOURCE = "router-report";
 
-function settlementText(workerId, report) {
+function settlementText(workerId, report, meta = {}) {
   const lines = [`Router worker ${workerId} finished with status ${report.status}.`];
   lines.push("Its report:");
   lines.push(report.summary || "The worker left no summary.");
+  if (report.resumed) lines.push("The worker session was resumed.");
+  if (report.sessionReplaced) lines.push("The previous worker session was unavailable; a new session was started.");
+  if (meta.taskId != null) {
+    lines.push(`Task ${meta.taskId} · Assignment ${meta.assignmentId}.`);
+    lines.push(`To continue on the same worker session, call router_continue with task_id=${meta.taskId}.`);
+  }
   return lines.join("\n");
 }
 
@@ -27,6 +33,7 @@ export class RouterRuntime {
     this.core = core;
     this.store = core.store;
     this.active = new Map(); // assignmentId -> { taskId, spec, workerId, instanceName, reported, promise }
+    this._starting = new Set(); // taskId currently between guard and active registration
     this._bridges = new Map(); // endpoint -> { client, controller, promise, lastSeq }
     this._subscribers = new Set(); // page.subscribe listeners for progress/report/chat frames
     this._chatSessions = new Map(); // sessionId -> { client, workerId }
@@ -66,8 +73,8 @@ export class RouterRuntime {
           onFrame: async (frame) => {
             if (!frame) return;
             if (frame.type === "report" && frame.assignmentId != null) {
-              if (Number.isFinite(frame.seq)) entry.lastSeq = frame.seq;
               await this.onReport(Number(frame.assignmentId), frame.report || {});
+              if (Number.isFinite(frame.seq)) entry.lastSeq = frame.seq;
             }
             if (frame.type === "progress" && frame.assignmentId != null) {
               this._emit({ type: "progress", assignmentId: Number(frame.assignmentId), update: frame.update || {} });
@@ -99,21 +106,16 @@ export class RouterRuntime {
     }
     const worker = pages.workerById(spec.workerId);
     if (!worker) throw new Error("unknown worker: " + (spec.workerId || "default"));
+    const cwd = normalizeCwd(spec.cwd);
     const bridge = await this.ensureBridge(worker);
 
     const now = this._deps.now().toISOString();
-    const created = await this.store._serial(async () => {
-      const taskId = await this.store._nextId("router_tasks");
-      const assignmentId = await this.store._nextId("router_assignments");
-      await this.store.db.prepare(
-        `INSERT INTO router_tasks (id, title, prompt, cwd, status, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, 'open', $5, $6)`,
-      ).run(taskId, spec.description || "router task", prompt, spec.cwd || null, now, now);
-      await this.store.db.prepare(
-        `INSERT INTO router_assignments (id, task_id, status, worker_id, created_at)
-         VALUES ($1, $2, 'pending', $3, $4)`,
-      ).run(assignmentId, taskId, worker.id, now);
-      return { taskId, assignmentId };
+    const created = await this.store.run("router.task.create", {
+      title: spec.description || "router task",
+      prompt,
+      cwd,
+      workerId: worker.id,
+      now,
     });
 
     const instanceName = `${worker.id}-${created.taskId}`;
@@ -123,19 +125,22 @@ export class RouterRuntime {
       spec,
       workerId: worker.id,
       instanceName,
+      sessionKey: `task:${created.taskId}`,
       reported: false,
       bridge,
     };
     this.active.set(created.assignmentId, record);
 
-    const cwd = spec.cwd
-      ? path.resolve(spec.defaultCwd || process.cwd(), spec.cwd)
-      : (spec.defaultCwd || process.cwd());
+    // `host` is resolved here, against the router's own default directory.
+    // `remote` stays untouched so the bridge resolves it on the worker host.
+    const payloadCwd = outboundCwd(cwd, { base: spec.defaultCwd || process.cwd() });
 
     const promise = bridge.client.postAssignment({
       assignmentId: created.assignmentId,
       prompt,
-      cwd,
+      cwd: payloadCwd,
+      sessionKey: record.sessionKey,
+      resumeSessionId: null,
     }).catch((err) => {
       if (!record.reported) {
         return this.onReport(created.assignmentId, fallbackReport(null, err));
@@ -143,7 +148,101 @@ export class RouterRuntime {
     });
     record.promise = promise;
 
-    return { taskId: created.taskId, assignmentId: created.assignmentId, worker: instanceName };
+    return { taskId: created.taskId, assignmentId: created.assignmentId, worker: instanceName, sessionKey: record.sessionKey };
+  }
+
+  async continueTask(spec = {}) {
+    const prompt = spec.prompt;
+    if (typeof prompt !== "string" || !prompt.trim()) {
+      throw new Error("router_continue requires a non-empty prompt");
+    }
+    const taskId = Number(spec.taskId);
+    if (!Number.isSafeInteger(taskId) || taskId <= 0) throw new Error("router_continue requires a valid task_id");
+    const pages = this.core.pages;
+    if (!pages) throw new Error("router state is unavailable");
+    if (spec.actor === "agent" && pages.holderOf() !== "agent") {
+      throw new Error("router dispatch is paused: human holds the router role");
+    }
+
+    const task = await this.store.run("router.task.get", { taskId });
+    if (!task) throw new Error(`router task not found: ${taskId}`);
+    if (task.status === "ended") throw new Error(`router task is closed: ${taskId}`);
+    const active = [...this.active.values()].find((record) => record.taskId === taskId && !record.reported);
+    if (active) throw new Error(`router task already has an active assignment: ${active.assignmentId}`);
+
+    const worker = pages.workerById(spec.workerId || task.workerId);
+    if (!worker) throw new Error("unknown worker: " + (spec.workerId || task.workerId || "default"));
+    if (task.workerId && worker.id !== task.workerId) {
+      throw new Error(`router task ${taskId} belongs to worker ${task.workerId}, not ${worker.id}`);
+    }
+    const bridge = await this.ensureBridge(worker);
+
+    const now = this._deps.now().toISOString();
+    const created = await this.store.run("router.assignment.create", {
+      taskId,
+      workerId: worker.id,
+      now,
+    });
+    const instanceName = `${worker.id}-${taskId}`;
+    const sessionKey = `task:${taskId}`;
+    const record = {
+      assignmentId: created.assignmentId,
+      taskId,
+      spec,
+      workerId: worker.id,
+      instanceName,
+      sessionKey,
+      reported: false,
+      bridge,
+    };
+    this.active.set(created.assignmentId, record);
+
+    const payloadCwd = task.cwd
+      ? outboundCwd(task.cwd, { base: spec.defaultCwd || process.cwd() })
+      : null;
+    const promise = bridge.client.postAssignment({
+      assignmentId: created.assignmentId,
+      prompt,
+      cwd: payloadCwd,
+      sessionKey,
+      resumeSessionId: task.acpSessionId || null,
+    }).catch((err) => {
+      if (!record.reported) {
+        return this.onReport(created.assignmentId, fallbackReport(null, err));
+      }
+    });
+    record.promise = promise;
+
+    return { taskId, assignmentId: created.assignmentId, worker: instanceName, sessionKey };
+  }
+
+  async closeTask(taskId) {
+    const id = Number(taskId);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error("router_task_close requires a valid task_id");
+    const active = [...this.active.values()].find((record) => record.taskId === id && !record.reported);
+    if (active) throw new Error(`router task still has an active assignment: ${active.assignmentId}`);
+    if (this._starting.has(id)) throw new Error(`router task is starting an assignment: ${id}`);
+
+    const task = await this.store.run("router.task.get", { taskId: id });
+    if (!task) throw new Error(`router task not found: ${id}`);
+    if (task.workerId && this.core.pages) {
+      try {
+        const worker = this.core.pages.workerById(task.workerId);
+        if (worker) {
+          const bridge = await this.ensureBridge(worker);
+          await bridge.client.closeTaskSession(`task:${id}`);
+        }
+      } catch (err) {
+        // The Task database state is authoritative; a bridge that is already
+        // gone must not block closing it.
+        this._deps.logger.warn?.("[router] close task session failed:", (err && err.message) || err);
+      }
+    }
+
+    return this.store.run("router.task.close", {
+      taskId: id,
+      now: this._deps.now().toISOString(),
+    });
   }
 
   _emit(frame) {
@@ -178,10 +277,16 @@ export class RouterRuntime {
     if (!pages) throw new Error("router state is unavailable");
     const worker = pages.workerById(spec.workerId);
     if (!worker) throw new Error("unknown worker: " + (spec.workerId || "default"));
+    const cwd = normalizeCwd(spec.cwd);
     const bridge = await this.ensureBridge(worker);
-    const opened = await bridge.client.openSession({ cwd: spec.cwd || null });
+    const payloadCwd = outboundCwd(cwd, { base: spec.defaultCwd || process.cwd() });
+    const opened = await bridge.client.openSession({ cwd: payloadCwd });
     this._chatSessions.set(opened.sessionId, { client: bridge.client, workerId: worker.id });
-    return { sessionId: opened.sessionId, workerId: worker.id, cwd: opened.cwd };
+    return {
+      sessionId: opened.sessionId,
+      workerId: worker.id,
+      cwd: cwd ? { path: opened.cwd || cwd.path, machine: cwd.machine } : null,
+    };
   }
 
   async chatPrompt(sessionId, text) {
@@ -200,24 +305,45 @@ export class RouterRuntime {
 
   async onReport(assignmentId, report) {
     const record = this.active.get(assignmentId);
-    if (!record || record.reported) return { ok: true };
-    record.reported = true;
-    record.report = report;
-    const now = this._deps.now().toISOString();
-    await this.store.db.prepare(
-      `INSERT INTO router_reports (assignment_id, status, summary, created_at) VALUES ($1, $2, $3, $4)`,
-    ).run(assignmentId, report.status, report.summary || "", now);
-    await this.store.db.prepare(
-      `UPDATE router_assignments SET status='ended', stop_reason=$2, ended_at=$3 WHERE id=$1`,
-    ).run(assignmentId, report.status, now);
-    await this.store.db.prepare(
-      `UPDATE router_tasks SET status='ended', updated_at=$2 WHERE id=$1`,
-    ).run(record.taskId, now);
-    await this._emitPageEvent(record, report);
-    await this._deliver(record, settlementText(record.instanceName, report));
-    this._emit({ type: "report", assignmentId: Number(assignmentId), report });
-    this.active.delete(assignmentId);
-    return { ok: true };
+    if (!record || record.reported) return { ok: true, duplicate: true };
+    // A report can arrive twice (SSE replay, bridge retry) or a settlement can
+    // be retried after a partial write. Serialize per Assignment and make the
+    // repository upsert idempotent; only then mark it reported.
+    if (record.settling) return record.settling;
+    const settling = (async () => {
+      const now = this._deps.now().toISOString();
+      const status = String(report.status || "failed");
+      const summary = String(report.summary || "");
+      const settled = await this.store.run("router.report.settle", {
+        assignmentId,
+        status,
+        summary,
+        acpSessionId: report.acpSessionId || null,
+        now,
+      });
+      if (!settled || !settled.assignment) return { ok: false, ignored: true };
+
+      record.reported = true;
+      record.report = report;
+      await this._emitPageEvent(record, report);
+      try {
+        await this._deliver(record, settlementText(record.instanceName, report, {
+          taskId: record.taskId,
+          assignmentId: record.assignmentId,
+        }));
+      } catch (err) {
+        this._deps.logger.warn?.("[router] report delivery failed:", (err && err.message) || err);
+      }
+      this._emit({ type: "report", assignmentId: Number(assignmentId), report });
+      this.active.delete(assignmentId);
+      return { ok: true, duplicate: !settled.created };
+    })();
+    record.settling = settling;
+    try {
+      return await settling;
+    } finally {
+      record.settling = null;
+    }
   }
 
   _emitPageEvent(record, report) {

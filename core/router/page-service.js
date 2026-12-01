@@ -19,7 +19,7 @@ export class PageService {
     this._readWorkers = deps.readWorkers || config.readWorkersRaw;
   }
 
-  listWorkers() {
+  _workers() {
     return this._readWorkers().map((worker) => ({
       id: worker.id,
       type: worker.type,
@@ -29,14 +29,21 @@ export class PageService {
       command: worker.command,
       args: (worker.args || []).slice(),
       endpoint: worker.endpoint || "",
+      host: worker.host || "127.0.0.1",
       bridgePort: Number(worker.bridgePort || 0),
       user: worker.user || "",
       bridgeToken: worker.bridgeToken || "",
     }));
   }
 
+  // The public RPC surface never carries the bridge bearer token. The router
+  // still reads it through workerById(), which stays inside the main process.
+  listWorkers() {
+    return this._workers().map(({ bridgeToken, ...worker }) => worker);
+  }
+
   workerById(workerId) {
-    const workers = this.listWorkers();
+    const workers = this._workers();
     if (!workers.length) return null;
     if (workerId == null) return workers[0];
     const wanted = String(workerId);
@@ -94,43 +101,32 @@ export class PageService {
   }
 
   async tasksOf() {
-    const rows = await this.store.db.prepare(
-      `SELECT t.id AS task_id, t.title, t.prompt, t.cwd, t.status AS task_status,
-              a.id AS assignment_id, a.status AS assignment_status, a.worker_id, a.stop_reason,
-              r.id AS report_id, r.status AS report_status, r.summary, r.reviewed_at, r.reviewed_by
-       FROM router_tasks t
-       LEFT JOIN router_assignments a ON a.task_id = t.id
-       LEFT JOIN router_reports r ON r.assignment_id = a.id
-       ORDER BY t.id DESC, a.id DESC`,
-    ).all();
-    return rows.map((row) => ({
-      taskId: row.task_id,
-      title: row.title,
-      prompt: row.prompt,
-      cwd: row.cwd,
-      taskStatus: row.task_status,
-      assignmentId: row.assignment_id,
-      assignmentStatus: row.assignment_status,
-      workerId: row.worker_id,
-      stopReason: row.stop_reason,
-      reportId: row.report_id,
-      reportStatus: row.report_status,
-      summary: row.summary,
-      reviewedAt: row.reviewed_at,
-      reviewedBy: row.reviewed_by,
-    }));
+    const tasks = await this.store.run("router.task.list");
+    return Promise.all(tasks.map(async (task) => ({
+      ...task,
+      assignments: await this.store.run("router.assignment.list", { taskId: task.taskId }),
+    })));
   }
 
   async review(reportId, reviewedBy) {
-    const id = Number(reportId);
-    const row = await this.store.db.prepare("SELECT id FROM router_reports WHERE id=$1").get(id);
-    if (!row) throw new Error("report not found: " + reportId);
-    const stamp = this._now().toISOString();
-    const who = String(reviewedBy || "human");
-    await this.store.db.prepare(
-      "UPDATE router_reports SET reviewed_at=$2, reviewed_by=$3 WHERE id=$1",
-    ).run(id, stamp, who);
-    return { reportId: id, reviewedAt: stamp, reviewedBy: who };
+    return this.store.run("router.report.review", {
+      reportId,
+      reviewedBy,
+      now: this._now().toISOString(),
+    });
+  }
+
+  async continueTask(taskId, prompt, description) {
+    return this.core.router.continueTask({
+      actor: "human",
+      taskId,
+      prompt,
+      description,
+    });
+  }
+
+  async closeTask(taskId) {
+    return this.core.router.closeTask(taskId);
   }
 }
 

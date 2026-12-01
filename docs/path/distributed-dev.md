@@ -71,7 +71,7 @@
 | channels | `channels/` | 插槽契约、入站 pipeline、驱动 | `channels/<type>/`、`channels/inbound/<module>.js` |
 | proxies / accounts | `proxies/`、`accounts/` | 凭据、动作表、错误分类 | `proxies/<type>/`；`actions/<domain>.js`（拆分后） |
 | collaboration | `core/team/`、`core/workflow/`、`core/flow/`、`core/jobs/`、`core/schedule/` | 团队、工作流、流图、作业、定时 | 每个子服务独立，改 `core/index.js` 需集成 |
-| protocols | `core/a2a/`、`core/acp/`、`a2a-server.js`、`acp-server.js` | A2A / ACP 适配 | 各自目录 |
+| protocols | `core/a2a/`、`core/acp/`、`lib/acp-bridge/`、`a2a-server.js`、`acp-server.js`、`acp-bridge.js` | A2A / ACP 适配 | 各自目录 |
 | ui | `ui/web/`、`ui/electron/` | 渲染与 RPC 客户端 | `ui/web/<feature>-*`；中心文件串行 |
 | mobile | `apps/mobile/`（规划） | Flutter Android 控制面 | 整个工程独立；只消费 RPC |
 | ops / docs | `scripts/`、`docs/` | 图扫描、验证、部署、文档 | 各脚本、各文档枝干 |
@@ -223,7 +223,7 @@ git format-patch -1 --stdout > <task>.patch
 | C channels | `channels/<type>/`、`channels/inbound/<module>.js` | C2、C3、0.4 | 入站白名单/限速；投影器；会话绑定策略；新渠道 |
 | D proxies | `proxies/<type>/`、`proxies/lark/actions/<domain>.js` | C2、0.3 | 动作域补齐；OAuth 刷新；错误分类 |
 | E ui / mobile | `ui/web/<feature>-*`、`apps/mobile/` | C3、C8、0.6 | 会话/轨迹面板；Flutter RC0 骨架；多服务器地址簿 |
-| F collaboration / protocols | `core/team/`、`core/workflow/`、`core/flow/`、`core/jobs/`、`core/schedule/`、`core/a2a/`、`core/acp/` | C1、C3、C5 | 团队任务板；工作流节点；A2A 任务恢复；ACP 适配 |
+| F collaboration / protocols | `core/team/`、`core/workflow/`、`core/flow/`、`core/jobs/`、`core/schedule/`、`core/a2a/`、`core/acp/`、`lib/acp-bridge/` | C1、C3、C5 | 团队任务板；工作流节点；A2A 任务恢复；ACP 适配 |
 | G docs / ops | `docs/<area>/`、`scripts/` | C7 | 模块文档；doctor；部署脚本 |
 
 约束：

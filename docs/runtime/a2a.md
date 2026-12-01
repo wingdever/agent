@@ -1,5 +1,7 @@
 # A2A runtime
 
+> 目标生产形态见 [`a2a-service.md`](a2a-service.md)：A2A service 独立拥有 Task 状态，core 通过 `a2a-listen` 消费；Agent 的 tools、autonomy、workspace、loops 由绑定的 Agent Profile 提供。本文保留协议映射，以及已收进 `core/a2a/direct.js` 的 standalone/direct 兼容路径。
+
 A2A is an **edge protocol adapter**, not a subagent provider. It sits beside
 ACP: both expose the same `AgentRuntime.chat` to an external client, but each
 has its own external contract. Internally a session remains the durable

@@ -1,6 +1,6 @@
 # Agent Profile 同构设计
 
-状态：核心实现完成（2026-11-28）；P5 权限快照与 P6 UI 全字段往返仍待续
+状态：核心实现完成（2026-11-28）；P5 权限快照完成（2026-11-30），P6 UI 全字段往返仍待续
 范围：Agent Profile 的目录、解析、继承、应用与恢复；不改变 Agent Instance 的生命周期语义。
 
 ## 1. 目标
@@ -126,6 +126,8 @@ AgentProfile {
   source: "main" | "bot" | "child" | "external"
   parentId: string | null
 
+  workspace: string                  // 默认运行目录；空串表示使用项目根目录
+
   identity: string
   persona: string
   instructions: string
@@ -154,16 +156,37 @@ AgentProfile {
 
   permissions: {
     autonomy: "default" | "supervised" | "autonomous"
+    tools: Record<string, "allow" | "ask" | "deny">
   }
 
   meta: {
     name?: string
     description?: string
+    version?: string                  // AgentCard version；不是 Profile schema 的 version=1
+    skills?: AgentSkill[]
   }
 }
 ```
 
+`AgentSkill` 是 AgentCard 可见的稳定字段：
+
+```text
+{
+  id: string
+  name: string
+  description: string
+  tags: string[]
+  examples: string[]
+  inputModes: string[]
+  outputModes: string[]
+}
+```
+
 兼容字段（供 RPC/UI 过渡期使用，canonical 字段仍是真值）：`toolsMode`、`toolNames`、`toolsDeclared`、`loops`、`prompt`、`instructionSections`、`config`。
+
+兼容输入：顶层 `name` / `description` / `version`（字符串）/ `skills` / `autonomy` 仍会归一为 `meta.*` 与 `permissions.autonomy`；`permissions.tools` 也接受 `[{ "name": "...", "permission": "..." }]` 数组形式。
+
+`workspace` 是 **Profile 默认值，不是实例绑定**。Profile 可类比类定义，workspace 是构造参数的默认值；实际会话/实例的 workspace 由创建方传入，Profile 的 `workspace` 只在未传时兜底，再缺省为 `PROJECT_ROOT`。
 
 `HookEntry` 与当前 `loops.json` 保持一致：
 
@@ -197,7 +220,11 @@ AgentProfile {
 | `tools.mode` | 按 source 默认 | `none` 为空集 |
 | `tools.names` | `[]` | `[]` 是合法空集 |
 | `hooks.mode` | `inherit` | `none` 表示不挂 hooks |
+| `workspace` | 继承 | `""` 表示使用项目根目录 |
 | `permissions.autonomy` | `default` | 由入口或 source 解释 |
+| `permissions.tools` | 继承 + 覆盖 | `{}` 表示不覆盖任何工具 |
+| `meta.version` | 继承 | `""` 表示未声明 |
+| `meta.skills` | 继承 | `[]` 表示没有 AgentCard skills |
 
 这条规则用来消除当前分叉：UI 路径把空字段传成 `""`，channel 路径把空字段省略，导致同一个 bot 的 persona/instructions 在两边表现不同。
 
@@ -351,7 +378,7 @@ agents/<id>/loops.json       -> 该 Agent 自己的 hooks      # 可选
 - `turn-start`：读 `translate.enabled`，不再只读全局 settings。
 - `selectForExecutor`：读 `tools.mode / tools.names`。
 - `node-graph`：读 `hooks`。
-- `permissions`：全局权限文件可以继续全局，但 `autonomy` 从 Profile/Context 来。
+- `permissions`：`autonomy` 从 Profile/Context 来；`permissions.tools` 覆盖全局 `user/permissions.json` 中同名工具，未列出的工具仍用全局默认。
 
 `chatOptions()` 可以保留为兼容适配器，但不再作为主路径。
 
@@ -368,6 +395,7 @@ agents/<id>/loops.json       -> 该 Agent 自己的 hooks      # 可选
 
 - 所有创建会话的路径都写 snapshot：UI、channel binder、subagent、workflow child、schedule、A2A、ACP。
 - 所有 `chat()` / resume / wake 路径从 snapshot 构建 baseline。
+- Profile snapshot 只保存默认 `workspace`；实际会话 workspace 写入 session 的 workspace 字段，创建时由实例参数覆盖，之后不随 Profile 文件变化。
 - `session.prompt` 继续作为 system prompt 缓存，但不再是唯一身份来源。
 - Profile 变更只影响新会话；已有会话 snapshot 不变。
 - 显式本轮 model/effort 覆盖可以存在，但不改写 snapshot。
@@ -461,7 +489,7 @@ agents/<id>/loops.json       -> 该 Agent 自己的 hooks      # 可选
 
 - `hooks.mode` 明确 `inherit / replace / none`。
 - 空 hooks 不再意外清空全局。
-- 子 Agent 权限 scope 明确：是继续全局权限 + autonomy，还是 snapshot 一份；二选一，不再文档写“固定”而实现每轮重读。
+- 子 Agent 权限 scope 已明确：继承发起者 Profile 的 `permissions.tools`，`autonomy` 固定 `autonomous`；全局 `permissions.json` 只做未列工具的默认。
 - `instance:instructions` 要么接群/频道配置源，要么删除该段。
 
 ### P6 UI 与文档
@@ -491,7 +519,7 @@ agents/<id>/loops.json       -> 该 Agent 自己的 hooks      # 可选
 - bare 仍然不持久化、无工具、无 skill/MCP。
 - 子 Agent 仍然一轮结束释放实例。
 - channel 的 `canPromptUser` 仍然决定 supervised / autonomous。
-- 全局 `BASE_POLICY`、skills、MCP、权限文件仍是部署级，不塞进 Profile。
+- 全局 `BASE_POLICY`、skills、MCP、权限文件仍是部署级；Profile 只携带 `permissions.tools` 覆盖，不复制整份全局权限文件。
 - 不为了“同构”把主 Agent、bot、子 Agent 的生命周期强行做成一样。
 
 同构的目标是：同一套 Profile 契约、同一套解析、同一套应用、同一套恢复基线；生命周期和交付面的合理差异保留。
@@ -513,7 +541,8 @@ agents/<id>/loops.json       -> 该 Agent 自己的 hooks      # 可选
 
 仍待续：
 
-- `permissions.json` 与 fsPolicy 仍是部署级、每轮读取，未进入 profile snapshot；当前只把 `permissions.autonomy` 纳入 profile；
-- UI 尚未暴露 `stream / translate / reasoningControl / web` 的全字段编辑，保存依赖后端保留未知字段；
+- `permissions.json` 的 `default` 与 `fsPolicy` 仍是部署级、每轮读取；Profile 的 `permissions.autonomy`、`permissions.tools` 已进入 snapshot；
+- 默认 `workspace`、`meta.version`、`meta.skills` 已进入 profile 规范化与 snapshot；`permissions.tools` 已在 `turn-start` 合并进本轮工具门；
+- UI 尚未暴露 `workspace / version / skills / permissions.tools` 的完整编辑，保存依赖后端保留未知字段；
 - `linear` 仍是冻结对照基线，不接入 `ctx.translate / ctx.loops`；默认 node-graph 已接入；
 - `loops.get` / `loops.upsert` 已支持 `id`，按 `agents/main/loops.json` 或 `agents/<id>/loops.json` 读写；UI 的 bot 保存仍走 `agent.upsert` 以保持 profile 文件原子写入。

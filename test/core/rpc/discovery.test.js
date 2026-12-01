@@ -23,7 +23,7 @@ test("createRpc discovers a new handler file without a central registration", as
       });
     }
   `);
-  const rpc = await createRpc({}, { handlersDir: dir });
+  const rpc = await createRpc({}, { handlersDir: dir, strict: false });
   assert.equal(rpc.domainCount, 1);
   assert.equal(rpc.list().length, 1);
   assert.equal(await rpc.handle("test.ping", {}), "pong");

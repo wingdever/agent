@@ -10,6 +10,7 @@ import path from "path";
 import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
 import { RpcRegistry } from "./registry.js";
+import { ControlPlane } from "./../control-plane/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_HANDLERS_DIR = path.join(__dirname, "handlers");
@@ -44,10 +45,15 @@ async function loadRpcDomains(rpc, handlersDir) {
   return files.length;
 }
 
-export async function createRpc(core, { handlersDir = DEFAULT_HANDLERS_DIR } = {}) {
-  const rpc = new RpcRegistry(core);
+export async function createRpc(core, { handlersDir = DEFAULT_HANDLERS_DIR, strict = true } = {}) {
+  const rpc = new RpcRegistry(core, { strict });
   const domains = await loadRpcDomains(rpc, handlersDir);
   rpc.domainCount = domains;
+  // The RPC surface is the transport adapter; ControlPlane owns policy,
+  // confirmation and audit. Handlers above have already been registered.
+  const controlPlane = new ControlPlane({ core, rpc });
+  rpc.controlPlane = controlPlane;
+  if (core && typeof core === "object") core.controlPlane = controlPlane;
   return rpc;
 }
 

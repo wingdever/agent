@@ -1,0 +1,18 @@
+{
+  "name": "control_list",
+  "requires": ["control.read"],
+  "description": "List the management commands this session is allowed to see, including read/write risk and whether confirmation is required. Use before invoking an unfamiliar management command.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "domain": { "type": "string", "description": "Optional domain filter, such as agent, channel, config, page, or flow." },
+      "withParams": { "type": "boolean", "description": "Include each command's full parameter schema. Prefer control_describe for one command." }
+    }
+  },
+  "mode": "read",
+  "group": "control",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "promptSection": "control",
+  "result": "json"
+}

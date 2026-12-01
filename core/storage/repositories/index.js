@@ -15,6 +15,8 @@ import { TeamRepository } from "./team.js";
 import { ScheduleRepository } from "./schedule.js";
 import { A2ARepository } from "./a2a.js";
 import { FlowRepository } from "./flow.js";
+import { RouterRepository } from "./router.js";
+import { ControlRepository } from "./control.js";
 
 export function createRepositories(store) {
   return {
@@ -29,6 +31,8 @@ export function createRepositories(store) {
     schedule: new ScheduleRepository(store),
     a2a: new A2ARepository(store),
     flow: new FlowRepository(store),
+    router: new RouterRepository(store),
+    control: new ControlRepository(store),
   };
 }
 

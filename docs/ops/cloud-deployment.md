@@ -43,6 +43,7 @@
 约束：
 
 - **一个 core 实例**。当前存储是本地 SQLite，schedule / jobs / agent 运行时都假设单写者；不要在同一份 `data/store.db` 上跑两个 host。
+- **ACP 只做 bridge**。`acp-bridge.js` 不打开 store，通过 `AGENT_SERVICE_TOKEN` + `X-Agent-Service-Token` 调 host 的 `host.*` 命令；不要直接启动第二个 `acp-server.js` core。
 - **不做水平扩展**。需要多副本时先改存储、租约、后台作业和事件总线，属于 M7.5 之后。
 - **桌面端不再另起一个 core**。桌面浏览器访问云端同一个 Web 服务；本地 Electron 只用于开发，使用独立 `data/`，不能和云端共用同一数据库。
 - 云端是唯一对外服务；18765 只 bind 回环，公网只开 80/443。

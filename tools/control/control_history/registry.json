@@ -1,0 +1,17 @@
+{
+  "name": "control_history",
+  "requires": ["control.read"],
+  "description": "Read recent management audit events: actor, command, status, redacted parameters, and result summary. Use to verify what changed or who changed it.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "limit": { "type": "integer", "description": "Maximum rows, 1–500." }
+    }
+  },
+  "mode": "read",
+  "group": "control",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "promptSection": "control",
+  "result": "json"
+}

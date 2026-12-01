@@ -133,6 +133,7 @@ class NodeGraphEngine {
         store: core.store,
         goals: core.goals,
         mcp: core.mcp,
+        controlPlane: core.controlPlane,
         capabilities: core.capabilities,
       },
       emit: onEvent,

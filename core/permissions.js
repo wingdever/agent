@@ -1,8 +1,9 @@
 "use strict";
 
-// Per-tool execution permissions, read from user/permissions.json at the start
-// of each chat round. Levels: allow (execute directly), ask (wait for the user),
-// deny (refuse without asking). Anything unreadable, malformed, or invalid falls
+// Per-tool execution permissions: deployment defaults live in
+// user/permissions.json; the active Agent Profile may overlay them at turn
+// start. Levels: allow (execute directly), ask (wait for the user), deny
+// (refuse without asking). Anything unreadable, malformed, or invalid falls
 // back to "ask" so a broken security config never widens access.
 
 import fs from "fs";
@@ -66,6 +67,25 @@ function readPermissions(filePath = PERMISSIONS_FILE) {
   return { default: fallback, tools };
 }
 
+// A profile may narrow or replace a tool's level for its own sessions. The
+// deployment file remains the fallback for tools the profile does not name.
+function applyProfilePermissions(permissions, overrides) {
+  const base = permissions || fallbackPermissions();
+  const tools = new Map(base.tools || []);
+  if (Array.isArray(overrides)) {
+    for (const entry of overrides) {
+      if (!entry || typeof entry !== "object" || typeof entry.name !== "string" || !entry.name.trim()) continue;
+      tools.set(entry.name.trim(), LEVELS.has(entry.permission) ? entry.permission : "ask");
+    }
+  } else if (overrides && typeof overrides === "object") {
+    for (const [name, level] of Object.entries(overrides)) {
+      if (!name.trim()) continue;
+      tools.set(name.trim(), LEVELS.has(level) ? level : "ask");
+    }
+  }
+  return { default: base.default || "ask", tools };
+}
+
 // Resolve one tool's level; the configured default covers unlisted tools.
 function permissionFor(permissions, toolName) {
   if (!permissions || !permissions.tools) return "ask";
@@ -73,6 +93,6 @@ function permissionFor(permissions, toolName) {
   return configured || permissions.default || "ask";
 }
 
-const __exports = { PERMISSIONS_FILE, readPermissions, permissionFor };
-export { PERMISSIONS_FILE, readPermissions, permissionFor };
+const __exports = { PERMISSIONS_FILE, readPermissions, permissionFor, applyProfilePermissions };
+export { PERMISSIONS_FILE, readPermissions, permissionFor, applyProfilePermissions };
 export default __exports;

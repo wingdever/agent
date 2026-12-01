@@ -51,10 +51,10 @@
     },
     {
       "id": "acp-bridge",
-      "name": "ACP server adapter over stdio",
-      "description": "Standalone ACP JSON-RPC server that drives the existing Core without changing AgentRuntime: initialize, session/new/list/resume/close/prompt/cancel, streamed session/update and one-shot permission bridging. Electron keeps its private HTTP/IPC transport.",
+      "name": "ACP bridge over host RPC",
+      "description": "Standalone ACP JSON-RPC edge that drives a running host through host.session/chat/interaction commands: initialize, session/new/list/resume/close/prompt/cancel, streamed session/update and one-shot permission bridging. The bridge owns no core or store; Electron keeps its private HTTP/IPC transport.",
       "status": "pass",
-      "evidence": "acp-server.js stdio entry; core/acp/index.js createAcpServer; core/acp/acp.test.js protocol tests; docs/runtime/acp.md; package.json acp script.",
+      "evidence": "acp-bridge.js stdio entry; acp-server.js compatibility entry; lib/acp-bridge/host-client.js; core/acp/index.js createAcpServer; core/rpc/handlers/host.js; test/lib/acp-bridge/host-client.test.js; docs/runtime/acp-bridge.md; package.json acp/acp:bridge scripts.",
       "testedAt": "2026-11-24"
     },
     {

@@ -540,3 +540,76 @@ stray tool_call 不执行、`AgentRuntime.chat` 路由、linear 退出生产选�
   手写服务句柄。
 
 验证：`711 tests / 708 pass / 3 skipped / 0 fail`。
+
+### 2026-11-29 Step 6：Router Worker 四个缺口
+
+- Report 结算按 Assignment 幂等：`core/storage/repositories/router.js` 先查已有
+  Report，再写 Assignment/Task；`router_reports` 增加唯一索引。`onReport`
+  只有在落库成功后才标记 `reported`。
+- SSE 帧处理失败不再被吞掉：`bridge-client` 让 `onFrame` 抛错回到订阅循环，
+  router 从最后确认的 `seq` 重连并重放 Report。
+- `page.workers` 不再下发 `bridgeToken`；token 只经主进程的 `workerById()` 读取。
+- Router 三张工作表的 SQL 全部移入 `repositories/router.js`，经
+  `store.run("router.*")` 调用。
+- bridge 侧的 `report-server` / `acp-client` / `chat-session` 从 `core/router`
+  移到 `lib/worker-service`，`core/router` 只保留 router 侧 runtime、page
+  service 与 bridge client。
+
+### 2026-11-29 Step 7：跨机部署与 cwd 归属
+
+- 网桥监听地址支持 `127.0.0.1` 与 `0.0.0.0`，由 `--host` 或 worker 配置的
+  `host` 决定；`0.0.0.0` 只解决监听，router 侧仍需通过可达的 `endpoint`
+  连接。
+- `cwd` 从裸字符串改为 `{ path, machine }`：`host` 表示路径属于 router/Cur
+  主机，router 按自己的默认目录解析成绝对路径；`remote` 表示路径属于
+  worker/网桥主机，router 原样透传，由网桥按自己的进程目录解析。
+- `router_tasks` 的 `cwd` 列拆为 `cwd_path` 与 `cwd_machine`，Task 历史保留
+  路径归属，不再依赖调用方的进程目录。
+- worker 与网桥仍同机；跨机边界只有 Cur/router ↔ 网桥的 HTTP/SSE。
+- 后来 Step 8 移除了 report MCP，worker 与网桥之间只剩 ACP。
+
+### 2026-11-29 Step 8：网桥不注入 MCP，只回收最终输出
+
+- 删除 `lib/worker-service/report-server.js` 与 `lib/worker-driver/instructions.js`：
+  网桥不再在 ACP `session/new` 挂 MCP server，也不在 prompt 前缀要求 worker
+  调用 `router_report`。
+- `lib/worker-service/acp-client.js` 只做 ACP client：`initialize`、`newSession`、
+  `prompt`，收集 `agent_message_chunk` 的最终 assistant 文本；不再把 progress
+  投影成 Assignment 帧。
+- 新增 `lib/worker-driver/final-report.js`：按 ACP `stopReason` 与最终文本生成
+  Report。正常结束且有文本为 `ready`，空文本为 `blocked`，取消/错误为
+  `failed`，token/turn 限制为 `blocked`。
+- 网桥不再生成 Assignment token，也不再维护 loopback report server；CodeBuddy
+  的工具表、MCP 配置和账号环境保持原样。SSE 仍回传每个 Assignment 的 Report，
+  供 Router 结算与 UI 验收。
+- 直接对话同样不挂 MCP，只保留 ACP `sessionUpdate` 到 chat 帧的投影。
+
+### 2026-11-29 Step 9：Task 级持续 ACP 会话
+
+- 新增 `lib/worker-service/acp-session.js`：一个长驻 ACP handle 负责
+  `initialize`、可选 `loadSession` 恢复、`newSession`、多轮 `prompt`、`cancel`
+  `close`；`sessionId` 与 `cwd` 在 handle 生命周期内固定。
+- 网桥 `POST /assignments` 接受可选 `sessionKey`，按 key 在进程内复用
+  session；同一 key 的 prompt 串行执行。缺省 key 为
+  `assignment:<assignmentId>`，仍按 one-shot 语义在完成后关闭。
+- Router 用 `task:<taskId>` 作为 sessionKey。`router_dispatch` 创建 Task 与
+  第一条 Assignment；`router_continue` 在同一 Task 下追加 Assignment；
+  `router_close` / `page.task_close` 才把 Task 置为 `ended`。
+- Report 只结束 Assignment，不再自动结束 Task。Report 携带
+  `acpSessionId`，Router 写入 `router_assignments.acp_session_id`，可在 UI
+  和后续 continuation 中看到实际会话。
+- 网桥新增 `acp_session_id`、`session_key` 与 `/health` 的 `sessions` 计数；
+  idle/max session 清扫默认 30 分钟、上限 8 个。
+- Router 续派携带上一轮 `acp_session_id` 作为 `resumeSessionId`；网桥没有
+  热 session 时尝试 `loadSession`，失败则新建并在 Report 标记
+  `sessionReplaced`。
+- `router_close` 调网桥 `DELETE /task-sessions/<sessionKey>` 释放 Task
+  会话，避免只改数据库而留下 CodeBuddy 子进程。
+- prompt 超时或传输失败会把 ACP handle 标记为 unhealthy 并关闭，下一次
+  continuation 自动新建会话；不沿用状态不确定的 session。
+- 网桥报告历史增加 `resumed` / `session_replaced`，SSE 重放也保留这两个
+  事实。`page.tasks` 附带每个 Task 的 Assignment 时间线，UI 展开可看到
+  每一轮报告与会话 id。
+- 验证边界：fake ACP 已覆盖同 session 多轮、`session/load` 恢复、prompt
+  故障后 unhealthy；真实 CodeBuddy 仍卡在登录，真实模型回合与真实
+  `session/load` 尚未验证。

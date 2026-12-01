@@ -1140,8 +1140,11 @@ select, textarea, input { font-family: inherit; }
 .route-worker-desc { margin-left: auto; color: #9ca3af; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .route-dispatch-form { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; }
 .route-dispatch-form[hidden] { display: none; }
-.route-description, .route-prompt, .route-cwd, .route-worker-select { border: 1px solid #d1d5db; border-radius: 6px; padding: 7px 9px; font-size: 13px; font-family: inherit; color: #374151; }
-.route-description, .route-cwd, .route-worker-select { height: 34px; }
+.route-description, .route-prompt, .route-cwd, .route-cwd-machine, .route-worker-select { border: 1px solid #d1d5db; border-radius: 6px; padding: 7px 9px; font-size: 13px; font-family: inherit; color: #374151; }
+.route-description, .route-cwd, .route-cwd-machine, .route-worker-select { height: 34px; }
+.route-cwd-group { display: flex; gap: 6px; min-width: 0; }
+.route-cwd-group .route-cwd { flex: 1; min-width: 0; }
+.route-cwd-machine { flex: none; }
 .route-prompt { grid-column: 1 / -1; min-height: 64px; resize: vertical; }
 .route-dispatch-btn { border: 1px solid #2563eb; background: #2563eb; color: #fff; border-radius: 6px; padding: 0 16px; font-size: 13px; cursor: pointer; }
 .route-dispatch-btn:hover { background: #1d4ed8; }
@@ -1157,6 +1160,14 @@ select, textarea, input { font-family: inherit; }
 .route-task-status { font-size: 11px; color: #1d4ed8; background: #eff6ff; border-radius: 10px; padding: 2px 8px; }
 .route-review-btn { border: 1px solid #86efac; background: #f0fdf4; color: #15803d; border-radius: 6px; height: 26px; padding: 0 10px; font-size: 12px; cursor: pointer; }
 .route-review-btn:hover { background: #dcfce7; }
+.route-continue-btn { border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; border-radius: 6px; height: 26px; padding: 0 10px; font-size: 12px; cursor: pointer; }
+.route-continue-btn:hover { background: #dbeafe; }
+.route-close-btn { border: 1px solid #e5e7eb; background: #fff; color: #6b7280; border-radius: 6px; height: 26px; padding: 0 10px; font-size: 12px; cursor: pointer; }
+.route-close-btn:hover { background: #f3f4f6; }
+.route-assignment { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.route-assignment-head { color: #374151; font-size: 12px; font-weight: 600; }
+.route-assignment-session { color: #6b7280; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.route-assignment-summary { margin: 4px 0 8px; padding: 8px; background: #f9fafb; border-radius: 6px; white-space: pre-wrap; font-size: 12px; }
 .route-task-progress { padding: 4px 12px; font-size: 11px; color: #1d4ed8; background: #eff6ff; }
 .route-cancel-btn { margin: 6px 12px; border: 1px solid #fecaca; background: #fff; color: #b91c1c; border-radius: 6px; height: 24px; padding: 0 10px; font-size: 11px; cursor: pointer; }
 .route-cancel-btn:hover { background: #fef2f2; }
@@ -1186,3 +1197,37 @@ select, textarea, input { font-family: inherit; }
 .route-chat-input { flex: 1; border: 1px solid #d1d5db; border-radius: 6px; padding: 7px 9px; font-size: 13px; font-family: inherit; }
 .route-chat-send { border: 1px solid #2563eb; background: #2563eb; color: #fff; border-radius: 6px; padding: 0 16px; font-size: 12px; cursor: pointer; }
 .route-chat-input:disabled, .route-chat-send:disabled { opacity: .5; cursor: not-allowed; }
+
+/* control-page: 控制面目录。左侧是命令列表，右侧是 schema + params + 结果。 */
+.control-page { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; }
+.control-page[hidden] { display: none; }
+.control-body { flex: 1; display: flex; min-height: 0; }
+.control-list-pane { width: 260px; flex: 0 0 260px; display: flex; flex-direction: column; min-height: 0; background: #fafafa; border-right: 1px solid #e5e7eb; }
+.control-filters { display: flex; gap: 6px; padding: 10px; }
+.control-domain-select { flex: 0 0 92px; min-width: 0; border: 1px solid #d1d5db; border-radius: 6px; height: 30px; background: #fff; font-size: 12px; }
+.control-search { flex: 1 1 auto; min-width: 0; border: 1px solid #d1d5db; border-radius: 6px; height: 30px; padding: 0 8px; font-size: 12px; }
+.control-count { padding: 0 10px 8px; color: #9ca3af; font-size: 12px; }
+.control-list { flex: 1; overflow: auto; padding: 0 10px 10px; }
+.control-domain { margin: 8px 0 4px; color: #6b7280; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.control-command { display: flex; align-items: center; gap: 6px; width: 100%; border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 5px 6px; text-align: left; color: #374151; font-size: 12px; }
+.control-command:hover { background: #f3f4f6; }
+.control-command.active { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+.control-command-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.control-command-risk { flex: 0 0 auto; border-radius: 999px; padding: 1px 5px; font-size: 10px; background: #e5e7eb; color: #4b5563; }
+.control-command-risk.risk-high { background: #fee2e2; color: #b91c1c; }
+.control-command-risk.risk-medium { background: #fef3c7; color: #92400e; }
+.control-editor { flex: 1; min-width: 0; overflow: auto; padding: 16px 20px; }
+.control-editor-head { margin-bottom: 8px; }
+.control-title { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; font-weight: 600; color: #111827; }
+.control-summary { margin-top: 4px; color: #6b7280; font-size: 13px; }
+.control-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.control-badge { border: 1px solid #e5e7eb; background: #f9fafb; color: #4b5563; border-radius: 999px; padding: 2px 8px; font-size: 11px; }
+.control-badge.ok { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
+.control-label { margin: 10px 0 4px; color: #6b7280; font-size: 12px; }
+.control-schema { margin: 0; padding: 10px; max-height: 220px; overflow: auto; border: 1px solid #e5e7eb; border-radius: 6px; background: #f9fafb; color: #374151; font-size: 11px; }
+.control-params { width: 100%; min-height: 180px; border: 1px solid #d1d5db; border-radius: 6px; padding: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; resize: vertical; }
+.control-actions { display: flex; gap: 8px; margin-top: 10px; }
+.control-run, .control-reset { border: 1px solid #d1d5db; background: #fff; border-radius: 6px; padding: 6px 14px; font-size: 12px; }
+.control-run { border-color: #93c5fd; background: #eff6ff; color: #1d4ed8; }
+.control-output { margin-top: 12px; min-height: 80px; padding: 10px; border: 1px solid #e5e7eb; border-radius: 6px; background: #f9fafb; color: #374151; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.control-empty { padding: 20px 6px; color: #9ca3af; font-size: 12px; }

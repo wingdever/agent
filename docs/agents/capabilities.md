@@ -8,7 +8,7 @@
 
 新增一个需要业务权限的工具，只做两件事：在 `registry.json` 声明所需权限标签，在 `run.js` 里从 `exec.capabilities` 取。装配节点不改。
 
-> 实现状态（2026-11-29）：62 个注册工具全部走严格 `exec`。工具只拿到基础执行字段与
+> 实现状态（2026-11-29）：68 个注册工具全部走严格 `exec`。工具只拿到基础执行字段与
 > `requires` 声明的 facade；声明空数组的工具拿到空权限表，同样没有服务句柄。
 
 ## 2 标签
@@ -33,6 +33,7 @@
 | `browser.control` | 浏览器导航、操作与快照 |
 | `lsp.query` | LSP 查询 |
 | `a2a.call` | 调用远端 A2A agent |
+| `router.dispatch` | 向外部 router worker 派工、续派与关闭 Task |
 | `interaction.approval` | 请求工具审批 |
 | `interaction.question` | 向用户提问 |
 | `interaction.plan` | 计划态判定与提交审阅 |
@@ -40,6 +41,8 @@
 | `code.run` | 运行代码执行器 |
 | `slot.proxy` | 按实例 id 访问 proxy 运行槽位 |
 | `slot.channel` | 访问 channel manager 运行槽位 |
+| `control.read` | 读取控制面目录、命令 schema 与审计 |
+| `control.manage` | 执行控制面命令与消费确认 |
 
 标签是权限名，不是服务名：工具不据标签推断服务对象的内部形状。`slot.*` 是运行槽位的显式授权，不与业务权限混用。
 
@@ -86,6 +89,8 @@ exec = {
 
 工具只经 `exec.capabilities[tag]` 访问获授权限。`exec.capabilities` 不再承载 proxy/channel 槽位；槽位走 `slot.proxy` / `slot.channel`。
 
+`control.read` / `control.manage` 的 actor 由服务端从 `agent.kind`、`runtime.sessionId` 和 `agent.profile.id` 派生，工具参数里没有 actor，也不能伪造。
+
 ## 6 边界判据
 
 - `tools/` 目录下的代码不得 `require` `core/` 下的任何模块。
@@ -101,3 +106,5 @@ exec = {
 - 严格 `exec` 的字段集合由 `core/loops/nodes/tool-execute/run.js` 的单一装配点决定，工具拿不到未声明的服务字段。
 
 所有注册工具都走严格路径；`requires` 为空也会得到只含基础字段的 `exec`。`tool` 为空只是内部兜底，不面向注册工具。
+
+注意：`exec.agent` 仍是按会话寻址的 Agent 实例，其 `shared` 字段挂着 store 等服务，因此 `requires` 不是完整的权限边界。控制面工具已把 actor 派生收在服务端，但这不改变 `exec.agent` 仍是权限面逃生口这一事实；后续缩小 `shared` 暴露面时再移除。

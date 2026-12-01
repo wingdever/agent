@@ -51,7 +51,7 @@ test("the registry scans tools/<pack>/<tool> and uses the pack directory as the 
   assert.equal(tools.get("web_search").packageName, "web");
   const packs = [...new Set([...tools.values()].map((item) => item.packageName))].sort();
   assert.deepEqual(packs, [
-    "agent", "browser", "channel", "code", "deliverable", "fs", "goal",
+    "agent", "browser", "channel", "code", "control", "deliverable", "fs", "goal",
     "interaction", "job", "router", "schedule", "shell", "skill", "team", "terminal",
     "todo", "utility", "web",
   ]);

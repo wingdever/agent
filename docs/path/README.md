@@ -9,3 +9,4 @@
 - [`contracts.md`](contracts.md)：C0–C8 契约状态与验证测试。
 - [`tasks/`](tasks/)：任务包模板与交付流程。
 - [`distributed-dev.md`](distributed-dev.md)：并行开发总体方案与改造清单。
+- [`control-plane.md`](control-plane.md)：管理面抽象（Control Plane）设计与执行规划，G4 前置。

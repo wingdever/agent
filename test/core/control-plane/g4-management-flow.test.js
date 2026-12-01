@@ -1,0 +1,122 @@
+"use strict";
+
+// G4 management chain through one contract: profile -> channel binding ->
+// model -> permissions -> Task dispatch -> Task readback. Schedule_* and report
+// reading are existing tool surfaces and are not duplicated here.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { RpcRegistry } from "../../../core/rpc/registry.js";
+import { ControlPlane, actorForAgent } from "../../../core/control-plane/index.js";
+import defineAgentCommands from "../../../core/rpc/handlers/agents.js";
+import defineChannelCommands from "../../../core/rpc/handlers/channels.js";
+import defineConfigCommands from "../../../core/rpc/handlers/config.js";
+import definePageCommands from "../../../core/rpc/handlers/page.js";
+
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "control-g4-"));
+  const agentsDir = path.join(dir, "agents");
+  const assetsDir = path.join(dir, "assets", "agents");
+  const baseDir = path.join(dir, "agent");
+  const baseAssetsDir = path.join(dir, "assets", "agent");
+  fs.mkdirSync(path.join(assetsDir, "main"), { recursive: true });
+  fs.writeFileSync(path.join(assetsDir, "main", "config.json"), JSON.stringify({}));
+  fs.mkdirSync(baseDir, { recursive: true });
+  fs.writeFileSync(path.join(baseDir, "config.json"), JSON.stringify({ identity: "base" }));
+  const channelsFile = path.join(dir, "user", "channels.json");
+  fs.mkdirSync(path.dirname(channelsFile), { recursive: true });
+  fs.writeFileSync(channelsFile, JSON.stringify({ channels: [{ id: "ch-1", type: "feishu", agent: null }] }));
+  const rows = [{ instanceId: "ch-1", type: "feishu", running: false }];
+  const manager = { list: () => rows, emit: () => {} };
+  const settings = {};
+  const permissions = {};
+  const config = {
+    readSettings: () => Object.assign({}, settings),
+    writeSettings: (payload) => Object.assign(settings, payload),
+    readProviders: () => [],
+    writeProviders: () => [],
+    permissionsSnapshot: () => Object.assign({}, permissions),
+    writePermissionsRaw: (payload) => Object.assign(permissions, payload),
+    writeBashPolicyRaw: () => ({}),
+    writeFsPolicyRaw: () => ({}),
+  };
+  const tasks = [];
+  const router = {
+    dispatch: async ({ workerId, description, prompt }) => {
+      const task = { taskId: "task-1", assignmentId: "asg-1", worker: workerId || "w1", description, prompt };
+      tasks.push(task);
+      return task;
+    },
+  };
+  const pages = {
+    tasksOf: () => tasks,
+    listWorkers: () => [{ id: "w1", status: "idle" }],
+  };
+  const core = { config, capabilities: { channels: manager }, router, pages };
+  return { dir, agentsDir, assetsDir, baseDir, baseAssetsDir, channelsFile, core, tasks };
+}
+
+function build(fx) {
+  const rpc = new RpcRegistry(fx.core, { strict: true });
+  defineAgentCommands(rpc, {
+    mainDir: path.join(fx.agentsDir, "main"),
+    agentsDir: fx.agentsDir,
+    assetsDir: fx.assetsDir,
+    baseDir: fx.baseDir,
+    baseAssetsDir: fx.baseAssetsDir,
+    channelsFile: fx.channelsFile,
+  });
+  defineChannelCommands(rpc, { channelsFile: fx.channelsFile, agentsDir: fx.agentsDir });
+  defineConfigCommands(rpc);
+  definePageCommands(rpc);
+  const control = new ControlPlane({ core: fx.core, rpc });
+  fx.core.controlPlane = control;
+  return control;
+}
+
+test("main Agent runs profile, channel, model, permissions and Task through one contract", async () => {
+  const fx = fixture();
+  try {
+    const control = build(fx);
+    const main = actorForAgent({ kind: "normal", sessionId: "g4", profileId: "main" });
+
+    async function run(name, params) {
+      const challenge = await control.invoke(name, params, { actor: main });
+      assert.equal(challenge.status, "confirmation_required", name + " should ask first");
+      return control.confirm(challenge.confirmationId, main);
+    }
+
+    await run("agent.upsert", {
+      payload: { id: "g4-helper", name: "G4 Helper", model: "model-a", tools: ["read"] },
+    });
+    assert.equal(fs.existsSync(path.join(fx.agentsDir, "g4-helper", "config.json")), true);
+
+    const bound = await run("channel.setAgent", { id: "ch-1", agent: "g4-helper" });
+    assert.equal(bound.agent, "g4-helper");
+    const channelFile = JSON.parse(fs.readFileSync(fx.channelsFile, "utf8"));
+    assert.equal(channelFile.channels[0].agent, "g4-helper");
+
+    await run("agent.upsert", { payload: { id: "g4-helper", name: "G4 Helper", model: "model-b" } });
+    assert.equal((await control.invoke("agent.get", { id: "g4-helper" }, { actor: main })).model, "model-b");
+
+    await run("config.set", { payload: { stream: true } });
+    assert.equal((await control.invoke("config.get", {}, { actor: main })).stream, true);
+
+    await run("config.permissions.upsert", { payload: { defaultPolicy: "ask" } });
+    assert.equal((await control.invoke("config.permissions.get", {}, { actor: main })).defaultPolicy, "ask");
+
+    const started = await run("page.dispatch", {
+      worker_id: "w1", description: "G4 task", prompt: "write the report",
+    });
+    assert.equal(started.taskId, "task-1");
+
+    const listed = await control.invoke("page.tasks", {}, { actor: main });
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].description, "G4 task");
+  } finally {
+    fs.rmSync(fx.dir, { recursive: true, force: true });
+  }
+});

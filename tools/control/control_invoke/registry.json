@@ -1,0 +1,20 @@
+{
+  "name": "control_invoke",
+  "requires": ["control.manage", "interaction.approval"],
+  "description": "Invoke a management command by its catalog name. This is the single agent-facing control-plane entry: use control_list/control_describe first, then call here. High-risk commands return a confirmation challenge and ask the user before executing.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "command": { "type": "string", "description": "Command name from control_list, e.g. agent.upsert." },
+      "params": { "type": "object", "description": "Parameters matching control_describe; nested fields follow the command schema." },
+      "dryRun": { "type": "boolean", "description": "Return a redacted preview without executing." }
+    },
+    "required": ["command"]
+  },
+  "mode": "write",
+  "group": "control",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "promptSection": "control",
+  "result": "json"
+}

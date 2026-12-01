@@ -10,6 +10,8 @@ import { PageService, RouterRuntime } from "../../../core/router/index.js";
 import { loadTools } from "../../../core/tools/registry.js";
 import { createToolGrants } from "../../../core/capabilities.js";
 import routerDispatchTool from "../../../tools/router/dispatch/run.js";
+import routerContinueTool from "../../../tools/router/continue/run.js";
+import routerCloseTool from "../../../tools/router/close/run.js";
 
 async function fixture(holder = "agent") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "router-runtime-test-"));
@@ -37,8 +39,8 @@ function bridgeFactory(reportFor, posted) {
     let onFrame = null;
     const client = {
       endpoint,
-      postAssignment: async ({ assignmentId, prompt, cwd }) => {
-        posted.push({ assignmentId, prompt, cwd });
+      postAssignment: async ({ assignmentId, prompt, cwd, sessionKey, resumeSessionId }) => {
+        posted.push({ assignmentId, prompt, cwd, sessionKey, resumeSessionId });
         const report = reportFor && reportFor(assignmentId);
         if (report && onFrame) {
           await onFrame({ type: "report", assignmentId, seq: 1, report });
@@ -55,6 +57,7 @@ function bridgeFactory(reportFor, posted) {
       openSession: async () => ({ ok: true, sessionId: "chat-42", cwd: "/tmp" }),
       promptSession: async (id, text) => { posted.push(["prompt", id, text]); return { ok: true, stopReason: "end_turn" }; },
       closeSession: async (id) => { posted.push(["close", id]); return { ok: true, closed: true }; },
+      closeTaskSession: async (key) => { posted.push(["close_task", key]); return { ok: true, closed: true }; },
     };
     return client;
   };
@@ -68,23 +71,36 @@ function makeRuntime(core, createBridgeClient, overrides = {}) {
   });
 }
 
-test("router_dispatch is registered with a router.dispatch grant", async () => {
+test("router tools are registered with a router.dispatch grant", async () => {
   const tools = await loadTools();
-  const tool = tools.get("router_dispatch");
-  assert.ok(tool);
-  assert.equal(tool.group, "agent");
-  assert.equal(tool.mode, "both");
-  assert.deepEqual(tool.requires, ["router.dispatch"]);
+  for (const name of ["router_dispatch", "router_continue", "router_close"]) {
+    const tool = tools.get(name);
+    assert.ok(tool, `${name} is registered`);
+    assert.equal(tool.group, "agent");
+    assert.equal(tool.mode, "both");
+    assert.deepEqual(tool.requires, ["router.dispatch"]);
+  }
 
   const grants = createToolGrants({
     requires: ["router.dispatch"],
-    runtime: { routerDispatch: async () => ({ worker: "worker-1" }) },
+    runtime: {
+      routerDispatch: async () => ({ worker: "worker-1" }),
+      routerContinue: async ({ taskId }) => ({ taskId, worker: "worker-1" }),
+      routerClose: async (taskId) => ({ taskId, status: "ended" }),
+    },
   });
-  const result = await routerDispatchTool.run(
-    { description: "probe", prompt: "do work" },
-    { capabilities: grants },
+  assert.equal(
+    await routerDispatchTool.run({ description: "probe", prompt: "do work" }, { capabilities: grants }),
+    "started worker-1",
   );
-  assert.equal(result, "started worker-1");
+  assert.equal(
+    await routerContinueTool.run({ task_id: 1, prompt: "next" }, { capabilities: grants }),
+    "continued worker-1",
+  );
+  assert.equal(
+    await routerCloseTool.run({ task_id: 1 }, { capabilities: grants }),
+    "closed task 1",
+  );
 });
 
 test("dispatch posts to the bridge and settles the report from SSE", async () => {
@@ -109,7 +125,7 @@ test("dispatch posts to the bridge and settles the report from SSE", async () =>
     const task = await store.db.prepare("SELECT * FROM router_tasks WHERE id=1").get();
     const assignment = await store.db.prepare("SELECT * FROM router_assignments WHERE id=1").get();
     const report = await store.db.prepare("SELECT * FROM router_reports WHERE assignment_id=1").get();
-    assert.equal(task.status, "ended");
+    assert.equal(task.status, "open", "a Report ends the Assignment, not the Task");
     assert.equal(assignment.status, "ended");
     assert.equal(report.status, "ready");
     assert.equal(report.summary, "work finished");
@@ -128,10 +144,60 @@ test("dispatch posts to the bridge and settles the report from SSE", async () =>
   }
 });
 
+test("router_continue appends an Assignment to the same Task session", async () => {
+  const { dir, store, core } = await fixture();
+  const delivered = [];
+  const posted = [];
+  const runtime = makeRuntime(core, bridgeFactory(
+    (assignmentId) => ({ status: "ready", summary: `report ${assignmentId}`, acpSessionId: `acp-${assignmentId}` }),
+    posted,
+  ), { resumeParent: async (_core, ctx) => { delivered.push(ctx); return { content: "" }; } });
+  try {
+    const first = await runtime.dispatch({
+      actor: "agent",
+      prompt: "step one",
+      cwd: { path: dir, machine: "host" },
+      defaultCwd: dir,
+    });
+    await runtime.drain();
+    const second = await runtime.continueTask({ actor: "agent", taskId: first.taskId, prompt: "step two" });
+    await runtime.drain();
+
+    assert.equal(first.taskId, second.taskId);
+    assert.notEqual(first.assignmentId, second.assignmentId);
+    assert.equal(posted.length, 2);
+    assert.deepEqual(posted.map((entry) => entry.sessionKey), ["task:1", "task:1"]);
+    assert.deepEqual(posted.map((entry) => entry.resumeSessionId), [null, "acp-1"]);
+    assert.deepEqual(posted.map((entry) => entry.assignmentId), [1, 2]);
+    assert.equal(posted[1].cwd.path, dir, "continuation reuses the Task cwd");
+    assert.equal(posted[1].cwd.machine, "host");
+
+    const task = await store.db.prepare("SELECT * FROM router_tasks WHERE id=1").get();
+    const assignments = await store.db.prepare("SELECT * FROM router_assignments WHERE task_id=1 ORDER BY id").all();
+    assert.equal(task.status, "open");
+    assert.equal(assignments.length, 2);
+    assert.equal(assignments[1].acp_session_id, "acp-2");
+    assert.equal(delivered.length, 2);
+    assert.match(delivered[1].messages[0].content, /router_continue/);
+    assert.match(delivered[1].messages[0].content, /task_id=1/);
+
+    await runtime.closeTask(first.taskId);
+    assert.deepEqual(posted[2], ["close_task", "task:1"]);
+    await assert.rejects(
+      runtime.continueTask({ actor: "agent", taskId: first.taskId, prompt: "step three" }),
+      /task is closed/,
+    );
+  } finally {
+    await runtime.dispose();
+    await store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a blocked report from the bridge settles as blocked", async () => {
   const { dir, store, core } = await fixture();
   const runtime = makeRuntime(core, bridgeFactory(
-    () => ({ status: "blocked", summary: "worker ended without calling router_report" }),
+    () => ({ status: "blocked", summary: "worker ended without producing a final output" }),
     [],
   ));
   try {
@@ -139,7 +205,7 @@ test("a blocked report from the bridge settles as blocked", async () => {
     await runtime.drain();
     const report = await store.db.prepare("SELECT * FROM router_reports WHERE assignment_id=1").get();
     assert.equal(report.status, "blocked");
-    assert.match(report.summary, /without calling router_report/);
+    assert.match(report.summary, /without producing a final output/);
   } finally {
     await runtime.dispose();
     await store.close();
@@ -152,7 +218,10 @@ test("chat sessions are independent of the holder and of task delegation", async
   const posted = [];
   const runtime = makeRuntime(core, bridgeFactory(null, posted));
   try {
-    const opened = await runtime.chatOpen({ workerId: "codebuddy/default", cwd: dir });
+    const opened = await runtime.chatOpen({
+      workerId: "codebuddy/default",
+      cwd: { path: dir, machine: "host" },
+    });
     assert.equal(opened.sessionId, "chat-42");
     await runtime.chatPrompt("chat-42", "hello");
     assert.deepEqual(posted[0], ["prompt", "chat-42", "hello"]);
@@ -186,5 +255,114 @@ test("human holder gates agent dispatch and keeps reports in the area", async ()
     await runtime.dispose();
     await store.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("duplicate report frames settle the assignment once", async () => {
+  const { dir, store, core } = await fixture();
+  const delivered = [];
+  const posted = [];
+  const createBridgeClient = ({ endpoint }) => {
+    let onFrame = null;
+    return {
+      endpoint,
+      postAssignment: async ({ assignmentId }) => {
+        posted.push(assignmentId);
+        const frame = { type: "report", assignmentId, seq: 1, report: { status: "ready", summary: "once" } };
+        if (onFrame) {
+          await onFrame(frame);
+          await onFrame({ ...frame, seq: 2, report: { status: "failed", summary: "duplicate" } });
+        }
+        return { ok: true, accepted: true, assignmentId };
+      },
+      subscribe: async ({ signal, onFrame: cb }) => {
+        onFrame = cb;
+        if (signal.aborted) return;
+        await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+      },
+      cancel: async () => {},
+      health: async () => ({}),
+      openSession: async () => ({ ok: true, sessionId: "chat-42", cwd: dir }),
+      promptSession: async () => ({ ok: true, stopReason: "end_turn" }),
+      closeSession: async () => ({ ok: true, closed: true }),
+    };
+  };
+  const runtime = makeRuntime(core, createBridgeClient, {
+    resumeParent: async (_core, ctx) => { delivered.push(ctx); return { content: "" }; },
+  });
+  try {
+    await runtime.dispatch({ actor: "agent", prompt: "do work", defaultCwd: dir });
+    await runtime.drain();
+    const rows = await store.db.prepare("SELECT * FROM router_reports WHERE assignment_id=1").all();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].status, "ready");
+    assert.equal(delivered.length, 1);
+    assert.equal(posted.length, 1);
+  } finally {
+    await runtime.dispose();
+    await store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a failed settlement can be retried because it is not marked reported", async () => {
+  const { dir, store, core } = await fixture();
+  const runtime = makeRuntime(core, bridgeFactory(null, []));
+  try {
+    await runtime.dispatch({ actor: "agent", prompt: "do work", defaultCwd: dir });
+    const original = store.run.bind(store);
+    let fail = true;
+    store.run = async (op, payload) => {
+      if (op === "router.report.settle" && fail) {
+        fail = false;
+        throw new Error("transient settle failure");
+      }
+      return original(op, payload);
+    };
+    await assert.rejects(
+      runtime.onReport(1, { status: "ready", summary: "retry me" }),
+      /transient settle failure/,
+    );
+    const retried = await runtime.onReport(1, { status: "ready", summary: "retry me" });
+    assert.equal(retried.ok, true);
+    const rows = await store.db.prepare("SELECT * FROM router_reports WHERE assignment_id=1").all();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].summary, "retry me");
+  } finally {
+    delete store.run;
+    await runtime.dispose();
+    await store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("cwd host resolves locally, remote stays worker-relative", async () => {
+  const { dir, store, core } = await fixture();
+  const posted = [];
+  const runtime = makeRuntime(core, bridgeFactory(null, posted));
+  try {
+    await runtime.dispatch({
+      actor: "agent",
+      prompt: "do local work",
+      cwd: { path: "work", machine: "host" },
+      defaultCwd: dir,
+    });
+    assert.deepEqual(posted[0].cwd, { path: path.join(dir, "work"), machine: "host" });
+
+    await runtime.dispatch({
+      actor: "agent",
+      prompt: "do remote work",
+      cwd: { path: "work", machine: "remote" },
+      defaultCwd: dir,
+    });
+    assert.deepEqual(posted[1].cwd, { path: "work", machine: "remote" });
+
+    await runtime.dispatch({ actor: "agent", prompt: "use defaults", defaultCwd: dir });
+    assert.equal(posted[2].cwd, null);
+
+    const task = await store.db.prepare("SELECT cwd_path, cwd_machine FROM router_tasks WHERE id=2").get();
+    assert.deepEqual(task, { cwd_path: "work", cwd_machine: "remote" });
+  } finally {
+    await runtime.dispose();
   }
 });

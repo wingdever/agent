@@ -1,0 +1,19 @@
+{
+  "name": "control_describe",
+  "requires": ["control.read"],
+  "description": "Describe one management command: its parameter schema, risk, required scope, and whether it is visible to this actor. Use it before writing a control_invoke call.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "name": { "type": "string", "description": "Command name such as agent.upsert or channel.setAgent." }
+    },
+    "required": ["name"]
+  },
+  "mode": "read",
+  "group": "control",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "promptSection": "control",
+  "prompt": "Management control plane: discover commands with `{{tools}}`, then invoke the same command names through `control_invoke`. High-risk commands return a server-issued confirmation challenge; never claim to have executed one until the result status is ok.",
+  "result": "json"
+}

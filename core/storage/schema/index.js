@@ -8,6 +8,7 @@ import { JOBS_STATEMENTS } from "./jobs.js";
 import { FLOWS_STATEMENTS } from "./flows.js";
 import { A2A_STATEMENTS } from "./a2a.js";
 import { ROUTER_STATEMENTS } from "./router.js";
+import { CONTROL_STATEMENTS } from "./control.js";
 
 export const SCHEMA_STATEMENTS = [
   ...FOUNDATION_STATEMENTS,
@@ -16,4 +17,5 @@ export const SCHEMA_STATEMENTS = [
   ...FLOWS_STATEMENTS,
   ...A2A_STATEMENTS,
   ...ROUTER_STATEMENTS,
+  ...CONTROL_STATEMENTS,
 ];

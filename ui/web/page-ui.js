@@ -19,6 +19,7 @@
     var descriptionEl = document.getElementById("routeDescription");
     var promptEl = document.getElementById("routePrompt");
     var cwdEl = document.getElementById("routeCwd");
+    var cwdMachineEl = document.getElementById("routeCwdMachine");
     var listEl = document.getElementById("routeTaskList");
     var chatWorkerEl = document.getElementById("routeChatWorker");
     var chatOpenBtn = document.getElementById("routeChatOpen");
@@ -49,6 +50,22 @@
 
     function call(name, params) {
       return window.AgentClient.call(name, params || {});
+    }
+
+    // The worker's endpoint tells whether its bridge is local. The cwd machine
+    // selector follows that by default, and the user can override it.
+    function workerMachine(worker) {
+      var endpoint = worker && worker.endpoint;
+      try {
+        var host = new URL(endpoint).hostname.replace(/^\[|\]$/g, "");
+        return ["127.0.0.1", "localhost", "::1"].indexOf(host) >= 0 ? "host" : "remote";
+      } catch (_) { return "host"; }
+    }
+
+    function syncCwdMachine() {
+      if (!cwdMachineEl) return;
+      var worker = state.workers.filter(function (item) { return item.id === workerSelectEl.value; })[0];
+      if (worker) cwdMachineEl.value = workerMachine(worker);
     }
 
     function label(row) {
@@ -124,17 +141,59 @@
 
       if (canReview(row)) {
         var reviewBtn = el("button", "route-review-btn", "验收", "route-review-btn");
-        reviewBtn.addEventListener("click", function () { review(row); });
+        reviewBtn.addEventListener("click", function (event) {
+          if (event) event.stopPropagation();
+          review(row);
+        });
         head.appendChild(reviewBtn);
+      }
+
+      if (row.taskStatus !== "ended" && groupOf(row) !== "working") {
+        var continueBtn = el("button", "route-continue-btn", "继续", "route-continue-btn");
+        continueBtn.addEventListener("click", function (event) {
+          if (event) event.stopPropagation();
+          continueTask(row);
+        });
+        head.appendChild(continueBtn);
+
+        var closeBtn = el("button", "route-close-btn", "结束", "route-close-btn");
+        closeBtn.addEventListener("click", function (event) {
+          if (event) event.stopPropagation();
+          closeTask(row);
+        });
+        head.appendChild(closeBtn);
       }
 
       if (state.expanded[row.taskId]) {
         var detail = el("div", "route-task-detail", null, "route-task-detail");
         detail.appendChild(el("div", "route-detail-label", "任务", "route-detail-label"));
         detail.appendChild(el("pre", "route-detail-text", row.prompt || "", "route-detail-text"));
-        if (row.summary) {
-          detail.appendChild(el("div", "route-detail-label", "报告", "route-detail-label"));
-          detail.appendChild(el("pre", "route-detail-text", row.summary, "route-detail-text"));
+        if (row.assignments && row.assignments.length) {
+          detail.appendChild(el("div", "route-detail-label", "执行记录", "route-detail-label"));
+          row.assignments.forEach(function (item) {
+            var line = el("div", "route-assignment", null, "route-assignment");
+            line.appendChild(el("span", "route-assignment-head",
+              "#" + item.assignmentId + " · " + (item.reportStatus || item.assignmentStatus || "open"), "route-assignment-head"));
+            if (item.acpSessionId) {
+              line.appendChild(el("span", "route-assignment-session", item.acpSessionId, "route-assignment-session"));
+            }
+            detail.appendChild(line);
+            if (item.summary) {
+              detail.appendChild(el("pre", "route-assignment-summary", item.summary, "route-assignment-summary"));
+            }
+            if (item.reviewedAt) {
+              detail.appendChild(el("div", "route-detail-meta",
+                "已验收 · " + item.reviewedBy + " · " + item.reviewedAt, "route-detail-meta"));
+            }
+          });
+        } else {
+          if (row.summary) {
+            detail.appendChild(el("div", "route-detail-label", "报告", "route-detail-label"));
+            detail.appendChild(el("pre", "route-detail-text", row.summary, "route-detail-text"));
+          }
+          if (row.acpSessionId) {
+            detail.appendChild(el("div", "route-detail-meta", "ACP session · " + row.acpSessionId, "route-detail-meta"));
+          }
         }
         if (row.reviewedAt) {
           detail.appendChild(el("div", "route-detail-meta", "已验收 · " + row.reviewedBy + " · " + row.reviewedAt, "route-detail-meta"));
@@ -183,6 +242,7 @@
         workerSelectEl.value = selected;
       }
 
+      syncCwdMachine();
       if (chatWorkerEl) {
         var chatSelected = chatWorkerEl.value;
         chatWorkerEl.innerHTML = "";
@@ -222,6 +282,23 @@
     function review(row) {
       call("page.review", { report_id: row.reportId, reviewed_by: "human" }).then(refresh).catch(function (err) {
         window.alert("验收失败：" + (err && err.message || err));
+      });
+    }
+
+    function continueTask(row) {
+      var prompt = window.prompt("在这个 worker 会话中继续做什么？", "");
+      if (prompt == null) return;
+      prompt = prompt.trim();
+      if (!prompt) return;
+      call("page.continue", { task_id: row.taskId, prompt: prompt, description: "继续任务" }).then(refresh).catch(function (err) {
+        window.alert("继续失败：" + (err && err.message || err));
+      });
+    }
+
+    function closeTask(row) {
+      if (!window.confirm("结束这个 Task？结束后不能继续。")) return;
+      call("page.task_close", { task_id: row.taskId }).then(refresh).catch(function (err) {
+        window.alert("结束失败：" + (err && err.message || err));
       });
     }
 
@@ -344,6 +421,7 @@
     }
 
     setChatActive(false);
+    if (workerSelectEl) workerSelectEl.addEventListener("change", syncCwdMachine);
 
     form.addEventListener("submit", function (event) {
       event.preventDefault();
@@ -354,11 +432,12 @@
       if (workerSelectEl.value) payload.worker_id = workerSelectEl.value;
       if (!payload.description || !payload.prompt) return;
       var cwd = cwdEl.value.trim();
-      if (cwd) payload.cwd = cwd;
+      if (cwd) payload.cwd = { path: cwd, machine: cwdMachineEl ? cwdMachineEl.value : "host" };
       call("page.dispatch", payload).then(function () {
         descriptionEl.value = "";
         promptEl.value = "";
         cwdEl.value = "";
+        syncCwdMachine();
         return refresh();
       }).catch(function (err) {
         window.alert("派工失败：" + (err && err.message || err));

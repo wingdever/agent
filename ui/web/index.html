@@ -48,6 +48,7 @@
       </div>
       <div class="sidebar-nav-group" data-name="sidebar-nav-group">
         <div class="sidebar-nav-title" data-name="sidebar-nav-title">配置</div>
+        <button class="view-btn control-view-btn" data-view="control" data-name="control-view-btn">🎛 控制面</button>
         <button class="view-btn route-view-btn" data-view="page" data-name="route-view-btn">🚦 路由</button>
         <button class="view-btn channels-view-btn" data-view="channels" data-name="channels-view-btn">🔌 通道</button>
         <button class="permissions-btn" id="permissionsBtn" data-view="permissions" data-name="permissions-btn">🔐 权限</button>
@@ -179,7 +180,13 @@
           <input class="route-description" id="routeDescription" data-name="route-description" placeholder="任务描述（3–5 个词）" required>
           <select class="route-worker-select" id="routeWorkerSelect" data-name="route-worker-select"></select>
           <textarea class="route-prompt" id="routePrompt" data-name="route-prompt" placeholder="完整的自足任务描述" required></textarea>
-          <input class="route-cwd" id="routeCwd" data-name="route-cwd" placeholder="工作目录（可选）">
+          <div class="route-cwd-group" data-name="route-cwd-group">
+            <input class="route-cwd" id="routeCwd" data-name="route-cwd" placeholder="工作目录（可选）">
+            <select class="route-cwd-machine" id="routeCwdMachine" data-name="route-cwd-machine" aria-label="工作目录所在机器">
+              <option value="host">本机 host</option>
+              <option value="remote">远端 remote</option>
+            </select>
+          </div>
           <button class="route-dispatch-btn" type="submit" data-name="route-dispatch-btn">派工</button>
         </form>
         <div class="route-task-list" id="routeTaskList" data-name="route-task-list"></div>

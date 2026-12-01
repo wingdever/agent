@@ -1,0 +1,32 @@
+{
+  "name": "router_close",
+  "requires": [
+    "router.dispatch"
+  ],
+  "description": "Close an existing router Task and stop further continuations. Use when the Task is complete and the worker session is no longer needed; Reports alone do not close the Task.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "task_id": {
+        "oneOf": [
+          { "type": "integer" },
+          { "type": "string" }
+        ],
+        "description": "Task id to close."
+      }
+    },
+    "required": [
+      "task_id"
+    ],
+    "additionalProperties": false
+  },
+  "mode": "both",
+  "group": "agent",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "prompt": "Use {{tools}} to close a router Task once no further continuation is needed.",
+  "promptSection": "router",
+  "concurrencySafe": false,
+  "result": "text",
+  "timeoutMs": 30000
+}

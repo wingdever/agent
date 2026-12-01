@@ -31,6 +31,14 @@ async function fixture() {
         dispatched.push(spec);
         return { taskId: 1, assignmentId: 1, worker: "worker-1" };
       },
+      continueTask: async (spec) => {
+        dispatched.push(["continue", spec]);
+        return { taskId: spec.taskId, assignmentId: 2, worker: "worker-1" };
+      },
+      closeTask: async (taskId) => {
+        dispatched.push(["close", taskId]);
+        return { taskId, status: "ended" };
+      },
       subscribe: (listener) => { core._listener = listener; return () => { core._listener = null; }; },
       cancel: async (id) => ({ ok: true, aborted: true, id }),
       chatOpen: async (spec) => { dispatched.push(["chat_open", spec]); return { sessionId: "chat-9", workerId: spec.workerId }; },
@@ -39,8 +47,8 @@ async function fixture() {
     },
   };
   const workers = [
-    { id: "codebuddy/default", type: "codebuddy", instance: "default", name: "CodeBuddy", description: "default", command: "codebuddy", args: ["--acp"] },
-    { id: "codebuddy/review", type: "codebuddy", instance: "review", name: "Reviewer", description: "alternate", command: "codebuddy", args: ["--acp"] },
+    { id: "codebuddy/default", type: "codebuddy", instance: "default", name: "CodeBuddy", description: "default", command: "codebuddy", args: ["--acp"], bridgeToken: "secret-token" },
+    { id: "codebuddy/review", type: "codebuddy", instance: "review", name: "Reviewer", description: "alternate", command: "codebuddy", args: ["--acp", "review"] },
   ];
   core.pages = new PageService(core, {
     readRouter: () => ({ ...state }),
@@ -71,17 +79,36 @@ test("page RPC keeps one area, gates the holder and reviews reports", async () =
     assert.equal(listed[0].id, "codebuddy/default");
     assert.equal(listed[0].type, "codebuddy");
     assert.equal(listed[1].id, "codebuddy/review");
+    assert.equal("bridgeToken" in listed[0], false, "bridge token stays in the main process");
 
     const started = await fx.rpc.handle("page.dispatch", {
       description: "probe task",
       prompt: "do work",
+      cwd: { path: "/tmp/work", machine: "remote" },
       worker_id: "codebuddy/review",
     });
     assert.equal(started.worker, "worker-1");
     assert.equal(fx.dispatched.length, 1);
     assert.equal(fx.dispatched[0].actor, "human");
     assert.equal(fx.dispatched[0].workerId, "codebuddy/review");
+    assert.deepEqual(fx.dispatched[0].cwd, { path: "/tmp/work", machine: "remote" });
     assert.equal("pageId" in fx.dispatched[0], false);
+
+    const continued = await fx.rpc.handle("page.continue", {
+      task_id: 1,
+      prompt: "next step",
+      description: "next",
+    });
+    assert.equal(continued.taskId, 1);
+    assert.equal(continued.assignmentId, 2);
+    assert.equal(fx.dispatched[1][0], "continue");
+    assert.equal(fx.dispatched[1][1].taskId, 1);
+    assert.equal(fx.dispatched[1][1].prompt, "next step");
+    assert.equal(fx.dispatched[1][1].actor, "human");
+
+    const taskClosed = await fx.rpc.handle("page.task_close", { task_id: 1 });
+    assert.equal(taskClosed.status, "ended");
+    assert.deepEqual(fx.dispatched[2], ["close", 1]);
 
     await fx.store._insertRow("router_tasks", ["id", "title", "prompt", "status"], [1, "probe", "do work", "ended"]);
     await fx.store._insertRow("router_assignments", ["id", "task_id", "worker_id", "status"], [1, 1, "worker-1", "ended"]);
@@ -91,6 +118,8 @@ test("page RPC keeps one area, gates the holder and reviews reports", async () =
     assert.equal(tasks.length, 1);
     assert.equal(tasks[0].taskId, 1);
     assert.equal(tasks[0].reviewedAt, null);
+    assert.equal(tasks[0].assignments.length, 1);
+    assert.equal(tasks[0].assignments[0].assignmentId, 1);
 
     const review = await fx.rpc.handle("page.review", { report_id: 1, reviewed_by: "human" });
     assert.equal(review.reviewedBy, "human");

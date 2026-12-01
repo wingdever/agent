@@ -5,5 +5,6 @@
   "args": ["--acp", "--permission-mode", "bypassPermissions"],
   "env": {},
   "endpoint": "http://127.0.0.1:18870",
+  "host": "127.0.0.1",
   "bridgePort": 18870
 }

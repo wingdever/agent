@@ -31,10 +31,10 @@ export function createBridgeClient({
     return body;
   }
 
-  async function postAssignment({ assignmentId, prompt, cwd }) {
+  async function postAssignment({ assignmentId, prompt, cwd, sessionKey = null, resumeSessionId = null }) {
     return request("/assignments", {
       method: "POST",
-      body: JSON.stringify({ assignmentId, prompt, cwd }),
+      body: JSON.stringify({ assignmentId, prompt, cwd, sessionKey, resumeSessionId }),
     });
   }
 
@@ -64,6 +64,10 @@ export function createBridgeClient({
     return request(`/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
   }
 
+  async function closeTaskSession(sessionKey) {
+    return request(`/task-sessions/${encodeURIComponent(sessionKey)}`, { method: "DELETE" });
+  }
+
   // Subscribe to Report frames. `onFrame` receives every parsed SSE frame.
   // The caller owns reconnection via `signal` and `since` in the URL.
   async function subscribe({ since = null, signal, onFrame }) {
@@ -90,14 +94,32 @@ export function createBridgeClient({
           if (!line.startsWith("data:")) continue;
           const raw = line.slice(5).trim();
           if (!raw || raw === "[DONE]") continue;
-          try { await onFrame(JSON.parse(raw)); }
-          catch (err) { log(`[bridge] bad frame: ${(err && err.message) || err}`); }
+          let frame;
+          try { frame = JSON.parse(raw); }
+          catch (err) {
+            log(`[bridge] bad frame: ${(err && err.message) || err}`);
+            continue;
+          }
+          // A frame handler failure must reach the subscribe loop: the router
+          // reconnects from the last acknowledged seq and the bridge replays
+          // the Report. Parse errors are local and can be skipped.
+          await onFrame(frame);
         }
       }
     }
   }
 
-  return { endpoint: base, postAssignment, cancel, health, subscribe, openSession, promptSession, closeSession };
+  return {
+    endpoint: base,
+    postAssignment,
+    cancel,
+    health,
+    subscribe,
+    openSession,
+    promptSession,
+    closeSession,
+    closeTaskSession,
+  };
 }
 
 export default { createBridgeClient };

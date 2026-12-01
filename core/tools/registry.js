@@ -30,7 +30,7 @@ const GRANT_TAG = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 const MODES = new Set(["read", "write", "both"]);
 const GROUPS = new Set([
   "fs", "shell", "terminal", "code", "web", "browser", "job", "agent", "team", "schedule",
-  "goal", "interaction", "deliverable", "channel", "skill", "mcp", "utility",
+  "goal", "interaction", "deliverable", "channel", "skill", "mcp", "utility", "control",
 ]);
 
 function positiveNumber(value) {

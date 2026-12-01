@@ -86,8 +86,39 @@
 
   // 若页面由 Electron ipc 模式加载，window.agentBridge 已存在
   var base = window.agentBridge || httpClient();
+  var rawCall = base.call.bind(base);
+
+  // Management commands may return a server-issued challenge instead of
+  // executing. Keep the confirmation out of feature code: every caller gets the
+  // final result, and only this adapter knows how to consume a challenge.
+  function confirmControl(result) {
+    var preview = result.preview || {};
+    var body = JSON.stringify(preview.params || preview, null, 2);
+    var message = "执行管理命令 " + (result.command || "") + "？\n\n" + body;
+    if (typeof window.controlConfirm === "function") {
+      return Promise.resolve(window.controlConfirm(result));
+    }
+    return Promise.resolve(window.confirm(message));
+  }
+
+  function callWithControlConfirm(fn, params, onEvent) {
+    return rawCall(fn, params, onEvent).then(function (result) {
+      if (!result || result.status !== "confirmation_required" || !result.confirmationId || fn === "control.confirm") {
+        return result;
+      }
+      return confirmControl(result).then(function (approved) {
+        if (!approved) throw new Error("user denied the management command");
+        return rawCall("control.confirm", { confirmationId: result.confirmationId }, onEvent);
+      });
+    });
+  }
+
   window.AgentClient = Object.assign({}, base, {
     baseUrl: window.agentBridge ? null : BASE,
+    call: callWithControlConfirm,
+    controlCatalog: function (options) {
+      return callWithControlConfirm("control.catalog", options || {}, function () {});
+    },
     selectFolder: (window.agentBridge && window.agentBridge.selectFolder) || webkitFolderSelect,
   });
 })();

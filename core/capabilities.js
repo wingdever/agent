@@ -190,6 +190,27 @@ function slotProxyGrant({ runtime = {} }) {
   });
 }
 
+function controlGrant({ services, agent, runtime = {}, tag }) {
+  const controlPlane = services.controlPlane;
+  if (!controlPlane) return null;
+  const actor = controlPlane.actorForAgent({
+    kind: agent && agent.kind ? agent.kind : "normal",
+    sessionId: runtime.sessionId != null ? runtime.sessionId : (agent && agent.sessionId),
+    profileId: agent && agent.profile ? agent.profile.id : null,
+  });
+  const read = {
+    catalog: (options) => controlPlane.catalog(actor, options),
+    describe: (name) => controlPlane.describe(actor, name),
+    history: (options) => controlPlane.history(actor, options),
+  };
+  if (tag === "control.read") return Object.freeze(read);
+  return Object.freeze({
+    ...read,
+    invoke: (name, params, options = {}) => controlPlane.invoke(name, params, { ...options, actor }),
+    confirm: (confirmationId) => controlPlane.confirm(confirmationId, actor),
+  });
+}
+
 function slotChannelGrant({ runtime = {} }) {
   const channels = runtime.capabilities && runtime.capabilities.channels;
   if (!channels) return null;
@@ -224,7 +245,11 @@ const TOOL_GRANT_ADAPTERS = {
   ]),
   "lsp.query": ({ runtime = {} }) => sourceGrant("lsp.query", runtime.lsp, ["query"]),
   "a2a.call": ({ runtime = {} }) => sourceGrant("a2a.call", runtime.a2a && runtime.a2a.client, ["call"]),
-  "router.dispatch": ({ runtime = {} }) => singleGrant("router.dispatch", "dispatch", runtime.routerDispatch),
+  "router.dispatch": ({ runtime = {} }) => sourceGrant("router.dispatch", runtime, [
+    { exposed: "dispatch", actual: "routerDispatch" },
+    { exposed: "continueTask", actual: "routerContinue" },
+    { exposed: "closeTask", actual: "routerClose" },
+  ]),
   "interaction.approval": ({ runtime = {} }) => singleGrant("interaction.approval", "request", runtime.requestApproval),
   "interaction.question": ({ runtime = {} }) => singleGrant("interaction.question", "ask", runtime.askUserQuestion),
   "interaction.plan": ({ runtime = {} }) => Object.freeze({
@@ -240,6 +265,8 @@ const TOOL_GRANT_ADAPTERS = {
   ]),
   "slot.proxy": slotProxyGrant,
   "slot.channel": slotChannelGrant,
+  "control.read": controlGrant,
+  "control.manage": controlGrant,
 };
 
 export function toolGrantTags() {
@@ -254,7 +281,7 @@ export function createToolGrants({ requires = [], services = {}, agent = null, r
   for (const tag of requires) {
     const adapter = TOOL_GRANT_ADAPTERS[tag];
     if (!adapter) throw new Error(`unknown tool grant tag "${tag}"`);
-    table[tag] = adapter({ services, agent, runtime });
+    table[tag] = adapter({ services, agent, runtime, tag });
   }
   return Object.freeze(table);
 }

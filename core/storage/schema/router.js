@@ -8,7 +8,8 @@ export const ROUTER_STATEMENTS = [
     id           integer  PRIMARY KEY,
     title        text     NOT NULL,
     prompt       text     NOT NULL,
-    cwd          text,
+    cwd_path     text,
+    cwd_machine  text     CHECK (cwd_machine IN ('host', 'remote')),
     status       text     NOT NULL DEFAULT 'open',
     created_at   TIMESTAMP NOT NULL DEFAULT now(),
     updated_at   TIMESTAMP NOT NULL DEFAULT now()
@@ -36,5 +37,7 @@ export const ROUTER_STATEMENTS = [
     reviewed_by   text,
     created_at    TIMESTAMP NOT NULL DEFAULT now()
   )`,
-  `CREATE INDEX IF NOT EXISTS idx_router_reports_assignment ON router_reports (assignment_id)`,
+  // One Report per Assignment: the repository also checks before insert, this
+  // index makes the invariant hold under a crash/retry race.
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_router_reports_assignment ON router_reports (assignment_id)`,
 ];

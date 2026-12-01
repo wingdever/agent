@@ -11,6 +11,7 @@ import { createChannels } from "./channels/registry.js";
 import { createChannelManager } from "./channels/manager.js";
 import { createSessionBinder } from "./channels/inbound/sessions.js";
 import { attach as attachChannelListen } from "./core/loops/builtins/channel-listen/run.js";
+import { attachAll as attachA2AListeners, stopAllA2AListeners } from "./core/a2a/listen.js";
 import { stopAllListeners } from "./lib/channel-listen/index.js";
 import { applyInteraction } from "./lib/channel-interactions/index.js";
 import { acquireChannelLock } from "./lib/channel-lock.js";
@@ -24,6 +25,7 @@ const AGENT_UI = process.env.AGENT_UI || "electron";
 const TRANSPORT = process.env.AGENT_TRANSPORT || "http";
 const LOOP_ENGINE = "node-graph";
 const channelListeners = [];
+const a2aListeners = [];
 
 const channelHealthTimers = [];
 
@@ -167,6 +169,13 @@ app.whenReady()
         }
       }
     }
+    // A2A is a protocol edge like a channel, not a second core. The service
+    // process owns task rows; this core only subscribes and runs turns.
+    try {
+      a2aListeners.push(...attachA2AListeners(core, { log: (line) => console.log(line) }));
+    } catch (error) {
+      console.error("[launcher] a2a attach failed:", (error && error.message) || error);
+    }
     // A channel turn is an ordinary agent turn: the sink maps one inbound message
     // to one chat call, whose events the channel projects into cards.
     // The conversation key is a platform id, not a session id: the binder opens
@@ -241,6 +250,7 @@ app.on("before-quit", async () => {
     }
   }
   for (const timer of channelHealthTimers) clearInterval(timer);
+  stopAllA2AListeners();
   if (channels) await channels.stopAll();
   for (const listener of channelListeners) { if (listener && listener.closeHistory) listener.closeHistory(); }
   stopAllListeners();

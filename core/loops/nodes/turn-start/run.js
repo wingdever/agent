@@ -3,7 +3,7 @@
 // Node turn-start: initialize the turn, session gates and tool/permission
 // selection. This is the only node that claims the active session.
 import path from "path";
-import { readPermissions } from "./../../../permissions.js";
+import { readPermissions, applyProfilePermissions } from "./../../../permissions.js";
 import _mod0 from "./../../../fs-policy.js";
 const { readFsPolicy } = _mod0;
 import { resolveExecutorMode, selectForExecutor } from "./../../../executor-mode.js";
@@ -50,7 +50,10 @@ export default async function run(input, ctx) {
     ctx.request.nestedToolNames = selection.nestedToolNames;
     ctx.request.sdkTools = selection.sdkTools;
     ctx.request.toolDefs = services.tools.defs(ctx.request.selected);
-    ctx.request.permissions = readPermissions();
+    ctx.request.permissions = applyProfilePermissions(
+      readPermissions(),
+      ctx.profile && ctx.profile.permissions && ctx.profile.permissions.tools,
+    );
     ctx.request.fsPolicy = readFsPolicy();
   }
 

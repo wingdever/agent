@@ -21,6 +21,7 @@ test("schema fragments keep the expected table order and no duplicates", () => {
     "schedules", "subagents", "subagent_prompts", "subagent_settles",
     "flows", "flow_runs", "flow_node_runs", "a2a_instances", "a2a_contexts",
     "a2a_tasks", "a2a_messages", "router_tasks", "router_assignments", "router_reports",
+    "control_audit",
   ];
   assert.deepEqual(tables, expected);
   assert.equal(new Set(tables).size, tables.length);
@@ -28,7 +29,7 @@ test("schema fragments keep the expected table order and no duplicates", () => {
 
 test("schema fragments have unique index names", () => {
   const indexes = SCHEMA_STATEMENTS
-    .map((statement) => statement.match(/CREATE INDEX IF NOT EXISTS\s+([a-z0-9_]+)/i))
+    .map((statement) => statement.match(/CREATE (?:UNIQUE )?INDEX IF NOT EXISTS\s+([a-z0-9_]+)/i))
     .filter(Boolean)
     .map((match) => match[1]);
   assert.ok(indexes.length > 0);

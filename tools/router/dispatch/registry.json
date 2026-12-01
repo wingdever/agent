@@ -1,13 +1,34 @@
 {
   "name": "router_dispatch",
-  "requires": ["router.dispatch"],
+  "requires": [
+    "router.dispatch"
+  ],
   "description": "Delegate a self-contained task from this page to an independent external worker (CodeBuddy) that works in its own session and directory. The worker runs with full host permissions and reports back with a structured result; this tool returns immediately and the result arrives as a follow-up message when an agent holds the router role. Use subagent instead when the work should stay inside this harness with inherited permissions.",
   "parameters": {
     "type": "object",
     "properties": {
       "cwd": {
-        "type": "string",
-        "description": "Working directory for the worker, relative paths resolve against your current directory. Omitted uses your current directory."
+        "type": "object",
+        "description": "Working directory descriptor. `machine: \"host\"` means the path is on the router/Cur host and is resolved there; `machine: \"remote\"` means the path is on the worker/bridge host and is resolved by the bridge. Omitted uses the bridge process directory.",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Directory path."
+          },
+          "machine": {
+            "type": "string",
+            "enum": [
+              "host",
+              "remote"
+            ],
+            "description": "Which host owns the path."
+          }
+        },
+        "required": [
+          "path",
+          "machine"
+        ],
+        "additionalProperties": false
       },
       "worker_id": {
         "type": "string",
@@ -22,7 +43,10 @@
         "description": "The complete, self-contained task for the worker. It does not share this conversation's context, so include everything it needs."
       }
     },
-    "required": ["description", "prompt"]
+    "required": [
+      "description",
+      "prompt"
+    ]
   },
   "mode": "both",
   "group": "agent",

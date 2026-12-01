@@ -47,7 +47,7 @@ test("unknown tags fail closed", () => {
 
 test("the declared tag catalog is explicit", () => {
   assert.deepEqual(toolGrantTags().sort(), [
-    "a2a.call", "background.job", "browser.control", "code.run",
+    "a2a.call", "background.job", "browser.control", "code.run", "control.manage", "control.read",
     "delegation.fork", "delegation.interrupt", "delegation.list", "delegation.send", "delegation.spawn", "delegation.wait",
     "goal.manage", "interaction.approval", "interaction.plan", "interaction.question", "interaction.user-job",
     "lsp.query", "plan.mode", "router.dispatch", "schedule.manage", "slot.channel", "slot.proxy", "team.manage", "terminal.manage", "workflow.run",

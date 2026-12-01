@@ -14,18 +14,25 @@ import process from "node:process";
 
 import config from "./core/config/index.js";
 import { startWorkerBridge } from "./lib/worker-service/runtime.js";
-import { createReportServer } from "./core/router/report-server.js";
-import { runWorker } from "./core/router/acp-client.js";
-import { openChatSession } from "./core/router/chat-session.js";
+import { openAcpSession } from "./lib/worker-service/acp-session.js";
+import { openChatSession } from "./lib/worker-service/chat-session.js";
+
+function optionalNumber(value) {
+  if (value == null || value === "") return undefined;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
+}
 
 function parseArgs(argv) {
-  const out = { worker: null, port: null, token: null, quiet: false, help: false };
+  const out = { worker: null, host: null, port: null, token: null, quiet: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--quiet") out.quiet = true;
     else if (arg === "--help" || arg === "-h") out.help = true;
     else if (arg === "--worker" || arg === "-w") out.worker = argv[++i];
     else if (arg.startsWith("--worker=")) out.worker = arg.slice("--worker=".length);
+    else if (arg === "--host") out.host = argv[++i];
+    else if (arg.startsWith("--host=")) out.host = arg.slice("--host=".length);
     else if (arg === "--port") out.port = argv[++i];
     else if (arg.startsWith("--port=")) out.port = arg.slice("--port=".length);
     else if (arg === "--token") out.token = argv[++i];
@@ -35,9 +42,10 @@ function parseArgs(argv) {
   return out;
 }
 
-const HELP = `usage: node worker-bridge.js --worker <type/instance> [--port <n>] [--token <t>] [--quiet]
+const HELP = `usage: node worker-bridge.js --worker <type/instance> [--host <addr>] [--port <n>] [--token <t>] [--quiet]
 
   --worker <id>  worker instance from user/router/workers/<type>/<instance>.json
+  --host <addr>  listen address: 127.0.0.1 (local only) or 0.0.0.0 (all interfaces)
   --port <n>     override bridgePort (0 = ephemeral)
   --token <t>    override shared bearer token (WORKER_BRIDGE_TOKEN also works)
   --quiet        only print warnings/errors`;
@@ -57,6 +65,10 @@ async function main() {
   if (!worker) {
     throw new Error(`unknown worker "${args.worker}" (configured: ${workers.map((w) => w.id).join(", ")})`);
   }
+  const host = args.host || worker.host || "127.0.0.1";
+  if (host !== "127.0.0.1" && host !== "0.0.0.0") {
+    throw new Error(`invalid bridge host "${host}" (use 127.0.0.1 or 0.0.0.0)`);
+  }
   const port = args.port != null
     ? Number(args.port)
     : (worker.bridgePort || 0);
@@ -69,12 +81,15 @@ async function main() {
   const bridge = await startWorkerBridge({
     instanceId: worker.id,
     worker,
+    host,
     port,
     token,
     log,
-    deps: { createReportServer, runWorker, openChatSession },
+    sessionIdleMs: optionalNumber(worker.sessionIdleMs),
+    maxSessions: optionalNumber(worker.maxSessions),
+    deps: { openWorkerSession: openAcpSession, openChatSession },
   });
-  log(`[${worker.id}] endpoint ${bridge.url}; Ctrl-C to stop`);
+  log(`[${worker.id}] listening ${host}:${bridge.address.port} (local endpoint ${bridge.url}); Ctrl-C to stop`);
 
   let stopping = false;
   const shutdown = async (signal) => {

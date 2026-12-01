@@ -136,10 +136,10 @@ flowchart LR
     m9a -.->|scope 虚拟地址| m9c
 
     EP["增强包（不进主线，随需排期）：settings / net-track / interaction-ux / session-fork / edit-undo / trajectory-standard / computer-use·voice·browser；personal-pack：auto-translate"]
-    GP["goal-pack（不进主线顺序）：G1 增量更新 / G2 外部 C 端扣点 agent 接入"]
+    GP["goal-pack（不进主线顺序）：G1 增量更新 / G2 外部 C 端扣点 agent 接入 / G3 Agent 自建配置 / G4 管理 Agent 自动操作"]
 ```
 
-> 实线 = 主线里程碑顺序；虚线 = 跨里程碑依赖（与下文条目描述一致）。G1/G2 是独立目标，不插进 M0–M11 顺序，见 `goal-pack`。
+> 实线 = 主线里程碑顺序；虚线 = 跨里程碑依赖（与下文条目描述一致）。G1/G2/G3/G4 是独立目标，不插进 M0–M11 顺序，见 `goal-pack`。
 
 ## main line
 
@@ -482,7 +482,7 @@ fixture 任务评测框架、SWE-bench / GAIA / AgentBench / WebArena / OSWorld 
 
 ## goal-pack（新增目标，2026-11-29）
 
-这两个目标不改变 M0–M11 的既有顺序，作为独立目标推进；具体排期在启动前再定。
+这四个目标不改变 M0–M11 的既有顺序，作为独立目标推进；具体排期在启动前再定。
 
 ### G1 增量更新（incremental update）
 
@@ -511,6 +511,53 @@ fixture 任务评测框架、SWE-bench / GAIA / AgentBench / WebArena / OSWorld 
 - 路由可按 Profile / 任务显式选择外部 agent，也可配置 fallback 链；默认仍走本地 provider。
 
 边界：不做 C 端 UI 克隆，不自动付费 / 自动充值，不把外部 agent 当作可信工具执行面；它的输出仍按不可信内容处理。
+
+### G3 Agent 自建配置（agent-authored profile）
+
+目的：让 Agent 在任务执行中按实际需要创建或修改一份受限的 Agent Profile，并立即用它派生新会话或子 Agent；把“按需造一个专家 Agent”从人工 UI 操作变成受权限门约束、可审计的能力。
+
+前置：复用现有 Agent Profile 的 normalize / validate / upsert 与 session snapshot，不另写配置格式；`subagent` / `subagent_fork` 先支持 `profileId` / `profileRef`，否则创建出的 Profile 只能在新会话选择器里使用。
+
+判据：
+
+- 新增一个 agent-facing 工具（例如 `agent_profile_author`），只接受结构化 spec：`id` / `name`、`identity` / `persona` / `instructions`、`model` / `effort`、`toolsMode` / `tools`；写入走与 `agent.upsert` 相同的校验与原子写，不直接拼文件路径。
+- 首版只允许创建 / 修改非 main 的 `agents/<id>`；不得覆盖 main、不得删除被通道绑定的档；不允许写入 `hooks`、`permissions` 或任意 provider，provider 只能从已有 allowlist 选择。
+- 新 Profile 的工具只能取调用方已有权限内的子集，不能借 Profile 提升工具、模型额度或 autonomy；`toolsMode=all` 在自建档中默认拒绝，除非调用方本身拥有全工具授权。
+- 创建结果返回 Profile id 与摘要；随后可用 `subagent(profileId)` / `subagent_fork(profileId)` 派生，或在新会话选择器中使用；派生时 Profile 写入 child session snapshot，之后恢复不漂移。
+- 每个 Profile 记录 author（agent / session）、createdAt / updatedAt 与变更 diff；`agent.list` 区分“人工创建 / Agent 创建”，支持回滚或删除。
+- 支持两种生命周期：`ephemeral`（随 Task / 会话回收，不进入长期列表）与 `persistent`（显式保留）；默认 `ephemeral`，持久化需显式声明并经权限门确认。
+- 失败 fail closed：id 冲突、非法 hook、工具越权、字段不合法都拒绝；不能静默回落到 all / default。
+- 测试覆盖：Agent 创建 Profile、用 Profile 派生 subagent、工具子集不可越权、不能覆盖 main、ephemeral 回收、审计与回滚。
+
+边界：不是自由形式的 Agent 工厂；不允许 Agent 任意改 base / main，或借自建 Profile 注入 hooks、权限与工具越权；不引入新 sandbox；Profile 仍是配置，不是运行时实例；不把“自己创建配置”扩大成“自己修改系统提示 / 权限策略 / 其他 Agent 的现有配置”。
+
+### G4 管理 Agent 自动操作（conversational control plane）
+
+目的：用户只需要通过语音或输入框与**管理 Agent** 对话，由它理解意图、规划步骤、调用管理面工具完成配置、派工、检查与收尾；用户不必学习页面路径、表单字段、配置方法和会话操作。UI 从唯一入口退为观察与人工兜底界面。
+
+**管理 Agent** 默认由 main profile 承担，不新建一套独立运行时；它仍受同一权限门和安全策略约束。
+
+设计与执行规划见 [`control-plane.md`](control-plane.md)：先把管理面抽象成统一命令契约，再做 G4 的对话入口。
+
+判据：
+
+- **管理面能力对齐**：把 UI 的 `agent / channel / config / permissions / providers / schedule / flow / session / task` 等管理 RPC 盘点成能力矩阵；日常管理动作都有 agent-callable 的结构化工具和读取回显，不把屏幕点击当作主路径。
+- **意图到操作**：管理 Agent 能澄清歧义、拆解多步操作、执行并验证结果；返回“改了什么、现在是什么状态、下一步可选什么”，而不是只回一句“已完成”。
+- **安全与确认**：沿用权限门；修改权限、删除配置、切换 provider、关闭通道、结束 Task 等高风险动作必须显式确认；语音场景先复述关键参数再执行；全过程记录 actor / session / tool / params / result 的可审计事件。
+- **语音闭环**：语音输入经 ASR 进入同一会话，结果可 TTS 播报；语音只改变输入输出形态，不绕过文字确认与权限检查。纯语音不能静默执行不可逆操作。
+- **GUI 兜底**：只有在没有稳定工具/RPC 时才允许 browser / computer-use 操作页面；必须限定域名或目标、逐步确认、脱敏凭证，且不能成为常规管理路径。
+- **验收场景**：仅靠对话完成“创建一个专家 Agent → 绑定通道 → 换模型/调权限 → 建定时任务 → 派发 Task → 查看报告与验收”的闭环，中途不需要用户手动打开配置页。
+- **可观测与恢复**：每次操作给出变更 diff、资源定位和失败原因；配置类变更支持回滚，失败不能留下半套配置。
+- **测试**：管理面工具契约测试、意图到工具路由测试、权限拒绝与确认测试、语音转写后的确认测试、GUI 兜底不得越权测试。
+
+实施顺序：
+
+1. 先做能力盘点与管理面工具化，优先覆盖 agent profile、channel、config/permissions、schedule、session/task；只读写已有 RPC，不复制业务逻辑。
+2. 再补确认、审计、diff 与回滚；没有这些之前不开放批量或不可逆操作。
+3. 然后接语音输入与播报，复用现有 chat 事件流，不另建语音会话协议。
+4. 最后做 GUI 兜底与端到端验收，明确哪些页面永远只允许人工操作。
+
+边界：不把 UI 删掉，不绕过权限门，不把管理 Agent 做成“万能桌面机器人”；不做通用 voice-agent / computer-use 产品，只服务本项目管理面；不复制一套 UI 后端的业务逻辑，管理工具与页面共用同一 service/RPC；不因语音入口降低确认标准。
 
 ## personal-pack（不进主线，随需排期）
 

@@ -23,15 +23,43 @@ const holderSet = {
   additionalProperties: false,
 };
 
+const cwdDescriptor = {
+  type: "object",
+  properties: {
+    path: { type: "string", minLength: 1 },
+    machine: { type: "string", enum: ["host", "remote"] },
+  },
+  required: ["path", "machine"],
+  additionalProperties: false,
+};
+
 const dispatch = {
   type: "object",
   properties: {
     description: { type: "string" },
     prompt: { type: "string" },
-    cwd: { type: "string" },
+    cwd: cwdDescriptor,
     worker_id: { type: "string" },
   },
   required: ["description", "prompt"],
+  additionalProperties: false,
+};
+
+const continueTask = {
+  type: "object",
+  properties: {
+    task_id: anyId,
+    prompt: { type: "string" },
+    description: { type: "string" },
+  },
+  required: ["task_id", "prompt"],
+  additionalProperties: false,
+};
+
+const taskClose = {
+  type: "object",
+  properties: { task_id: anyId },
+  required: ["task_id"],
   additionalProperties: false,
 };
 
@@ -54,7 +82,7 @@ const pageCancel = {
 
 const chatOpen = {
   type: "object",
-  properties: { worker_id: { type: "string" }, cwd: { type: "string" } },
+  properties: { worker_id: { type: "string" }, cwd: cwdDescriptor },
   additionalProperties: false,
 };
 
@@ -145,6 +173,18 @@ export default function definePageCommands(rpc) {
     name: "page.chat_close",
     params: chatClose,
     handler: async (core, params) => core.router.chatClose(params.session_id),
+  });
+
+  rpc.define({
+    name: "page.continue",
+    params: continueTask,
+    handler: async (core, params) => core.pages.continueTask(params.task_id, params.prompt, params.description),
+  });
+
+  rpc.define({
+    name: "page.task_close",
+    params: taskClose,
+    handler: async (core, params) => core.pages.closeTask(params.task_id),
   });
 
   rpc.define({

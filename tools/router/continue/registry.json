@@ -1,0 +1,41 @@
+{
+  "name": "router_continue",
+  "requires": [
+    "router.dispatch"
+  ],
+  "description": "Continue an existing router Task in the same external worker session. Use this after a worker Report when the next step depends on what the worker just did; it keeps the Task, working directory and ACP conversation instead of starting a new one.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "task_id": {
+        "oneOf": [
+          { "type": "integer" },
+          { "type": "string" }
+        ],
+        "description": "Task id from router_dispatch, page.tasks, or the previous Report."
+      },
+      "description": {
+        "type": "string",
+        "description": "A short (3-5 word) description of this continuation, for display."
+      },
+      "prompt": {
+        "type": "string",
+        "description": "The next step for the same worker. It keeps the previous worker session context; include only what is new or changed."
+      }
+    },
+    "required": [
+      "task_id",
+      "prompt"
+    ],
+    "additionalProperties": false
+  },
+  "mode": "both",
+  "group": "agent",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "prompt": "Use {{tools}} to continue a Task on the same external worker session when the next step builds on the previous Report.",
+  "promptSection": "router",
+  "concurrencySafe": false,
+  "result": "text",
+  "timeoutMs": 30000
+}

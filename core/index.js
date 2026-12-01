@@ -132,6 +132,7 @@ async function createCore(overrides = {}) {
     // lifecycle interfaces and nothing else references it.
     goals: null,
     snapshots: null,
+    controlPlane: null,
     rpc: null,
     // Single process shutdown entry. The launcher writes pause snapshots first,
     // then calls dispose; services are cleaned in reverse construction order.
@@ -152,7 +153,8 @@ async function createCore(overrides = {}) {
   core.subagents = new SubagentRuntime(core);
   // Page is the governance container; it owns the router role and the 1:1
   // agent governance session. Router dispatches work to an external CodeBuddy
-  // worker and owns its ACP processes and a loopback report server.
+  // worker through a separate bridge process; the bridge owns ACP and its
+  // loopback report server.
   core.pages = new PageService(core);
   core.router = new RouterRuntime(core);
   lifecycle.add("router", () => core.router.dispose());

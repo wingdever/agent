@@ -108,6 +108,8 @@ const OPS = {
   "flowNodeRun.add": (s, p) => s.repos.flow.addFlowNodeRun(p),
   "flowNodeRun.list": (s, p) => s.repos.flow.listFlowNodeRuns(p),
 
+  "control.audit.list": (s, p) => s.repos.control.listAudit(p),
+
   "turn.list": (s, p) => s.listTurns(p),
   "turn.get": (s, p) => s.getTurn(p),
   "turn.create": (s, p) => s.createTurn(p),
@@ -151,6 +153,15 @@ const OPS = {
   "toolSkill.unlink": (s, p) => s.repos.registry.unlinkToolSkill(p),
   "toolSkill.listSkills": (s, p) => s.repos.registry.listSkillsForTool(p),
   "toolSkill.listTools": (s, p) => s.repos.registry.listToolsForSkill(p),
+
+  "router.task.create": (s, p) => s.repos.router.createTask(p),
+  "router.task.get": (s, p) => s.repos.router.getTask(p.taskId),
+  "router.assignment.create": (s, p) => s.repos.router.createAssignment(p),
+  "router.assignment.list": (s, p) => s.repos.router.listAssignments(p.taskId),
+  "router.task.close": (s, p) => s.repos.router.closeTask(p),
+  "router.report.settle": (s, p) => s.repos.router.settleReport(p),
+  "router.task.list": (s) => s.repos.router.listTasks(),
+  "router.report.review": (s, p) => s.repos.router.reviewReport(p),
 
 };
 

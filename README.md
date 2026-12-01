@@ -27,7 +27,7 @@
 | Agent loop | `node-graph` 是唯一生产引擎，按 `bare` / `persisted` profile；`linear` 已删除 |
 | 工具系统 | 可插拔工具包；持久 `bash`（PTY/pipe）、文件、检索、MCP、终端面板 |
 | 多 Agent | subagent spawn/fork、workflow、子会话唤醒与结算回灌 |
-| 外部接入 | ACP server、A2A server、HTTP/IPC transport、Feishu / QQ / 云湖 channels |
+| 外部接入 | ACP bridge、A2A server、HTTP/IPC transport、Feishu / QQ / 云湖 channels |
 | 配置与 Profile | `agent/` 通用基座 + `agents/<id>/` 具体 Profile；主 Agent 为 `agents/main/` |
 | 可扩展性 | skills、providers、hooks/loops、模块注册表、UI 替换 |
 
@@ -57,7 +57,7 @@ pnpm start
 | `pnpm test` | 运行全量 Node test |
 | `pnpm run graph` | 扫描模块依赖图并校验架构规则 |
 | `pnpm channel` | 启动 channel runner |
-| `pnpm acp` | 启动 ACP stdio server |
+| `pnpm acp` / `pnpm acp:bridge` | 启动 ACP bridge；连接已运行的 host，不创建 core |
 | `pnpm a2a` | 启动 A2A server |
 
 ### 环境变量

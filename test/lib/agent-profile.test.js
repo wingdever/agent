@@ -13,6 +13,7 @@ import {
   deriveChildProfile,
   profileSnapshot,
   profileFromSnapshot,
+  profileWriteFiles,
 } from "../../lib/agent-profile/index.js";
 
 function fixture() {
@@ -242,6 +243,39 @@ test("loadAgentProfile materializes a bot agent from assets once", () => {
   }
 });
 
+test("loadAgentProfile exposes workspace, AgentCard metadata and tool permissions", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-extra-"));
+  const agentDir = path.join(dir, "agents", "coder");
+  fs.mkdirSync(agentDir, { recursive: true });
+  fs.writeFileSync(path.join(agentDir, "config.json"), JSON.stringify({
+    workspace: "/srv/project",
+    meta: {
+      name: "Coder",
+      description: "Writes code",
+      version: "1.2.3",
+      skills: [
+        { id: "code", name: "Code", description: "General coding", tags: ["code"], inputModes: ["text/plain"] },
+      ],
+    },
+    permissions: { autonomy: "autonomous", tools: { bash: "allow", read: "deny", broken: "nope" } },
+  }));
+  try {
+    const profile = loadAgentProfile("coder", { agentsDir: path.join(dir, "agents") });
+    assert.equal(profile.workspace, "/srv/project");
+    assert.equal(profile.meta.name, "Coder");
+    assert.equal(profile.meta.description, "Writes code");
+    assert.equal(profile.meta.version, "1.2.3");
+    assert.deepEqual(profile.meta.skills, [{
+      id: "code", name: "Code", description: "General coding",
+      tags: ["code"], examples: [], inputModes: ["text/plain"], outputModes: [],
+    }]);
+    assert.equal(profile.permissions.autonomy, "autonomous");
+    assert.deepEqual(profile.permissions.tools, { bash: "allow", read: "deny", broken: "ask" });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("child profiles inherit core fields but never hooks or translation", () => {
   const parent = {
     version: 1,
@@ -275,6 +309,7 @@ test("a profile snapshot round-trips hooks, tools and permissions", () => {
     id: "child:main:1",
     source: "child",
     parentId: "main",
+    workspace: "/srv/project",
     identity: "child identity",
     persona: "",
     instructions: "do work",
@@ -282,8 +317,11 @@ test("a profile snapshot round-trips hooks, tools and permissions", () => {
     translate: { enabled: false },
     tools: { mode: "none", names: [] },
     hooks: { mode: "none", entries: [], scope: "tree" },
-    permissions: { autonomy: "autonomous" },
-    meta: { name: "worker", description: "" },
+    permissions: { autonomy: "autonomous", tools: { bash: "allow", read: "deny" } },
+    meta: {
+      name: "worker", description: "worker profile", version: "0.2.0",
+      skills: [{ id: "code", name: "Code", description: "" }],
+    },
   });
   const restored = profileFromSnapshot(JSON.stringify(snapshot));
   assert.equal(restored.id, "child:main:1");
@@ -292,5 +330,33 @@ test("a profile snapshot round-trips hooks, tools and permissions", () => {
   assert.deepEqual(restored.tools, { mode: "none", names: [] });
   assert.equal(restored.translate.enabled, false);
   assert.equal(restored.permissions.autonomy, "autonomous");
+  assert.deepEqual(restored.permissions.tools, { bash: "allow", read: "deny" });
+  assert.equal(restored.workspace, "/srv/project");
+  assert.equal(restored.meta.version, "0.2.0");
+  assert.equal(restored.meta.skills[0].id, "code");
   assert.equal(restored.instructions, "do work");
+});
+
+test("profile write-back emits workspace, AgentCard metadata and tool permissions", () => {
+  const files = profileWriteFiles({
+    version: 1,
+    id: "coder",
+    source: "bot",
+    parentId: null,
+    workspace: "/srv/project",
+    identity: "coder",
+    persona: "",
+    instructions: "do work",
+    model: { provider: "p", name: "m", effort: "", stream: false, reasoningControl: "" },
+    translate: { enabled: false },
+    tools: { mode: "selected", names: ["bash"] },
+    hooks: { mode: "none", entries: [], scope: "tree" },
+    permissions: { autonomy: "autonomous", tools: { bash: "allow" } },
+    meta: { name: "Coder", description: "Writes code", version: "1.2.3", skills: [{ id: "code", name: "Code", description: "" }] },
+  });
+  assert.equal(files.config.workspace, "/srv/project");
+  assert.equal(files.config.version, "1.2.3");
+  assert.equal(files.config.description, "Writes code");
+  assert.deepEqual(files.config.permissions, { autonomy: "autonomous", tools: { bash: "allow" } });
+  assert.equal(files.config.skills[0].id, "code");
 });
