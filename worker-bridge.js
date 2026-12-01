@@ -44,7 +44,7 @@ function parseArgs(argv) {
 
 const HELP = `usage: node worker-bridge.js --worker <type/instance> [--host <addr>] [--port <n>] [--token <t>] [--quiet]
 
-  --worker <id>  worker instance from user/router/workers/<type>/<instance>.json
+  --worker <type>  worker type from assets/router/workers/<type>.json (e.g. codebuddy)
   --host <addr>  listen address: 127.0.0.1 (local only) or 0.0.0.0 (all interfaces)
   --port <n>     override bridgePort (0 = ephemeral)
   --token <t>    override shared bearer token (WORKER_BRIDGE_TOKEN also works)
@@ -59,12 +59,23 @@ async function main() {
   if (args.help) { process.stdout.write(HELP + "\n"); return; }
   if (!args.worker) throw new Error("--worker is required");
 
-  const workers = config.readWorkersRaw();
-  const worker = workers.find((entry) => entry.id === args.worker)
-    || workers.find((entry) => entry.instance === args.worker);
-  if (!worker) {
-    throw new Error(`unknown worker "${args.worker}" (configured: ${workers.map((w) => w.id).join(", ")})`);
-  }
+  // The bridge is one process per worker type. Instances are workspaces and
+  // are selected per assignment; they do not get their own bridge process.
+  const template = config.readWorkerTypeTemplate(args.worker);
+  const worker = {
+    id: args.worker,
+    type: args.worker,
+    name: template.name || args.worker,
+    description: typeof template.description === "string" ? template.description : "",
+    command: template.command,
+    args: Array.isArray(template.args) ? template.args.slice() : [],
+    env: template.env && typeof template.env === "object" && !Array.isArray(template.env) ? { ...template.env } : {},
+    endpoint: typeof template.endpoint === "string" ? template.endpoint : "",
+    host: typeof template.host === "string" ? template.host : "127.0.0.1",
+    bridgePort: Number.isInteger(template.bridgePort) ? template.bridgePort : 0,
+    user: "",
+    bridgeToken: "",
+  };
   const host = args.host || worker.host || "127.0.0.1";
   if (host !== "127.0.0.1" && host !== "0.0.0.0") {
     throw new Error(`invalid bridge host "${host}" (use 127.0.0.1 or 0.0.0.0)`);
@@ -87,7 +98,11 @@ async function main() {
     log,
     sessionIdleMs: optionalNumber(worker.sessionIdleMs),
     maxSessions: optionalNumber(worker.maxSessions),
-    deps: { openWorkerSession: openAcpSession, openChatSession },
+    deps: {
+      openWorkerSession: openAcpSession,
+      openChatSession,
+      resolveInstance: (key) => config.findWorker(key),
+    },
   });
   log(`[${worker.id}] listening ${host}:${bridge.address.port} (local endpoint ${bridge.url}); Ctrl-C to stop`);
 

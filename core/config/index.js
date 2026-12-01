@@ -290,9 +290,11 @@ function writeRouterState(patch) {
   return writeJSON(ROUTER_FILE, next);
 }
 
-// A worker type decides how an instance is driven. Each type has a template
-// in assets; user/router/workers/<type>/<instance>.json overrides it. The
-// default (codebuddy) is one type with one instance when no user config exists.
+// A worker type decides how an instance is driven; its template lives in
+// assets. Instances are created per workspace under
+// user/router/workers/<type>/<workspace_id>/<n>.json. The instance number is
+// unique only inside a workspace, so an instance is addressed by the pair
+// (workspace_id, instance). The bridge itself is one type-level process.
 function readWorkerTypeTemplate(type) {
   const file = path.join(DEFAULT_WORKER_TYPES_DIR, `${type}.json`);
   const data = readJSON(file, null);
@@ -302,23 +304,31 @@ function readWorkerTypeTemplate(type) {
   return data;
 }
 
-function defaultWorkers() {
-  const template = readWorkerTypeTemplate("codebuddy");
-  return [{
-    id: "codebuddy/default",
-    type: "codebuddy",
-    instance: "default",
-    name: template.name || "CodeBuddy",
-    description: template.description || "",
-    command: template.command,
-    args: Array.isArray(template.args) ? template.args.slice() : [],
-    env: template.env && typeof template.env === "object" && !Array.isArray(template.env) ? { ...template.env } : {},
+function instanceFile(type, workspaceId, instance) {
+  return path.join(ROUTER_WORKERS_DIR, type, String(workspaceId), `${instance}.json`);
+}
+
+function buildInstance(type, workspaceId, instance, data) {
+  const template = readWorkerTypeTemplate(type);
+  const instanceEnv = data.env && typeof data.env === "object" && !Array.isArray(data.env) ? data.env : {};
+  const workspace = typeof data.workspace === "string" ? data.workspace : "";
+  return {
+    id: `${type}:${workspaceId}:${instance}`,
+    type,
+    workspace_id: workspaceId,
+    instance,
+    workspace,
+    name: typeof data.name === "string" ? data.name : `${path.basename(workspace) || workspaceId} #${instance}`,
+    description: typeof data.description === "string" ? data.description : (template.description || ""),
+    command: typeof data.command === "string" && data.command.trim() ? data.command : template.command,
+    args: Array.isArray(data.args) ? data.args.filter((arg) => typeof arg === "string") : (Array.isArray(template.args) ? template.args.slice() : []),
+    env: { ...(template.env || {}), ...instanceEnv },
     endpoint: typeof template.endpoint === "string" ? template.endpoint : "",
     host: typeof template.host === "string" ? template.host : "127.0.0.1",
     bridgePort: Number.isInteger(template.bridgePort) ? template.bridgePort : 0,
     user: typeof template.user === "string" ? template.user : "",
     bridgeToken: typeof template.bridgeToken === "string" ? template.bridgeToken : "",
-  }];
+  };
 }
 
 // The bridge and router share one token file, the same way the channel service
@@ -338,42 +348,61 @@ function readWorkersRaw() {
   } catch (_) {
     typeDirs = [];
   }
-  if (!typeDirs.length) return defaultWorkers();
-
   const workers = [];
   for (const type of typeDirs) {
-    const template = readWorkerTypeTemplate(type);
-    let files = [];
+    let wsDirs = [];
     try {
-      files = fs.readdirSync(path.join(ROUTER_WORKERS_DIR, type))
-        .filter((name) => name.endsWith(".json"))
-        .sort();
+      wsDirs = fs.readdirSync(path.join(ROUTER_WORKERS_DIR, type), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort((a, b) => Number(a) - Number(b));
     } catch (_) {
-      files = [];
+      wsDirs = [];
     }
-    for (const file of files) {
-      const data = readJSON(path.join(ROUTER_WORKERS_DIR, type, file), null);
-      if (!data || typeof data !== "object" || Array.isArray(data)) continue;
-      const instance = file.slice(0, -5);
-      const instanceEnv = data.env && typeof data.env === "object" && !Array.isArray(data.env) ? data.env : {};
-      workers.push({
-        id: `${type}/${instance}`,
-        type,
-        instance,
-        name: typeof data.name === "string" ? data.name : (template.name || instance),
-        description: typeof data.description === "string" ? data.description : (template.description || ""),
-        command: typeof data.command === "string" && data.command.trim() ? data.command : template.command,
-        args: Array.isArray(data.args) ? data.args.filter((arg) => typeof arg === "string") : (Array.isArray(template.args) ? template.args.slice() : []),
-        env: { ...(template.env || {}), ...instanceEnv },
-        endpoint: typeof data.endpoint === "string" ? data.endpoint : (template.endpoint || ""),
-        host: typeof data.host === "string" ? data.host : (template.host || "127.0.0.1"),
-        bridgePort: Number.isInteger(data.bridgePort) ? data.bridgePort : (template.bridgePort || 0),
-        user: typeof data.user === "string" ? data.user : (template.user || ""),
-        bridgeToken: typeof data.bridgeToken === "string" ? data.bridgeToken : (template.bridgeToken || ""),
-      });
+    for (const ws of wsDirs) {
+      const workspaceId = Number(ws);
+      if (!Number.isSafeInteger(workspaceId)) continue;
+      let files = [];
+      try {
+        files = fs.readdirSync(path.join(ROUTER_WORKERS_DIR, type, ws))
+          .filter((name) => name.endsWith(".json"))
+          .sort((a, b) => Number(a.slice(0, -5)) - Number(b.slice(0, -5)));
+      } catch (_) {
+        files = [];
+      }
+      for (const file of files) {
+        const instance = Number(file.slice(0, -5));
+        if (!Number.isSafeInteger(instance)) continue;
+        const data = readJSON(path.join(ROUTER_WORKERS_DIR, type, ws, file), null);
+        if (!data || typeof data !== "object" || Array.isArray(data)) continue;
+        workers.push(buildInstance(type, workspaceId, instance, data));
+      }
     }
   }
-  return workers.length ? workers : defaultWorkers();
+  return workers;
+}
+
+function findWorker({ workspace_id, instance, type = "codebuddy" } = {}) {
+  const ws = Number(workspace_id);
+  const n = Number(instance);
+  if (!Number.isSafeInteger(ws) || !Number.isSafeInteger(n)) return null;
+  return readWorkersRaw().find((worker) => worker.type === type && worker.workspace_id === ws && worker.instance === n) || null;
+}
+
+function createWorkerInstance({ workspace_id, workspace, type = "codebuddy", name = "", description = "" } = {}) {
+  const ws = Number(workspace_id);
+  if (!Number.isSafeInteger(ws) || ws <= 0) throw new Error("workspace_id must be a positive integer");
+  if (typeof workspace !== "string" || !workspace.trim()) throw new Error("workspace path is required");
+  readWorkerTypeTemplate(type);
+  const existing = readWorkersRaw().filter((worker) => worker.type === type && worker.workspace_id === ws);
+  const instance = existing.reduce((max, worker) => Math.max(max, worker.instance), 0) + 1;
+  const file = instanceFile(type, ws, instance);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const data = { workspace: workspace.trim(), workspace_id: ws, instance };
+  if (name) data.name = name;
+  if (description) data.description = description;
+  fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n", { flag: "wx" });
+  return buildInstance(type, ws, instance, data);
 }
 
 const __exports = {
@@ -423,6 +452,8 @@ const __exports = {
   writeRouterState,
   readWorkerTypeTemplate,
   readWorkersRaw,
+  findWorker,
+  createWorkerInstance,
 };
-export { USER_DIR, SETTINGS_FILE, MCP_FILE, LSP_FILE, PROVIDERS_FILE, PERMISSIONS_FILE, BASH_POLICY_FILE, FS_POLICY_FILE, ROUTER_FILE, ROUTER_WORKERS_DIR, DEFAULT_WORKER_TYPES_DIR, WORKER_DATA_DIR, readBridgeToken, readJSON, writeJSON, readSettings, writeSettings, readMcp, writeMcp, readLsp, writeLsp, readProviders, writeProviders, findProvider, enabledModels, resolveProvider, resolveTarget, resolveDefaultFromProviders, resolveContextWindow, reasoningParamFor, readPermissionFile, writePermissionFile, permissionsSnapshot, readPermissionsRaw, writePermissionsRaw, readBashPolicyRaw, writeBashPolicyRaw, readFsPolicyRaw, writeFsPolicyRaw, readRouterRaw, writeRouterState, readWorkerTypeTemplate, readWorkersRaw };
+export { USER_DIR, SETTINGS_FILE, MCP_FILE, LSP_FILE, PROVIDERS_FILE, PERMISSIONS_FILE, BASH_POLICY_FILE, FS_POLICY_FILE, ROUTER_FILE, ROUTER_WORKERS_DIR, DEFAULT_WORKER_TYPES_DIR, WORKER_DATA_DIR, readBridgeToken, readJSON, writeJSON, readSettings, writeSettings, readMcp, writeMcp, readLsp, writeLsp, readProviders, writeProviders, findProvider, enabledModels, resolveProvider, resolveTarget, resolveDefaultFromProviders, resolveContextWindow, reasoningParamFor, readPermissionFile, writePermissionFile, permissionsSnapshot, readPermissionsRaw, writePermissionsRaw, readBashPolicyRaw, writeBashPolicyRaw, readFsPolicyRaw, writeFsPolicyRaw, readRouterRaw, writeRouterState, readWorkerTypeTemplate, readWorkersRaw, findWorker, createWorkerInstance };
 export default __exports;

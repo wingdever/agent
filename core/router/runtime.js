@@ -9,6 +9,7 @@
 
 import crypto from "node:crypto";
 import { createBridgeClient } from "./bridge-client.js";
+import { createBridgeManager } from "./bridge-manager.js";
 import config from "./../config/index.js";
 import { fallbackReport } from "../../lib/worker-driver/fallback.js";
 import { normalizeCwd, outboundCwd } from "./cwd.js";
@@ -35,14 +36,53 @@ export class RouterRuntime {
     this.active = new Map(); // assignmentId -> { taskId, spec, workerId, instanceName, reported, promise }
     this._starting = new Set(); // taskId currently between guard and active registration
     this._bridges = new Map(); // endpoint -> { client, controller, promise, lastSeq }
-    this._subscribers = new Set(); // page.subscribe listeners for progress/report/chat frames
+    this._healthClients = new Map(); // endpoint -> lightweight client for one-shot health probes
+    this._subscribers = new Set(); // router.subscribe listeners for progress/report/chat frames
     this._chatSessions = new Map(); // sessionId -> { client, workerId }
+    this.bridgeManager = deps.bridgeManager || createBridgeManager();
     this._deps = {
       now: deps.now || (() => new Date()),
       logger: deps.logger || console,
       createBridgeClient: deps.createBridgeClient || createBridgeClient,
+      bridgeManager: this.bridgeManager,
       resumeParent: deps.resumeParent || ((coreRef, ctx) => coreRef.agent.chat(ctx)),
     };
+  }
+
+  hasActiveAssignments(workerId) {
+    for (const record of this.active.values()) {
+      if (workerId == null || record.workerId === workerId) return true;
+    }
+    return false;
+  }
+
+  async bridgeStart() {
+    return this.bridgeManager.start();
+  }
+
+  async bridgeStop() {
+    if (this.hasActiveAssignments(null)) {
+      throw new Error("active assignments exist; cancel them before stopping the bridge");
+    }
+    return this.bridgeManager.stop();
+  }
+
+  // Health probes use their own cached clients: ensureBridge() also starts the
+  // SSE watch loop, which would make an offline worker spam retry warnings just
+  // because the UI asked whether it is online.
+  async bridgeHealth(worker) {
+    const endpoint = worker && worker.endpoint;
+    if (!endpoint) return false;
+    let client = this._healthClients.get(endpoint);
+    if (!client) {
+      client = this._deps.createBridgeClient({
+        endpoint,
+        token: worker.bridgeToken || config.readBridgeToken(),
+        log: () => {},
+      });
+      this._healthClients.set(endpoint, client);
+    }
+    return client.healthStatus();
   }
 
   async ensureBridge(worker) {
@@ -97,15 +137,17 @@ export class RouterRuntime {
     if (typeof prompt !== "string" || !prompt.trim()) {
       throw new Error("router_dispatch requires a non-empty prompt");
     }
-    const pages = this.core.pages;
+    const pages = this.core.routerService;
     if (!pages) throw new Error("router state is unavailable");
     // The agent route is gated by the holder; a human may dispatch regardless
     // of who currently holds the router role.
     if (spec.actor === "agent" && pages.holderOf() !== "agent") {
       throw new Error("router dispatch is paused: human holds the router role");
     }
-    const worker = pages.workerById(spec.workerId);
-    if (!worker) throw new Error("unknown worker: " + (spec.workerId || "default"));
+    const worker = spec.workspace_id != null || spec.instance != null
+      ? pages.workerByKey({ workspace_id: spec.workspace_id, instance: spec.instance })
+      : pages.workerById(spec.workerId);
+    if (!worker) throw new Error("unknown worker instance; create one from a workspace first");
     const cwd = normalizeCwd(spec.cwd);
     const bridge = await this.ensureBridge(worker);
 
@@ -139,6 +181,8 @@ export class RouterRuntime {
       assignmentId: created.assignmentId,
       prompt,
       cwd: payloadCwd,
+      workspace_id: worker.workspace_id,
+      instance: worker.instance,
       sessionKey: record.sessionKey,
       resumeSessionId: null,
     }).catch((err) => {
@@ -158,7 +202,7 @@ export class RouterRuntime {
     }
     const taskId = Number(spec.taskId);
     if (!Number.isSafeInteger(taskId) || taskId <= 0) throw new Error("router_continue requires a valid task_id");
-    const pages = this.core.pages;
+    const pages = this.core.routerService;
     if (!pages) throw new Error("router state is unavailable");
     if (spec.actor === "agent" && pages.holderOf() !== "agent") {
       throw new Error("router dispatch is paused: human holds the router role");
@@ -204,6 +248,8 @@ export class RouterRuntime {
       assignmentId: created.assignmentId,
       prompt,
       cwd: payloadCwd,
+      workspace_id: worker.workspace_id,
+      instance: worker.instance,
       sessionKey,
       resumeSessionId: task.acpSessionId || null,
     }).catch((err) => {
@@ -225,9 +271,9 @@ export class RouterRuntime {
 
     const task = await this.store.run("router.task.get", { taskId: id });
     if (!task) throw new Error(`router task not found: ${id}`);
-    if (task.workerId && this.core.pages) {
+    if (task.workerId && this.core.routerService) {
       try {
-        const worker = this.core.pages.workerById(task.workerId);
+        const worker = this.core.routerService.workerById(task.workerId);
         if (worker) {
           const bridge = await this.ensureBridge(worker);
           await bridge.client.closeTaskSession(`task:${id}`);
@@ -273,17 +319,23 @@ export class RouterRuntime {
   // the agent governance session.
 
   async chatOpen(spec = {}) {
-    const pages = this.core.pages;
+    const pages = this.core.routerService;
     if (!pages) throw new Error("router state is unavailable");
-    const worker = pages.workerById(spec.workerId);
-    if (!worker) throw new Error("unknown worker: " + (spec.workerId || "default"));
+    const worker = pages.workerByKey({ workspace_id: spec.workspace_id, instance: spec.instance });
+    if (!worker) throw new Error("unknown worker instance; create one from a workspace first");
     const cwd = normalizeCwd(spec.cwd);
     const bridge = await this.ensureBridge(worker);
     const payloadCwd = outboundCwd(cwd, { base: spec.defaultCwd || process.cwd() });
-    const opened = await bridge.client.openSession({ cwd: payloadCwd });
+    const opened = await bridge.client.openSession({
+      cwd: payloadCwd,
+      workspace_id: worker.workspace_id,
+      instance: worker.instance,
+    });
     this._chatSessions.set(opened.sessionId, { client: bridge.client, workerId: worker.id });
     return {
       sessionId: opened.sessionId,
+      workspace_id: worker.workspace_id,
+      instance: worker.instance,
       workerId: worker.id,
       cwd: cwd ? { path: opened.cwd || cwd.path, machine: cwd.machine } : null,
     };
@@ -360,7 +412,7 @@ export class RouterRuntime {
   }
 
   async _deliver(record, text) {
-    const pages = this.core.pages;
+    const pages = this.core.routerService;
     if (!pages) return;
     const state = pages.state();
     if (state.router_holder !== "agent") return;

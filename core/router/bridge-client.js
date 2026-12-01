@@ -31,10 +31,10 @@ export function createBridgeClient({
     return body;
   }
 
-  async function postAssignment({ assignmentId, prompt, cwd, sessionKey = null, resumeSessionId = null }) {
+  async function postAssignment({ assignmentId, prompt, cwd, workspace_id, instance, sessionKey = null, resumeSessionId = null }) {
     return request("/assignments", {
       method: "POST",
-      body: JSON.stringify({ assignmentId, prompt, cwd, sessionKey, resumeSessionId }),
+      body: JSON.stringify({ assignmentId, prompt, cwd, workspace_id, instance, sessionKey, resumeSessionId }),
     });
   }
 
@@ -46,10 +46,25 @@ export function createBridgeClient({
     return request("/health");
   }
 
-  async function openSession({ cwd } = {}) {
+  // One-shot online check for the router UI. It uses the same bearer token as
+  // the other routes but never opens the SSE stream, so probing a worker does
+  // not start a report subscription. Transport and auth failures both mean
+  // offline; callers only need a boolean.
+  async function healthStatus({ timeoutMs = 1500, signal } = {}) {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    try {
+      await request("/health", { signal: combined });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function openSession({ cwd, workspace_id, instance } = {}) {
     return request("/sessions", {
       method: "POST",
-      body: JSON.stringify({ cwd }),
+      body: JSON.stringify({ cwd, workspace_id, instance }),
     });
   }
 
@@ -114,6 +129,7 @@ export function createBridgeClient({
     postAssignment,
     cancel,
     health,
+    healthStatus,
     subscribe,
     openSession,
     promptSession,

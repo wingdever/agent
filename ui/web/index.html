@@ -49,7 +49,7 @@
       <div class="sidebar-nav-group" data-name="sidebar-nav-group">
         <div class="sidebar-nav-title" data-name="sidebar-nav-title">配置</div>
         <button class="view-btn control-view-btn" data-view="control" data-name="control-view-btn">🎛 控制面</button>
-        <button class="view-btn route-view-btn" data-view="page" data-name="route-view-btn">🚦 路由</button>
+        <button class="view-btn route-view-btn" data-view="router" data-name="route-view-btn">🚦 路由</button>
         <button class="view-btn channels-view-btn" data-view="channels" data-name="channels-view-btn">🔌 通道</button>
         <button class="permissions-btn" id="permissionsBtn" data-view="permissions" data-name="permissions-btn">🔐 权限</button>
         <button class="settings-btn" id="settingsBtn" data-view="settings" data-name="settings-btn">⚙ 设置</button>
@@ -167,14 +167,26 @@
         </div>
       </div>
 
-      <!-- page-page: 路由治理页。顶部显示 holder 与接管按钮，中部派工，下面按需要人优先列出 Task。 -->
-      <div class="route-page" id="routePage" data-view="page" data-name="route-page" hidden>
+      <!-- router-page: 路由治理页。顶部显示 holder 与接管按钮，中部派工，下面按需要人优先列出 Task。 -->
+      <div class="route-page" id="routePage" data-view="router" data-name="route-page" hidden>
         <div class="route-governance" data-name="route-governance">
           <span class="route-page-title" id="routePageTitle" data-name="route-page-title">路由</span>
           <span class="route-holder" id="routeHolder" data-name="route-holder">router_holder: —</span>
           <button class="route-holder-btn" id="routeHolderBtn" data-name="route-holder-btn">接管</button>
         </div>
         <div class="route-pause-notice" id="routePauseNotice" data-name="route-pause-notice" hidden>agent 治理会话已暂停，worker 仍在执行</div>
+        <div class="route-bridge-panel" id="routeBridgePanel" data-name="route-bridge-panel">
+          <div class="route-bridge-title" data-name="route-bridge-title">CodeBuddy 网桥</div>
+          <div class="route-bridge-list" id="routeBridgeList" data-name="route-bridge-list"></div>
+          <div class="route-bridge-create" data-name="route-bridge-create">
+            <select class="route-bridge-workspace" id="routeBridgeWorkspace" data-name="route-bridge-workspace"></select>
+            <button class="route-bridge-create-btn" id="routeBridgeCreate" type="button" data-name="route-bridge-create-btn">从工作区新建实例</button>
+          </div>
+        </div>
+        <div class="route-worker-head" data-name="route-worker-head">
+          <span class="route-worker-head-title" data-name="route-worker-head-title">worker 状态</span>
+          <button class="route-refresh-workers" id="routeRefreshWorkers" data-name="route-refresh-workers">刷新状态</button>
+        </div>
         <div class="route-worker-list" id="routeWorkerList" data-name="route-worker-list"></div>
         <form class="route-dispatch-form" id="routeDispatchForm" data-name="route-dispatch-form">
           <input class="route-description" id="routeDescription" data-name="route-description" placeholder="任务描述（3–5 个词）" required>

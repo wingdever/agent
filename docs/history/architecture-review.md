@@ -548,7 +548,7 @@ stray tool_call 不执行、`AgentRuntime.chat` 路由、linear 退出生产选�
   只有在落库成功后才标记 `reported`。
 - SSE 帧处理失败不再被吞掉：`bridge-client` 让 `onFrame` 抛错回到订阅循环，
   router 从最后确认的 `seq` 重连并重放 Report。
-- `page.workers` 不再下发 `bridgeToken`；token 只经主进程的 `workerById()` 读取。
+- `router.workers` 不再下发 `bridgeToken`；token 只经主进程的 `workerById()` 读取。
 - Router 三张工作表的 SQL 全部移入 `repositories/router.js`，经
   `store.run("router.*")` 调用。
 - bridge 侧的 `report-server` / `acp-client` / `chat-session` 从 `core/router`
@@ -594,7 +594,7 @@ stray tool_call 不执行、`AgentRuntime.chat` 路由、linear 退出生产选�
   `assignment:<assignmentId>`，仍按 one-shot 语义在完成后关闭。
 - Router 用 `task:<taskId>` 作为 sessionKey。`router_dispatch` 创建 Task 与
   第一条 Assignment；`router_continue` 在同一 Task 下追加 Assignment；
-  `router_close` / `page.task_close` 才把 Task 置为 `ended`。
+  `router_close` / `router.task_close` 才把 Task 置为 `ended`。
 - Report 只结束 Assignment，不再自动结束 Task。Report 携带
   `acpSessionId`，Router 写入 `router_assignments.acp_session_id`，可在 UI
   和后续 continuation 中看到实际会话。
@@ -608,7 +608,7 @@ stray tool_call 不执行、`AgentRuntime.chat` 路由、linear 退出生产选�
 - prompt 超时或传输失败会把 ACP handle 标记为 unhealthy 并关闭，下一次
   continuation 自动新建会话；不沿用状态不确定的 session。
 - 网桥报告历史增加 `resumed` / `session_replaced`，SSE 重放也保留这两个
-  事实。`page.tasks` 附带每个 Task 的 Assignment 时间线，UI 展开可看到
+  事实。`router.tasks` 附带每个 Task 的 Assignment 时间线，UI 展开可看到
   每一轮报告与会话 id。
 - 验证边界：fake ACP 已覆盖同 session 多轮、`session/load` 恢复、prompt
   故障后 unhealthy；真实 CodeBuddy 仍卡在登录，真实模型回合与真实

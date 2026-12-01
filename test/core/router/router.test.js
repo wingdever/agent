@@ -6,7 +6,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createStore } from "../../../core/storage/store.js";
-import { PageService, RouterRuntime } from "../../../core/router/index.js";
+import { RouterService, RouterRuntime } from "../../../core/router/index.js";
+import { createBridgeManager } from "../../../core/router/bridge-manager.js";
 import { loadTools } from "../../../core/tools/registry.js";
 import { createToolGrants } from "../../../core/capabilities.js";
 import routerDispatchTool from "../../../tools/router/dispatch/run.js";
@@ -20,11 +21,11 @@ async function fixture(holder = "agent") {
   await store._insertRow("sessions", ["id", "workspace_id", "name"], [1, 1, "governance"]);
   let state = { router_holder: holder, governance_session_id: 1 };
   const workers = [{
-    id: "codebuddy/default", type: "codebuddy", instance: "default", name: "CodeBuddy",
+    id: "codebuddy:1:1", type: "codebuddy", workspace_id: 1, instance: 1, workspace: dir, name: "CodeBuddy #1",
     description: "test worker", command: "codebuddy", args: ["--acp"], endpoint: "http://bridge.test",
   }];
   const core = { store, agent: { get: () => null } };
-  core.pages = new PageService(core, {
+  core.routerService = new RouterService(core, {
     readRouter: () => ({ ...state }),
     writeRouter: (patch) => { state = { ...state, ...(patch || {}) }; return { ...state }; },
     readWorkers: () => workers,
@@ -66,6 +67,7 @@ function bridgeFactory(reportFor, posted) {
 function makeRuntime(core, createBridgeClient, overrides = {}) {
   return new RouterRuntime(core, {
     createBridgeClient,
+    ...(overrides.bridgeManager ? { bridgeManager: overrides.bridgeManager } : {}),
     resumeParent: overrides.resumeParent || (async () => ({ content: "" })),
     logger: { warn: () => {}, info: () => {} },
   });
@@ -119,7 +121,7 @@ test("dispatch posts to the bridge and settles the report from SSE", async () =>
       defaultCwd: dir,
       onEvent: (event) => events.push(event),
     });
-    assert.equal(started.worker, "codebuddy/default-1");
+    assert.equal(started.worker, "codebuddy:1:1-1");
     await runtime.drain();
 
     const task = await store.db.prepare("SELECT * FROM router_tasks WHERE id=1").get();
@@ -219,7 +221,8 @@ test("chat sessions are independent of the holder and of task delegation", async
   const runtime = makeRuntime(core, bridgeFactory(null, posted));
   try {
     const opened = await runtime.chatOpen({
-      workerId: "codebuddy/default",
+      workspace_id: 1,
+      instance: 1,
       cwd: { path: dir, machine: "host" },
     });
     assert.equal(opened.sessionId, "chat-42");
@@ -362,6 +365,44 @@ test("cwd host resolves locally, remote stays worker-relative", async () => {
 
     const task = await store.db.prepare("SELECT cwd_path, cwd_machine FROM router_tasks WHERE id=2").get();
     assert.deepEqual(task, { cwd_path: "work", cwd_machine: "remote" });
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test("bridge manager controls the single codebuddy unit", async () => {
+  const calls = [];
+  const manager = createBridgeManager({
+    runSystemctl: async (args) => { calls.push(args); return { code: 0, stderr: "" }; },
+  });
+  assert.equal(manager.unit, "agent-bridge.service");
+  await manager.start();
+  await manager.stop();
+  assert.deepEqual(calls, [
+    ["start", "agent-bridge.service"],
+    ["stop", "agent-bridge.service"],
+  ]);
+
+  const failing = createBridgeManager({
+    runSystemctl: async () => ({ code: 5, stderr: "Unit not found" }),
+  });
+  await assert.rejects(() => failing.start(), /Unit not found/);
+});
+
+test("bridge stop refuses while any worker has active assignments", async () => {
+  const { core } = await fixture();
+  const calls = [];
+  const runtime = makeRuntime(core, bridgeFactory(null, []), {
+    bridgeManager: createBridgeManager({
+      runSystemctl: async (args) => { calls.push(args); return { code: 0 }; },
+    }),
+  });
+  try {
+    await runtime.bridgeStop();
+    assert.deepEqual(calls, [["stop", "agent-bridge.service"]]);
+    runtime.active.set(1, { workerId: "codebuddy:1:1" });
+    await assert.rejects(() => runtime.bridgeStop(), /active assignments/);
+    assert.equal(calls.length, 1, "a refused stop never reaches systemctl");
   } finally {
     await runtime.dispose();
   }

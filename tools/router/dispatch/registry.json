@@ -30,9 +30,13 @@
         ],
         "additionalProperties": false
       },
-      "worker_id": {
-        "type": "string",
-        "description": "Id of the worker to dispatch to, from page.workers. Omitted uses the default worker."
+      "workspace_id": {
+        "type": "number",
+        "description": "Workspace id of the worker instance, from router.workers. Omitted uses the only instance when there is just one."
+      },
+      "instance": {
+        "type": "number",
+        "description": "Instance number inside that workspace, from router.workers. Required when more than one instance exists."
       },
       "description": {
         "type": "string",

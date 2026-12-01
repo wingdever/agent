@@ -14,7 +14,7 @@ import { ControlPlane, actorForAgent } from "../../../core/control-plane/index.j
 import defineAgentCommands from "../../../core/rpc/handlers/agents.js";
 import defineChannelCommands from "../../../core/rpc/handlers/channels.js";
 import defineConfigCommands from "../../../core/rpc/handlers/config.js";
-import definePageCommands from "../../../core/rpc/handlers/page.js";
+import defineRouterCommands from "../../../core/rpc/handlers/router.js";
 
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "control-g4-"));
@@ -45,17 +45,18 @@ function fixture() {
   };
   const tasks = [];
   const router = {
-    dispatch: async ({ workerId, description, prompt }) => {
-      const task = { taskId: "task-1", assignmentId: "asg-1", worker: workerId || "w1", description, prompt };
+    dispatch: async ({ workspace_id, instance, description, prompt }) => {
+      const worker = `codebuddy:${workspace_id}:${instance}`;
+      const task = { taskId: "task-1", assignmentId: "asg-1", worker, description, prompt };
       tasks.push(task);
       return task;
     },
   };
-  const pages = {
+  const routerService = {
     tasksOf: () => tasks,
     listWorkers: () => [{ id: "w1", status: "idle" }],
   };
-  const core = { config, capabilities: { channels: manager }, router, pages };
+  const core = { config, capabilities: { channels: manager }, router, routerService };
   return { dir, agentsDir, assetsDir, baseDir, baseAssetsDir, channelsFile, core, tasks };
 }
 
@@ -71,7 +72,7 @@ function build(fx) {
   });
   defineChannelCommands(rpc, { channelsFile: fx.channelsFile, agentsDir: fx.agentsDir });
   defineConfigCommands(rpc);
-  definePageCommands(rpc);
+  defineRouterCommands(rpc);
   const control = new ControlPlane({ core: fx.core, rpc });
   fx.core.controlPlane = control;
   return control;
@@ -108,12 +109,12 @@ test("main Agent runs profile, channel, model, permissions and Task through one 
     await run("config.permissions.upsert", { payload: { defaultPolicy: "ask" } });
     assert.equal((await control.invoke("config.permissions.get", {}, { actor: main })).defaultPolicy, "ask");
 
-    const started = await run("page.dispatch", {
-      worker_id: "w1", description: "G4 task", prompt: "write the report",
+    const started = await run("router.task_dispatch", {
+      workspace_id: 1, instance: 1, description: "G4 task", prompt: "write the report",
     });
     assert.equal(started.taskId, "task-1");
 
-    const listed = await control.invoke("page.tasks", {}, { actor: main });
+    const listed = await control.invoke("router.tasks", {}, { actor: main });
     assert.equal(listed.length, 1);
     assert.equal(listed[0].description, "G4 task");
   } finally {

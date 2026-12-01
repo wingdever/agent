@@ -149,7 +149,7 @@ core/control-plane/
 | `config` | 8 | `config.get`、providers/permissions 的 `get` | `config.set`、`providers.upsert`、`permissions.*.upsert` | 读 + `config.set`；权限写入首轮不暴露，CP-4 后仅 main 可调用 |
 | `catalog` | 10 | 模型/技能/工具/循环/文件读取 | `loops.upsert` | 读；loops 写入暂不暴露 |
 | `flow` | 8 | `flow.list/get/validate/nodeTypes/runs` | `flow.save/delete/run` | 读 + save/run，delete 需确认 |
-| `page` | 14 | `page.state/tasks/workers` | `dispatch/continue/cancel/task_close/chat_*` | 读 + dispatch/continue；close 需确认 |
+| `router` | 17 | `router.state/tasks/workers` | `task_dispatch/task_continue/cancel/task_close/chat_*`、`bridge_start/bridge_stop/instance_create` | 读 + dispatch/continue；close 与 bridge_* 需确认 |
 | `goal` | 6 | `goal.get` | `create/edit/pause/resume/clear` | 复用现有 goal 工具，不重复包装 |
 | `interactions` | 6 | — | 审批、提问、计划审阅的应答 | **永不暴露**，只能 UI/用户 |
 | `turn` | 4 | `turn.state/list` | `turn.pause/resume` | 只读；控制不暴露 |
@@ -168,11 +168,12 @@ core/control-plane/
 - `agent.delete`
 - `config.permissions.*.upsert`（CP-4 后 main 例外）
 - `channel.stop`
-- `page.task_close`
+- `router.task_close`
+- `router.bridge_stop`
 - `flow.delete`
 - `turn.pause/resume`
 - `interactions.*`
-- `page.set_holder`
+- `router.set_holder`
 
 `schedule_*` 已经是独立工具面能力，首版不重复包装成控制面命令；G4 可以直接复用，后续需要统一审计时再把工具调用纳入控制面事件。
 
@@ -203,7 +204,7 @@ actor 由传输层或工具权限面注入，**绝不从 params 读取**。如�
 - `config.write`：普通配置与 provider；
 - `permissions.admin`：权限策略写入；
 - `flow.write`：Flow 保存与运行；
-- `page.write`：Task 派发、继续、关闭；
+- `router.write`：Task 派发、继续、关闭；
 - `turn.control`：暂停/恢复；
 - `interaction.respond`：审批与提问应答，仅 UI。
 

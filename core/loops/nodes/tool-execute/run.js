@@ -86,7 +86,7 @@ export default async function run(input, ctx) {
     } : {};
 
     const routerDispatch = (a) => {
-      if (!services.router || !services.pages) {
+      if (!services.router || !services.routerService) {
         throw new Error("router service is unavailable");
       }
       return services.router.dispatch({
@@ -100,7 +100,7 @@ export default async function run(input, ctx) {
     };
 
     const routerContinue = (a) => {
-      if (!services.router || !services.pages) {
+      if (!services.router || !services.routerService) {
         throw new Error("router service is unavailable");
       }
       return services.router.continueTask({

@@ -9,7 +9,7 @@ import config from "./../config/index.js";
 
 const HOLDERS = new Set(["agent", "human"]);
 
-export class PageService {
+export class RouterService {
   constructor(core, deps = {}) {
     this.core = core;
     this.store = core.store;
@@ -23,7 +23,9 @@ export class PageService {
     return this._readWorkers().map((worker) => ({
       id: worker.id,
       type: worker.type,
-      instance: worker.instance,
+      workspace_id: Number(worker.workspace_id || 0),
+      instance: Number(worker.instance || 0),
+      workspace: worker.workspace || "",
       name: worker.name,
       description: worker.description,
       command: worker.command,
@@ -36,10 +38,13 @@ export class PageService {
     }));
   }
 
-  // The public RPC surface never carries the bridge bearer token. The router
-  // still reads it through workerById(), which stays inside the main process.
-  listWorkers() {
-    return this._workers().map(({ bridgeToken, ...worker }) => worker);
+  // The public RPC surface never carries the bridge bearer token. It is used
+  // here only for the one-shot health probe, which stays inside the main process.
+  async listWorkers() {
+    return Promise.all(this._workers().map(async ({ bridgeToken, ...worker }) => ({
+      ...worker,
+      bridge: { online: await this.core.router.bridgeHealth({ ...worker, bridgeToken }) },
+    })));
   }
 
   workerById(workerId) {
@@ -48,6 +53,19 @@ export class PageService {
     if (workerId == null) return workers[0];
     const wanted = String(workerId);
     return workers.find((worker) => worker.id === wanted || worker.instance === wanted) || null;
+  }
+
+  // Instances are numbered within a workspace, so callers address one with
+  // the pair (workspace_id, instance) rather than a global id.
+  workerByKey({ workspace_id, instance, type = "codebuddy" } = {}) {
+    const ws = Number(workspace_id);
+    const n = Number(instance);
+    if (!Number.isSafeInteger(ws) || !Number.isSafeInteger(n)) return null;
+    return this._workers().find((worker) => worker.type === type && worker.workspace_id === ws && worker.instance === n) || null;
+  }
+
+  createInstance(spec = {}) {
+    return config.createWorkerInstance(spec);
   }
 
   state() {
@@ -130,6 +148,6 @@ export class PageService {
   }
 }
 
-const __exports = { PageService, HOLDERS };
+const __exports = { RouterService, HOLDERS };
 export { HOLDERS };
 export default __exports;

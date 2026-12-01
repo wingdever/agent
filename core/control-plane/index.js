@@ -37,7 +37,7 @@ export const MAIN_AGENT_SCOPES = Object.freeze([
   "config.write",
   "permissions.admin",
   "flow.write",
-  "page.write",
+  "router.write",
   "goal.write",
 ]);
 

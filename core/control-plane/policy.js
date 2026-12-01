@@ -206,51 +206,70 @@ export const COMMAND_POLICIES = {
     confirmation: "explicit",
   }),
 
-  // ---- pages / sessions / tasks ----
-  "page.state": agentRead("page.state", { summary: "读取 Page 当前状态" }),
-  "page.bind_session": uiOnly("page.bind_session", {
-    summary: "把 Page 绑定到一个会话",
-    scopes: ["page.write"],
+  // ---- router / sessions / tasks ----
+  "router.state": agentRead("router.state", { summary: "读取 Router 当前状态" }),
+  "router.bind_session": uiOnly("router.bind_session", {
+    summary: "把 Router 绑定到一个会话",
+    scopes: ["router.write"],
     confirmation: "explicit",
   }),
-  "page.set_holder": uiOnly("page.set_holder", {
-    summary: "设置 Page holder",
+  "router.set_holder": uiOnly("router.set_holder", {
+    summary: "设置 Router holder",
     kind: "destructive",
-    scopes: ["page.write"],
+    scopes: ["router.write"],
     confirmation: "explicit",
     audit: { mode: "full" },
   }),
-  "page.workers": agentRead("page.workers", { summary: "列出 Page worker" }),
-  "page.tasks": agentRead("page.tasks", { summary: "列出 Page Task" }),
-  "page.subscribe": read("page.subscribe", { summary: "订阅 Page 事件", expose: { ui: true, agent: false, remote: false } }),
-  "page.cancel": uiOnly("page.cancel", {
-    summary: "取消当前 Page 工作",
+  "router.workers": agentRead("router.workers", { summary: "列出 Router worker" }),
+  "router.tasks": agentRead("router.tasks", { summary: "列出 Router Task" }),
+  "router.subscribe": read("router.subscribe", { summary: "订阅 Router 事件", expose: { ui: true, agent: false, remote: false } }),
+  "router.cancel": uiOnly("router.cancel", {
+    summary: "取消当前 Router 工作",
     kind: "destructive",
-    scopes: ["page.write"],
+    scopes: ["router.write"],
     confirmation: "explicit",
     audit: { mode: "full" },
   }),
-  "page.chat_open": uiOnly("page.chat_open", { summary: "打开 Page 聊天", scopes: ["page.write"], confirmation: "none" }),
-  "page.chat_prompt": uiOnly("page.chat_prompt", { summary: "向 Page 聊天发送输入", scopes: ["page.write"], confirmation: "none" }),
-  "page.chat_close": uiOnly("page.chat_close", { summary: "关闭 Page 聊天", scopes: ["page.write"], confirmation: "none" }),
-  "page.continue": agentWrite("page.continue", {
+  "router.chat_open": uiOnly("router.chat_open", { summary: "打开 Router 聊天", scopes: ["router.write"], confirmation: "none" }),
+  "router.chat_prompt": uiOnly("router.chat_prompt", { summary: "向 Router 聊天发送输入", scopes: ["router.write"], confirmation: "none" }),
+  "router.chat_close": uiOnly("router.chat_close", { summary: "关闭 Router 聊天", scopes: ["router.write"], confirmation: "none" }),
+  "router.task_continue": agentWrite("router.task_continue", {
     summary: "继续一个 Task",
-    scopes: ["page.write"],
+    scopes: ["router.write"],
     confirmation: "explicit",
   }),
-  "page.task_close": write("page.task_close", {
+  "router.task_close": write("router.task_close", {
     summary: "结束一个 Task",
     kind: "destructive",
-    scopes: ["page.write"],
+    scopes: ["router.write"],
     confirmation: "explicit",
     expose: { ui: true, agent: false, remote: false },
     audit: { mode: "full" },
   }),
-  "page.review": uiOnly("page.review", { summary: "提交 Page 审阅结果", scopes: ["page.write"], confirmation: "none" }),
-  "page.dispatch": agentWrite("page.dispatch", {
-    summary: "向 Page 派发 Task",
-    scopes: ["page.write"],
+  "router.review": uiOnly("router.review", { summary: "提交 Router 审阅结果", scopes: ["router.write"], confirmation: "none" }),
+  "router.task_dispatch": agentWrite("router.task_dispatch", {
+    summary: "向 Router 派发 Task",
+    scopes: ["router.write"],
     confirmation: "explicit",
+  }),
+  "router.bridge_start": uiOnly("router.bridge_start", {
+    summary: "启动 worker 网桥",
+    kind: "destructive",
+    scopes: ["router.write"],
+    confirmation: "explicit",
+    audit: { mode: "full" },
+  }),
+  "router.bridge_stop": uiOnly("router.bridge_stop", {
+    summary: "停止 worker 网桥",
+    kind: "destructive",
+    scopes: ["router.write"],
+    confirmation: "explicit",
+    audit: { mode: "full" },
+  }),
+  "router.instance_create": uiOnly("router.instance_create", {
+    summary: "从工作区创建 worker 实例",
+    scopes: ["router.write"],
+    confirmation: "none",
   }),
 
   // ---- goals (existing goal tools remain the primary agent surface) ----

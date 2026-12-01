@@ -1,7 +1,7 @@
 "use strict";
 
 // Governance surface for the single interaction area. human and agent share
-// one router role; page.tasks/dispatch/review operate on the one area, and
+// one router role; router.tasks/task_dispatch/review operate on the one area, and
 // set_holder hands the role over. No create/list: the area always exists.
 
 const anyId = { oneOf: [{ type: "string" }, { type: "number" }] };
@@ -39,7 +39,8 @@ const dispatch = {
     description: { type: "string" },
     prompt: { type: "string" },
     cwd: cwdDescriptor,
-    worker_id: { type: "string" },
+    workspace_id: { type: "number" },
+    instance: { type: "number" },
   },
   required: ["description", "prompt"],
   additionalProperties: false,
@@ -73,7 +74,7 @@ const review = {
   additionalProperties: false,
 };
 
-const pageCancel = {
+const routerCancel = {
   type: "object",
   properties: { assignment_id: anyId },
   required: ["assignment_id"],
@@ -82,7 +83,22 @@ const pageCancel = {
 
 const chatOpen = {
   type: "object",
-  properties: { worker_id: { type: "string" }, cwd: cwdDescriptor },
+  properties: {
+    workspace_id: { type: "number" },
+    instance: { type: "number" },
+    cwd: cwdDescriptor,
+  },
+  required: ["workspace_id", "instance"],
+  additionalProperties: false,
+};
+
+const instanceCreate = {
+  type: "object",
+  properties: {
+    workspace_id: { type: "number" },
+    workspace: { type: "string" },
+  },
+  required: ["workspace_id", "workspace"],
   additionalProperties: false,
 };
 
@@ -100,39 +116,39 @@ const chatClose = {
   additionalProperties: false,
 };
 
-export default function definePageCommands(rpc) {
+export default function defineRouterCommands(rpc) {
   rpc.define({
-    name: "page.state",
-    handler: async (core) => core.pages.view(),
+    name: "router.state",
+    handler: async (core) => core.routerService.view(),
   });
 
   rpc.define({
-    name: "page.bind_session",
+    name: "router.bind_session",
     params: sessionBind,
-    handler: async (core, params) => core.pages.bindSession(params.session_id),
+    handler: async (core, params) => core.routerService.bindSession(params.session_id),
   });
 
   rpc.define({
-    name: "page.set_holder",
+    name: "router.set_holder",
     params: holderSet,
     handler: async (core, params) => {
-      if (params.session_id != null) core.pages.bindSession(params.session_id);
-      return core.pages.setHolder(params.holder);
+      if (params.session_id != null) core.routerService.bindSession(params.session_id);
+      return core.routerService.setHolder(params.holder);
     },
   });
 
   rpc.define({
-    name: "page.workers",
-    handler: async (core) => core.pages.listWorkers(),
+    name: "router.workers",
+    handler: async (core) => core.routerService.listWorkers(),
   });
 
   rpc.define({
-    name: "page.tasks",
-    handler: async (core) => core.pages.tasksOf(),
+    name: "router.tasks",
+    handler: async (core) => core.routerService.tasksOf(),
   });
 
   rpc.define({
-    name: "page.subscribe",
+    name: "router.subscribe",
     streaming: true,
     handler: (core, value, { onEvent, onCancel }) => new Promise((resolve) => {
       let off = () => {};
@@ -152,54 +168,59 @@ export default function definePageCommands(rpc) {
   });
 
   rpc.define({
-    name: "page.cancel",
-    params: pageCancel,
+    name: "router.cancel",
+    params: routerCancel,
     handler: async (core, params) => core.router.cancel(params.assignment_id),
   });
 
   rpc.define({
-    name: "page.chat_open",
+    name: "router.chat_open",
     params: chatOpen,
-    handler: async (core, params) => core.router.chatOpen({ workerId: params.worker_id, cwd: params.cwd }),
+    handler: async (core, params) => core.router.chatOpen({
+      workspace_id: params.workspace_id,
+      instance: params.instance,
+      cwd: params.cwd,
+    }),
   });
 
   rpc.define({
-    name: "page.chat_prompt",
+    name: "router.chat_prompt",
     params: chatPrompt,
     handler: async (core, params) => core.router.chatPrompt(params.session_id, params.text),
   });
 
   rpc.define({
-    name: "page.chat_close",
+    name: "router.chat_close",
     params: chatClose,
     handler: async (core, params) => core.router.chatClose(params.session_id),
   });
 
   rpc.define({
-    name: "page.continue",
+    name: "router.task_continue",
     params: continueTask,
-    handler: async (core, params) => core.pages.continueTask(params.task_id, params.prompt, params.description),
+    handler: async (core, params) => core.routerService.continueTask(params.task_id, params.prompt, params.description),
   });
 
   rpc.define({
-    name: "page.task_close",
+    name: "router.task_close",
     params: taskClose,
-    handler: async (core, params) => core.pages.closeTask(params.task_id),
+    handler: async (core, params) => core.routerService.closeTask(params.task_id),
   });
 
   rpc.define({
-    name: "page.review",
+    name: "router.review",
     params: review,
-    handler: async (core, params) => core.pages.review(params.report_id, params.reviewed_by),
+    handler: async (core, params) => core.routerService.review(params.report_id, params.reviewed_by),
   });
 
   rpc.define({
-    name: "page.dispatch",
+    name: "router.task_dispatch",
     params: dispatch,
     handler: async (core, params, { onEvent = () => {} } = {}) => {
       const started = await core.router.dispatch({
         actor: "human",
-        workerId: params.worker_id,
+        workspace_id: params.workspace_id,
+        instance: params.instance,
         description: params.description,
         prompt: params.prompt,
         cwd: params.cwd,
@@ -211,5 +232,24 @@ export default function definePageCommands(rpc) {
         worker: started.worker,
       };
     },
+  });
+
+  rpc.define({
+    name: "router.instance_create",
+    params: instanceCreate,
+    handler: async (core, params) => core.routerService.createInstance({
+      workspace_id: params.workspace_id,
+      workspace: params.workspace,
+    }),
+  });
+
+  rpc.define({
+    name: "router.bridge_start",
+    handler: async (core) => core.router.bridgeStart(),
+  });
+
+  rpc.define({
+    name: "router.bridge_stop",
+    handler: async (core) => core.router.bridgeStop(),
   });
 }

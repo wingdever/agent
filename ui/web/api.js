@@ -91,14 +91,21 @@
   // Management commands may return a server-issued challenge instead of
   // executing. Keep the confirmation out of feature code: every caller gets the
   // final result, and only this adapter knows how to consume a challenge.
-  function confirmControl(result) {
+  function confirmationMessage(result) {
     var preview = result.preview || {};
     var body = JSON.stringify(preview.params || preview, null, 2);
-    var message = "执行管理命令 " + (result.command || "") + "？\n\n" + body;
-    if (typeof window.controlConfirm === "function") {
-      return Promise.resolve(window.controlConfirm(result));
-    }
-    return Promise.resolve(window.confirm(message));
+    return "执行管理命令 " + (result.command || "") + "？\n\n" + body;
+  }
+
+  // 管理命令确认走页面内 modal：window.confirm 在 Electron 下会弹原生 GTK 对话框，
+  // 其销毁时 Chromium/GTK 会打出 GLib-GObject "has no handler with id" 告警。
+  // api.js 在 state.js 之前加载，uiConfirm 必须调用时再取，不能在此缓存。
+  window.controlConfirm = function controlConfirm(result) {
+    return window.App.uiConfirm(confirmationMessage(result));
+  };
+
+  function confirmControl(result) {
+    return Promise.resolve(window.controlConfirm(result));
   }
 
   function callWithControlConfirm(fn, params, onEvent) {

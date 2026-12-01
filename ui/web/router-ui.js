@@ -1,19 +1,23 @@
 "use strict";
 
-// route-page: 单 page 的治理视图。human 与 agent 共用一份 Task/Assignment/Report，
+// route-page: router 域的治理视图。human 与 agent 共用一份 Task/Assignment/Report，
 // router_holder 决定 agent 治理会话是否收发消息。有进行中工作时轮询刷新，
 // 全部收尾后停止；派工、接管与验收后立即刷新。
 
 (function () {
   var App = (window.App = window.App || {});
 
-  App.initPageUI = function initPageUI() {
+  App.initRouterUI = function initRouterUI() {
     var root = document.getElementById("routePage");
     var titleEl = document.getElementById("routePageTitle");
     var holderEl = document.getElementById("routeHolder");
     var holderBtn = document.getElementById("routeHolderBtn");
     var noticeEl = document.getElementById("routePauseNotice");
+    var bridgeListEl = document.getElementById("routeBridgeList");
+    var bridgeWorkspaceEl = document.getElementById("routeBridgeWorkspace");
+    var bridgeCreateBtn = document.getElementById("routeBridgeCreate");
     var workerListEl = document.getElementById("routeWorkerList");
+    var refreshWorkersBtn = document.getElementById("routeRefreshWorkers");
     var workerSelectEl = document.getElementById("routeWorkerSelect");
     var form = document.getElementById("routeDispatchForm");
     var descriptionEl = document.getElementById("routeDescription");
@@ -30,14 +34,14 @@
     var chatSendBtn = chatForm && chatForm.querySelector(".route-chat-send");
 
     if (!root || !listEl || !form) {
-      App.pageUI = { onViewChange: function () {}, refresh: function () {} };
+      App.routerUI = { onViewChange: function () {}, refresh: function () {} };
       return;
     }
 
     var state = {
       area: null, workers: [], tasks: [], progress: {}, refreshing: false,
       timer: null, expanded: {}, stream: null, streamCancel: null,
-      chatSessionId: null, chatMessages: [],
+      chatSessionId: null, chatMessages: [], bridgeStarting: {}, workspaces: [],
     };
 
     function el(tag, cls, text, name) {
@@ -66,6 +70,102 @@
       if (!cwdMachineEl) return;
       var worker = state.workers.filter(function (item) { return item.id === workerSelectEl.value; })[0];
       if (worker) cwdMachineEl.value = workerMachine(worker);
+    }
+
+    function workerOnline(workerId) {
+      var worker = state.workers.filter(function (item) { return item.id === workerId; })[0];
+      return !!(worker && worker.bridge && worker.bridge.online);
+    }
+
+    function startCommand(worker) {
+      return "node worker-bridge.js --worker " + (worker && worker.id ? worker.id : "<worker-id>");
+    }
+
+    // Offline workers cannot take dispatches or chat sessions. Keep controls
+    // usable while the worker catalog is still empty.
+    function syncWorkerAvailability() {
+      var dispatchBtn = form.querySelector(".route-dispatch-btn");
+      var hasWorkers = state.workers.length > 0;
+      if (dispatchBtn) dispatchBtn.disabled = hasWorkers && !workerOnline(workerSelectEl.value);
+      if (chatOpenBtn && !state.chatSessionId) {
+        chatOpenBtn.disabled = hasWorkers && !workerOnline(chatWorkerEl && chatWorkerEl.value);
+      }
+    }
+
+    function anyActiveAssignments() {
+      return state.tasks.some(function (row) { return groupOf(row) === "working"; });
+    }
+
+    function renderBridgePanel() {
+      if (!bridgeListEl) return;
+      bridgeListEl.innerHTML = "";
+      var online = state.workers.some(function (worker) { return worker.bridge && worker.bridge.online; });
+      var row = el("div", "route-bridge-row", null, "route-bridge-row");
+      row.appendChild(el("span", "route-bridge-name", "CodeBuddy 网桥", "route-bridge-name"));
+      row.appendChild(el("span", "route-worker-status" + (online ? " online" : " offline"), online ? "在线" : "离线", "route-bridge-status"));
+
+      var startBtn = el("button", "route-bridge-start", "启动", "route-bridge-start");
+      startBtn.type = "button";
+      startBtn.disabled = online;
+      startBtn.addEventListener("click", startBridge);
+      row.appendChild(startBtn);
+
+      var active = anyActiveAssignments();
+      var stopBtn = el("button", "route-bridge-stop", "停止", "route-bridge-stop");
+      stopBtn.type = "button";
+      stopBtn.disabled = !online || active;
+      stopBtn.title = active ? "有进行中的任务，请先取消" : "";
+      stopBtn.addEventListener("click", stopBridge);
+      row.appendChild(stopBtn);
+      bridgeListEl.appendChild(row);
+
+      if (state.bridgeStarting.bridge && !online) {
+        bridgeListEl.appendChild(el("div", "route-bridge-hint", "启动中，请稍后刷新状态。", "route-bridge-hint"));
+      } else if (active) {
+        bridgeListEl.appendChild(el("div", "route-bridge-hint", "有进行中的任务，停止前请先取消。", "route-bridge-hint"));
+      }
+    }
+
+    function renderBridgeWorkspaces() {
+      if (!bridgeWorkspaceEl) return;
+      var selected = bridgeWorkspaceEl.value;
+      bridgeWorkspaceEl.innerHTML = "";
+      state.workspaces.forEach(function (ws) {
+        var option = document.createElement("option");
+        option.value = String(ws.id);
+        option.textContent = ws.folder_name || ws.absolute_path || ws.folder_path;
+        bridgeWorkspaceEl.appendChild(option);
+      });
+      if (state.workspaces.some(function (ws) { return String(ws.id) === selected; })) bridgeWorkspaceEl.value = selected;
+    }
+
+    function startBridge() {
+      call("router.bridge_start", {}).then(function () {
+        state.bridgeStarting.bridge = true;
+        return refresh();
+      }).catch(function (err) {
+        window.alert("启动网桥失败：" + (err && err.message || err));
+      });
+    }
+
+    function stopBridge() {
+      call("router.bridge_stop", {}).then(function () {
+        delete state.bridgeStarting.bridge;
+        return refresh();
+      }).catch(function (err) {
+        window.alert("停止网桥失败：" + (err && err.message || err));
+      });
+    }
+
+    function createInstance() {
+      if (!bridgeWorkspaceEl || !bridgeWorkspaceEl.value) return;
+      var ws = state.workspaces.filter(function (item) { return String(item.id) === bridgeWorkspaceEl.value; })[0] || {};
+      call("router.instance_create", {
+        workspace_id: Number(bridgeWorkspaceEl.value),
+        workspace: ws.absolute_path || ws.folder_path || "",
+      }).then(function () { return refresh(); }).catch(function (err) {
+        window.alert("新建实例失败：" + (err && err.message || err));
+      });
     }
 
     function label(row) {
@@ -222,11 +322,16 @@
       types.forEach(function (type) {
         workerListEl.appendChild(el("div", "route-worker-type", type, "route-worker-type"));
         state.workers.filter(function (worker) { return (worker.type || "default") === type; }).forEach(function (worker) {
+          var online = !!(worker.bridge && worker.bridge.online);
           var row = el("div", "route-worker-item", null, "route-worker-item");
           row.appendChild(el("span", "route-worker-name", worker.name || worker.instance || worker.id, "route-worker-name"));
           row.appendChild(el("span", "route-worker-id", worker.instance || worker.id, "route-worker-id"));
+          row.appendChild(el("span", "route-worker-status" + (online ? " online" : " offline"), online ? "在线" : "离线", "route-worker-status"));
           row.appendChild(el("span", "route-worker-desc", worker.description || worker.command, "route-worker-desc"));
           workerListEl.appendChild(row);
+          if (!online) {
+            workerListEl.appendChild(el("div", "route-worker-hint", "启动：" + startCommand(worker), "route-worker-hint"));
+          }
         });
       });
 
@@ -235,7 +340,7 @@
       state.workers.forEach(function (worker) {
         var option = document.createElement("option");
         option.value = worker.id;
-        option.textContent = worker.name || worker.instance || worker.id;
+        option.textContent = (worker.name || worker.instance || worker.id) + (worker.bridge && worker.bridge.online ? "" : "（离线）");
         workerSelectEl.appendChild(option);
       });
       if (state.workers.some(function (worker) { return worker.id === selected; })) {
@@ -249,29 +354,35 @@
         state.workers.forEach(function (worker) {
           var option = document.createElement("option");
           option.value = worker.id;
-          option.textContent = worker.name || worker.instance || worker.id;
+          option.textContent = (worker.name || worker.instance || worker.id) + (worker.bridge && worker.bridge.online ? "" : "（离线）");
           chatWorkerEl.appendChild(option);
         });
         if (state.workers.some(function (worker) { return worker.id === chatSelected; })) {
           chatWorkerEl.value = chatSelected;
         }
       }
+      syncWorkerAvailability();
     }
 
     function refresh() {
       if (state.refreshing) return Promise.resolve();
       state.refreshing = true;
-      return call("page.state", {}).then(function (area) {
+      return call("router.state", {}).then(function (area) {
         state.area = area;
         renderGovernance();
-        return call("page.workers", {});
+        return call("router.workers", {});
       }).then(function (workers) {
         state.workers = Array.isArray(workers) ? workers : [];
         renderWorkers();
-        return call("page.tasks", {});
+        return call("workspace.list", {});
+      }).then(function (workspaces) {
+        state.workspaces = Array.isArray(workspaces) ? workspaces : [];
+        renderBridgeWorkspaces();
+        return call("router.tasks", {});
       }).then(function (tasks) {
         state.tasks = Array.isArray(tasks) ? tasks : [];
         renderGroups();
+        renderBridgePanel();
         return null;
       }).catch(function (err) {
         listEl.innerHTML = "";
@@ -279,8 +390,19 @@
       }).then(function () { state.refreshing = false; });
     }
 
+    // The periodic refresh only follows task progress. Bridge health is
+    // probed on view enter and by the explicit refresh button, never on a timer.
+    function refreshTasksOnly() {
+      return call("router.tasks", {}).then(function (tasks) {
+        state.tasks = Array.isArray(tasks) ? tasks : [];
+        renderGroups();
+        renderBridgePanel();
+        return null;
+      }).catch(function () {});
+    }
+
     function review(row) {
-      call("page.review", { report_id: row.reportId, reviewed_by: "human" }).then(refresh).catch(function (err) {
+      call("router.review", { report_id: row.reportId, reviewed_by: "human" }).then(refresh).catch(function (err) {
         window.alert("验收失败：" + (err && err.message || err));
       });
     }
@@ -290,20 +412,20 @@
       if (prompt == null) return;
       prompt = prompt.trim();
       if (!prompt) return;
-      call("page.continue", { task_id: row.taskId, prompt: prompt, description: "继续任务" }).then(refresh).catch(function (err) {
+      call("router.task_continue", { task_id: row.taskId, prompt: prompt, description: "继续任务" }).then(refresh).catch(function (err) {
         window.alert("继续失败：" + (err && err.message || err));
       });
     }
 
     function closeTask(row) {
       if (!window.confirm("结束这个 Task？结束后不能继续。")) return;
-      call("page.task_close", { task_id: row.taskId }).then(refresh).catch(function (err) {
+      call("router.task_close", { task_id: row.taskId }).then(refresh).catch(function (err) {
         window.alert("结束失败：" + (err && err.message || err));
       });
     }
 
     function cancel(row) {
-      call("page.cancel", { assignment_id: row.assignmentId }).then(function (result) {
+      call("router.cancel", { assignment_id: row.assignmentId }).then(function (result) {
         if (result && result.ok) refresh();
         else window.alert("取消失败：" + ((result && result.error) || "worker 已结束"));
       }).catch(function (err) {
@@ -362,6 +484,7 @@
       if (chatInputEl) chatInputEl.disabled = !active;
       if (chatSendBtn) chatSendBtn.disabled = !active;
       renderChat();
+      if (!active) syncWorkerAvailability();
     }
 
     function stopStream() {
@@ -375,7 +498,7 @@
       // session_id is validated as string|number; sending null fails the RPC.
       // The area is already bound on view enter, so only send it when present.
       if (App.currentSessionId != null) payload.session_id = App.currentSessionId;
-      call("page.set_holder", payload).then(function (area) {
+      call("router.set_holder", payload).then(function (area) {
         if (area) { state.area = area; renderGovernance(); }
         return refresh();
       }).catch(function (err) {
@@ -387,7 +510,12 @@
       chatOpenBtn.addEventListener("click", function () {
         var workerId = chatWorkerEl && chatWorkerEl.value;
         if (!workerId) return;
-        call("page.chat_open", { worker_id: workerId }).then(function (opened) {
+        var selectedWorker = state.workers.filter(function (worker) { return worker.id === workerId; })[0];
+        if (!selectedWorker) return;
+        call("router.chat_open", {
+          workspace_id: selectedWorker.workspace_id,
+          instance: selectedWorker.instance,
+        }).then(function (opened) {
           state.chatMessages = [];
           state.chatSessionId = opened.sessionId;
           setChatActive(true);
@@ -400,7 +528,7 @@
     if (chatCloseBtn) {
       chatCloseBtn.addEventListener("click", function () {
         if (!state.chatSessionId) return;
-        call("page.chat_close", { session_id: state.chatSessionId }).catch(function () {}).then(function () {
+        call("router.chat_close", { session_id: state.chatSessionId }).catch(function () {}).then(function () {
           setChatActive(false);
         });
       });
@@ -414,14 +542,19 @@
         var sessionId = state.chatSessionId;
         chatInputEl.value = "";
         chatAppend("user", text);
-        call("page.chat_prompt", { session_id: sessionId, text: text }).catch(function (err) {
+        call("router.chat_prompt", { session_id: sessionId, text: text }).catch(function (err) {
           chatAppend("worker", "发送失败：" + (err && err.message || err));
         });
       });
     }
 
     setChatActive(false);
-    if (workerSelectEl) workerSelectEl.addEventListener("change", syncCwdMachine);
+    if (workerSelectEl) {
+      workerSelectEl.addEventListener("change", function () { syncCwdMachine(); syncWorkerAvailability(); });
+    }
+    if (chatWorkerEl) chatWorkerEl.addEventListener("change", syncWorkerAvailability);
+    if (refreshWorkersBtn) refreshWorkersBtn.addEventListener("click", function () { refresh(); });
+    if (bridgeCreateBtn) bridgeCreateBtn.addEventListener("click", createInstance);
 
     form.addEventListener("submit", function (event) {
       event.preventDefault();
@@ -429,11 +562,15 @@
         description: descriptionEl.value.trim(),
         prompt: promptEl.value.trim(),
       };
-      if (workerSelectEl.value) payload.worker_id = workerSelectEl.value;
+      var selectedWorker = state.workers.filter(function (worker) { return worker.id === workerSelectEl.value; })[0];
+      if (selectedWorker) {
+        payload.workspace_id = selectedWorker.workspace_id;
+        payload.instance = selectedWorker.instance;
+      }
       if (!payload.description || !payload.prompt) return;
       var cwd = cwdEl.value.trim();
       if (cwd) payload.cwd = { path: cwd, machine: cwdMachineEl ? cwdMachineEl.value : "host" };
-      call("page.dispatch", payload).then(function () {
+      call("router.task_dispatch", payload).then(function () {
         descriptionEl.value = "";
         promptEl.value = "";
         cwdEl.value = "";
@@ -448,18 +585,18 @@
       if (state.timer) { clearInterval(state.timer); state.timer = null; }
     }
 
-    App.pageUI = {
+    App.routerUI = {
       onViewChange: function (name) {
-        if (name !== "page") { stopPolling(); stopStream(); return; }
+        if (name !== "router") { stopPolling(); stopStream(); return; }
         // The one interaction area binds to the session the human is looking
         // at, so agent-held reports return to the right governance session.
         if (App.currentSessionId != null) {
-          call("page.bind_session", { session_id: App.currentSessionId }).catch(function () {});
+          call("router.bind_session", { session_id: App.currentSessionId }).catch(function () {});
         }
         refresh();
-        if (!state.timer) state.timer = setInterval(refresh, 3000);
+        if (!state.timer) state.timer = setInterval(refreshTasksOnly, 3000);
         if (!state.stream) {
-          state.stream = window.AgentClient.call("page.subscribe", {}, onStreamEvent);
+          state.stream = window.AgentClient.call("router.subscribe", {}, onStreamEvent);
           state.streamCancel = function () {
             if (window.AgentClient.cancel && state.stream && state.stream.callId) {
               window.AgentClient.cancel(state.stream.callId);
