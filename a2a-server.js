@@ -6,7 +6,7 @@
 //
 // docs/runtime/a2a-service.md §1.1, §15.
 
-import { runA2AService } from "./a2a-run.js";
+import { runA2AService } from "./services/a2a-run/cli.js";
 
 runA2AService().catch((error) => {
   process.stderr.write(`[a2a] failed: ${(error && error.stack) || error}\n`);

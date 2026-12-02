@@ -4,7 +4,7 @@
 
 两个独立进程，经 `127.0.0.1` 上的 HTTP/SSE 通信：
 
-- **channel 服务**（`channel-run.js`）— 拥有 QQ WebSocket、SQLite WAL 消息历史、`/messages/subscribe`、`/interactions/subscribe`、`/proactive` 与 `/health` 端点。不加载 core。
+- **channel 服务**（`services/channel-run/cli.js`）— 拥有 QQ WebSocket、SQLite WAL 消息历史、`/messages/subscribe`、`/interactions/subscribe`、`/proactive` 与 `/health` 端点。不加载 core。
 - **core**（`launcher.js` 或 headless）— 订阅 channel 服务的消息流，开 turn，经 `channel-send` 节点把回复 POST 回 `/proactive`。
 
 依赖方向单向：core 依赖 channel 服务，channel 服务不依赖 core。channel 服务晚于 core 启动时 SSE 自动重连；health probe 每 30s 重试，探测到交互能力后自动启用 supervised。

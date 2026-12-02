@@ -37,7 +37,7 @@ test("channel-run starts a configured instance and serves /health", async () => 
     channels: [{ id, type: "fake", enabled: true, options: {} }],
   }));
   const child = spawn(process.execPath, [
-    path.join(ROOT, "channel-run.js"),
+    path.join(ROOT, "services", "channel-run", "cli.js"),
     "--channel", id,
     "--config", configFile,
   ], {

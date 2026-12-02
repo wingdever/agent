@@ -7,15 +7,15 @@
 // isolation is the host's job: run this process under a dedicated OS user.
 //
 // Usage:
-//   node worker-bridge.js --worker codebuddy
-//   node worker-bridge.js --worker codebuddy --port 18871 --quiet
+//   node services/worker-bridge/cli.js --worker codebuddy
+//   node services/worker-bridge/cli.js --worker codebuddy --port 18871 --quiet
 
 import process from "node:process";
 
-import config from "./core/config/index.js";
-import { startWorkerBridge } from "./lib/worker-service/runtime.js";
-import { openAcpSession } from "./lib/worker-service/acp-session.js";
-import { openChatSession } from "./lib/worker-service/chat-session.js";
+import config from "../../core/config/index.js";
+import { startWorkerBridge } from "../../lib/worker-service/runtime.js";
+import { openAcpSession } from "../../lib/worker-service/acp-session.js";
+import { openChatSession } from "../../lib/worker-service/chat-session.js";
 
 function optionalNumber(value) {
   if (value == null || value === "") return undefined;
@@ -42,7 +42,7 @@ function parseArgs(argv) {
   return out;
 }
 
-const HELP = `usage: node worker-bridge.js --worker <type/instance> [--host <addr>] [--port <n>] [--token <t>] [--quiet]
+const HELP = `usage: node services/worker-bridge/cli.js --worker <type> [--host <addr>] [--port <n>] [--token <t>] [--quiet]
 
   --worker <type>  worker type from assets/router/workers/<type>.json (e.g. codebuddy)
   --host <addr>  listen address: 127.0.0.1 (local only) or 0.0.0.0 (all interfaces)

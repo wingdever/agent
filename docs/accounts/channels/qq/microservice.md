@@ -144,7 +144,7 @@ SQLite WAL 的跨进程单写多读让 core 直接只读打开 channel 服务的
 
 1. 建立 SQLite WAL schema 与写入器，覆盖消息镜像与状态。
 2. 把 dedupe 从 JSON 改为原子写；其余状态按 core-pull 实际需要评估。
-3. 把 `channel-run.js` 升级为常驻服务：收消息与写入器接入，去掉对 `createCore()` 的依赖。
+3. 把 `services/channel-run/cli.js` 升级为常驻服务：收消息与写入器接入，去掉对 `createCore()` 的依赖。
 4. 在 channel 服务开 `/messages/subscribe` 流式端点与 `/proactive` 发送端点。
 5. 在 core 侧实现 channel-pull 订阅器，按 `instanceId` 选中 agent 并发起 turn。
 6. 给 core 增加 SQLite 只读 reader。

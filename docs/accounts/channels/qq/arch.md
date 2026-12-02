@@ -8,7 +8,7 @@ QQ 官方机器人驱动（`channels/qq/`）。机器人身份由 `appId` + `app
 flowchart TB
   subgraph Host["入口层 host"]
     LA["launcher.js<br/>Electron 装配 createChannels + createChannelManager"]
-    CR["channel-run.js<br/>headless 单实例运行，实例锁保证一个进程一条 WebSocket"]
+    CR["services/channel-run/cli.js<br/>headless 单实例运行，实例锁保证一个进程一条 WebSocket"]
     SK["sink: runTurn / interact<br/>映射到 core.agent.chat 与 core.interactions"]
     LA --> SK
     CR --> SK
@@ -64,7 +64,7 @@ flowchart TB
 
 `launcher.js:53` 在应用启动时构建全部通道但不自动连接——建立连接会让外部平台认为本机在线，这必须是显式请求。`launcher.js:65` 注入 sink：`runTurn` 把一条入站消息映射成一次 `core.agent.chat`，`interact` 把按钮回调交给 `core.interactions`。
 
-`channel-run.js:97` 是无界面运行器：`data/channels/run-<id>.lock` 防止同一实例开第二条连接，这把锁与 UI 本地 `channel.start` 共用，是跨进程的原子锁（`lib/channel-lock.js`），不是内存标志；`--echo` 模式直接回显文本，不调用模型。
+`services/channel-run/cli.js` 是无界面运行器：`data/channels/run-<id>.lock` 防止同一实例开第二条连接，这把锁与 UI 本地 `channel.start` 共用，是跨进程的原子锁（`lib/channel-lock.js`），不是内存标志；`--echo` 模式直接回显文本，不调用模型。
 
 `manager.js:172` 的 `start()` 先拿实例锁，再执行 `channel.check()` 做启动前检查，缺凭据时抛出 `ChannelPreflightError` 并释放锁，不发起连接。消息经 `ensurePipeline()` 进入共享入站管道；按钮经 `routeInteraction()` 独立去重后直送 `sink.interact`，不进消息管道。独立 channel 服务没有本地 sink，按钮改发 `/interactions/subscribe`，core 侧用 `applyInteraction()` 回灌 `core.interactions`；审批卡、提问卡、计划审批卡由 `channel-listen` 在 turn 挂起时通过 `/proactive` 的 `event` 字段回传，callback 直接 `channel.project`，不发送文本、不 ACK。
 

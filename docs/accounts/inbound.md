@@ -85,9 +85,9 @@ WS 帧
 
 ## 7 运行与回收
 
-云主机的后台进程在会话空闲约 10 分钟后会被回收，所以入站不能指望「起一次就长期在线」。本轮的运行器是仓库根目录的 `channel-run.js`（入口层，和 `launcher.js` 同级，因此允许组装 core/channels）：
+云主机的后台进程在会话空闲约 10 分钟后会被回收，所以入站不能指望「起一次就长期在线」。本轮的运行器是 `services/channel-run/cli.js`（`services/` 下的服务入口，与根目录的 `launcher.js` 同属入口层，因此允许组装 core/channels）：
 
-- 前台 `node channel-run.js --channel wing-bot`，打印每次投递/去重/turn/投影；
+- 前台 `node services/channel-run/cli.js --channel wing-bot`，打印每次投递/去重/turn/投影；
 - `--echo` 模式不接模型，直接把收到的话回显成卡片，用来单独验证「链路通不通」；
 - 默认模式把 turn 接到 `core.agent.chat`（与 launcher 的 sink 一致）；
 - `npm run channel -- --channel wing-bot` 是同一件事。
@@ -114,11 +114,11 @@ WS 帧
 
 修完代理之后又暴露了第三层问题：模型模式的第一条消息回来了，但卡片上写的是 `session not found: ch:feishu:wing-bot:oc_…`。原因很直接——**core 的 session id 是 store 里的数字行，不是平台会话串**；把 `ch:feishu:…` 直接当 sessionId 传进去，registry 去 sessions 表里按数字查，自然查不到。
 
-修法：新增 `channels/inbound/sessions.js`（对话绑定），把「平台会话键 → session 行 id」记住并落盘（`data/channels/sessions-*.json`），首次遇到某会话时用 `session.create` 建行；`sessions.workspace_id` 是 NOT NULL，所以没有 workspace 时先建一个。入口层（`launcher.js` 与 `channel-run.js`）的 sink 都先 `resolve` 再 `agent.chat`，两条路径口径一致。4 条绑定测试（复用 / 双会话 / 被外部删除后重建 / 重启后仍复用），331 全绿。
+修法：新增 `channels/inbound/sessions.js`（对话绑定），把「平台会话键 → session 行 id」记住并落盘（`data/channels/sessions-*.json`），首次遇到某会话时用 `session.create` 建行；`sessions.workspace_id` 是 NOT NULL，所以没有 workspace 时先建一个。入口层（`launcher.js` 与 `services/channel-run/cli.js`）的 sink 都先 `resolve` 再 `agent.chat`，两条路径口径一致。4 条绑定测试（复用 / 双会话 / 被外部删除后重建 / 重启后仍复用），331 全绿。
 
 第四层：绑定好了、turn 也 `succeeded`，但客户端什么也没有——**投影器读错了字段**。core 的流式事件是 `{ type: "token", delta }`（`docs/runtime/model-call.md` §4.1），投影器读的是 `event.content`，累积文本永远是空串，而「没有内容就先不发卡」这条保护把整轮吞掉了。改成读 `delta`（兼容旧 `content`），并在 `done` 带 `message.content` 时兜底非流式场景；两条投影测试补上，333 全绿。
 
-至此真机闭环成立：客户端一条「介绍一下豆包」→ 长连接收到 → 去重 → 会话串行 → core turn（mock provider）→ 卡片以同一 `chat_id` 落回，卡片文本正常显示（人已确认）。四层问题（限流码、出口代理 504、session 绑定、投影字段）都留了测试或断言，`channel-run.js` 的 `--echo` 仍可用于不接模型的单独回归。
+至此真机闭环成立：客户端一条「介绍一下豆包」→ 长连接收到 → 去重 → 会话串行 → core turn（mock provider）→ 卡片以同一 `chat_id` 落回，卡片文本正常显示（人已确认）。四层问题（限流码、出口代理 504、session 绑定、投影字段）都留了测试或断言，`services/channel-run/cli.js` 的 `--echo` 仍可用于不接模型的单独回归。
 
 ## 9 不在本轮
 

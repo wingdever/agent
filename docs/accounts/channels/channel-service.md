@@ -10,7 +10,7 @@
 | 模式 | 谁持有平台连接 | 谁跑 turn | 流式 | 适用 |
 |---|---|---|---|---|
 | `embedded` | `launcher.js` 里的本地 manager | core 进程内 | 保留（本地 sink 直接 `project()`） | 飞书默认、单机、低延迟、需要流式 |
-| `service`（别名 `microservice`） | 独立 `channel-run.js` 进程 | core 通过 SSE 拉消息后跑 | 当前仅最终文本；云湖的流式仍只在 embedded | QQ、需要独立重启/独立库/跨机、渠道进程与 core 解耦 |
+| `service`（别名 `microservice`） | 独立 `services/channel-run/cli.js` 进程 | core 通过 SSE 拉消息后跑 | 当前仅最终文本；云湖的流式仍只在 embedded | QQ、需要独立重启/独立库/跨机、渠道进程与 core 解耦 |
 
 `service` 不是「把 agent 搬进渠道进程」。渠道进程只做四件事：收平台事件、写消息库、暴露订阅流、接受发送调用；agent、工具、权限门仍在 core。
 
@@ -27,7 +27,7 @@
 - `/messages/subscribe`、`/interactions/subscribe`、`/proactive`、`/health` 四个端点。
 - 出站历史写入、publish / markPublished、ACK；`stop()` 幂等清理 timer、manager、callback、db、lock。
 
-`channel-run.js` 只是薄 CLI：加载实例、构建 driver deps、调用 `startChannelService()`。它不再自己写锁、SQLite、callback 或归档逻辑。
+`services/channel-run/cli.js` 只是薄 CLI：加载实例、构建 driver deps、调用 `startChannelService()`。它不再自己写锁、SQLite、callback 或归档逻辑。
 
 ## 3 配置
 
@@ -51,7 +51,7 @@
 - `serviceEndpoint` 可由 `CHANNEL_<ID>_SERVICE_ENDPOINT` 覆盖；QQ 兼容全局 `CHANNEL_SERVICE_ENDPOINT`。
 - 云湖要 `service` 时必须显式给 endpoint，不会回退到 QQ 的全局 endpoint。
 - `servicePort` 只是 `channel-run` 的监听端口，不是云湖 webhook 的 `options.port`。优先级：`CHANNEL_<ID>_SERVICE_PORT` > `CHANNEL_SERVICE_PORT` > `options.servicePort` > 0（临时端口）。
-- `service` 实例不会从 UI 的「启动」按钮或本地 manager 启动；尝试启动会报 `runs in a standalone service`，必须用 `channel-run.js`，避免同实例开出第二条平台连接。
+- `service` 实例不会从 UI 的「启动」按钮或本地 manager 启动；尝试启动会报 `runs in a standalone service`，必须用 `services/channel-run/cli.js`，避免同实例开出第二条平台连接。
 
 ## 4 启动云湖微服务试点
 
@@ -63,7 +63,7 @@ export CHANNEL_AMI_YUNHU_SERVICE_PORT=18767
 export CHANNEL_AMI_YUNHU_HISTORY_DB="$PWD/data/channels/history-ami-yunhu.db"
 export CHANNEL_AMI_YUNHU_ARCHIVE_DIR="$PWD/data/archive/yunhu/ami-yunhu"
 
-node channel-run.js --channel ami-yunhu
+node services/channel-run/cli.js --channel ami-yunhu
 ```
 
 systemd 复用 `assets/systemd/agent-channel.service`，只改 `CHANNEL_RUN_ID`：

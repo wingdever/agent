@@ -17,11 +17,11 @@
     "features:check": "node scripts/docs/features-index.js --check",
     "providers": "node providers/index.js",
     "providers:all": "node providers/index.js",
-    "channel": "node channel-run.js",
+    "channel": "node services/channel-run/cli.js",
     "acp": "node acp-server.js",
     "acp:bridge": "node acp-bridge.js",
-    "a2a": "node a2a-server.js",
-    "worker-bridge": "node worker-bridge.js"
+    "a2a": "node services/a2a-run/cli.js",
+    "worker-bridge": "node services/worker-bridge/cli.js"
   },
   "devDependencies": {
     "cytoscape": "^3.35.0",

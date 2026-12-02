@@ -316,7 +316,7 @@ M2 的断言落点（`channels/feishu/*.test.js`，19 条）：
 云湖的 `options.mode` 选的是平台事件投递方式（`ws` / `webhook`）；`options.serviceMode` 选的是宿主方式（`embedded` / `service`）。两者正交，可以写成 `mode:"ws", serviceMode:"service"`。
 
 - `embedded`：`launcher.js` 的本地 manager + sink，保留原有的首条 send / 后续 edit 流式。
-- `service`：`channel-run.js` + `lib/channel-service/runtime.js` 独立进程，core 通过 SSE 拉消息；当前只发最终文本，token 流式尚未投影。
+- `service`：`services/channel-run/cli.js` + `lib/channel-service/runtime.js` 独立进程，core 通过 SSE 拉消息；当前只发最终文本，token 流式尚未投影。
 - 云湖 `canPromptUser=false`，服务端 `/health` 不声明 `interactions`，core 不会为它建立交互订阅。
 - 公共运行时、按实例 endpoint 与回滚步骤见 `docs/accounts/channels/channel-service.md`。
 

@@ -187,7 +187,7 @@ lib/
 
 - `accounts-is-shared`：`accounts/` 是叶子，不得依赖 core / tools / providers / 客户端，也不得依赖它所服务的两个插槽。
 - `channels-no-core-internals` / `proxies-no-core-internals`：两个插槽都只经 transport 的 `POST /api/call` 访问 core，且互不依赖。
-- 插槽只从入口层进入 core：`launcher.js` 装配实例 → `createCore({ proxies })` → `core/capabilities.js` 的 `createRuntimeSlots()` 包成运行槽位。tools 只拿到槽位句柄与获授权限，不 import `proxies/`、`channels/`；core 也不 import 这两个目录。
+- 插槽只从入口层进入 core：`launcher.js` 装配实例 → `createCore({ proxies })` → `core/capabilities.js` 的 `createRuntimeSlots()` 包成运行槽位。`services/*/cli.js` 是另一类入口层：被系统托管的服务进程从这里启动自己的运行时。tools 只拿到槽位句柄与获授权限，不 import `proxies/`、`channels/`；core 也不 import 这两个目录。
 - 凭据只存在于 `user/`，出了该目录视为泄漏；不得进日志与 `data/store.db`。
 - 事件模式决定部署前提：`ws` 只需出网，`webhook` 必须有公网 HTTPS 入口。云沙箱只能承载前者。
 

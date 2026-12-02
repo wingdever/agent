@@ -78,7 +78,7 @@
     }
 
     function startCommand(worker) {
-      return "node worker-bridge.js --worker " + (worker && worker.id ? worker.id : "<worker-id>");
+      return "node services/worker-bridge/cli.js --worker codebuddy";
     }
 
     // Offline workers cannot take dispatches or chat sessions. Keep controls

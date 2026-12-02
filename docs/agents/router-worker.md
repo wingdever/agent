@@ -76,7 +76,7 @@ flowchart LR
   DB -->|"holder=human 时在 UI 呈现"| H
 ```
 
-代码落点：`core/router/router-service.js` 读取 `user/router.json` 并维护 holder 与治理会话绑定，`core/router/runtime.js` 是 RouterRuntime，`core/router/bridge-client.js` 是 router 侧的网桥客户端，`core/rpc/handlers/router.js` 是 human 侧入口，`tools/router/dispatch/` 是 agent 侧派工工具。`worker-bridge.js` 是网桥 CLI，`lib/worker-service/runtime.js` 是网桥运行时，`lib/worker-service/acp-session.js` 是持久 ACP 会话句柄，`acp-client.js` 是 one-shot 兼容层，`chat-session.js` 是直接对话会话，`lib/worker-driver/final-report.js` 把 ACP 终态映射为 Report。治理会话的暂停与恢复复用 `docs/runtime/turn-pause.md` 的机制。
+代码落点：`core/router/router-service.js` 读取 `user/router.json` 并维护 holder 与治理会话绑定，`core/router/runtime.js` 是 RouterRuntime，`core/router/bridge-client.js` 是 router 侧的网桥客户端，`core/rpc/handlers/router.js` 是 human 侧入口，`tools/router/dispatch/` 是 agent 侧派工工具。`services/worker-bridge/cli.js` 是网桥 CLI，`lib/worker-service/runtime.js` 是网桥运行时，`lib/worker-service/acp-session.js` 是持久 ACP 会话句柄，`acp-client.js` 是 one-shot 兼容层，`chat-session.js` 是直接对话会话，`lib/worker-driver/final-report.js` 把 ACP 终态映射为 Report。治理会话的暂停与恢复复用 `docs/runtime/turn-pause.md` 的机制。
 
 RouterRuntime 不直接 spawn worker 进程：启停经 `core/router/bridge-manager.js` 调用 `systemctl --user start/stop agent-bridge.service`，unit 在 `~/.config/systemd/user/agent-bridge.service`，一个 codebuddy 网桥服务全部实例，进程独立于 core、core 重启不影响它。派工请求带 `(workspace_id, instance)` POST 给网桥，网桥按实例配置启动 ACP 会话，收集 CodeBuddy 的最终 assistant 文本，写入自己的报告历史，经 SSE 推回 router。router 收到 Report 后写入自己的 store 并按 `router_holder` 分流。两个进程各写各的库，没有共享 db。网桥不挂 MCP server，因此 CodeBuddy 的工具列表和环境保持原样。
 

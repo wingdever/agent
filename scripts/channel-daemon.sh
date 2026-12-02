@@ -33,4 +33,4 @@ if [ -z "$NODE_BIN" ] || [ ! -x "$NODE_BIN" ]; then
 fi
 
 cd "$ROOT"
-exec "$NODE_BIN" "$ROOT/channel-run.js" --channel "${CHANNEL_RUN_ID:-wing-bot}"
+exec "$NODE_BIN" "$ROOT/services/channel-run/cli.js" --channel "${CHANNEL_RUN_ID:-wing-bot}"

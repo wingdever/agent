@@ -193,7 +193,7 @@ export function createChannelManager({
   async function start(id, { by = "user" } = {}) {
     const entry = requireEntry(id);
     if (external.has(entry.id)) {
-      throw new Error(`channel "${entry.id}" runs in a standalone service; start channel-run.js instead`);
+      throw new Error(`channel "${entry.id}" runs in a standalone service; start services/channel-run/cli.js instead`);
     }
     // Starting twice must not open a second connection: the platform would treat
     // that as a duplicate bot session, and the old one would keep delivering.

@@ -16,7 +16,7 @@
 
 **原子性是真缺陷。** `fs.writeFileSync` 中途崩溃会留下截断的 JSON；`load()` 的 catch 降级为空 Map，导致 24h 内所有重投被当新消息重复处理。实测确认截断文件无法解析。
 
-**并发不是问题。** channel 服务有实例锁（`channel-run.js:66` 的 `run-<id>.lock`），单进程持有一份 Map，无多写者竞争。
+**并发不是问题。** channel 服务有实例锁（`services/channel-run/cli.js` 的 `run-<id>.lock`），单进程持有一份 Map，无多写者竞争。
 
 ## 方案对比
 

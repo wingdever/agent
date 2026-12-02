@@ -5,7 +5,7 @@
 >
 > **策略归属：工具、权限、autonomy、loops、AgentCard 元数据属于 Agent Profile；Profile 的 `workspace` 只是默认值。实际 workspace 是实例化参数，由创建实例的一方传入或回退到 Profile 默认 / 项目根目录。A2A 服务只负责协议和传输，不重复定义 `approvalPolicy`，也不强制某个 autonomy。**
 >
-> 本文描述已落地的生产形态。`a2a-run.js` + `lib/a2a-service/*` 是 service 进程；`core/a2a/listen.js` 是 core 消费者；`a2a-server.js` 只做兼容入口；旧 standalone 实现移到 `core/a2a/direct.js`，仅测试/显式嵌入使用。`docs/runtime/a2a.md` 保留为协议映射和 legacy direct 说明。
+> 本文描述已落地的生产形态。`services/a2a-run/cli.js` + `lib/a2a-service/*` 是 service 进程；`core/a2a/listen.js` 是 core 消费者；`a2a-server.js` 只做兼容入口；旧 standalone 实现移到 `core/a2a/direct.js`，仅测试/显式嵌入使用。`docs/runtime/a2a.md` 保留为协议映射和 legacy direct 说明。
 
 ## 1 范围与结论
 
@@ -15,7 +15,7 @@ A2A 是有状态的请求-响应协议，不能只做成一个无状态 HTTP 转
 
 | 层 | 职责 | 不负责 |
 |---|---|---|
-| **A2A service**（`a2a-run.js`） | A2A HTTP、JSON-RPC、AgentCard、`A2A_TOKEN`、Task/Message 持久化、实例锁、SSE 任务流、claim/lease/result 回传 | 不加载 core，不创建 Agent，不跑 `chat()` |
+| **A2A service**（`services/a2a-run/cli.js`） | A2A HTTP、JSON-RPC、AgentCard、`A2A_TOKEN`、Task/Message 持久化、实例锁、SSE 任务流、claim/lease/result 回传 | 不加载 core，不创建 Agent，不跑 `chat()` |
 | **A2A listener**（core 内 `a2a-listen`） | 订阅 Task、解析 Profile、绑定 context→session、调用 `agent.chat`、回传结果/取消 | 不监听公网 A2A 端口，不写 A2A Task 库 |
 
 这和 QQ 的拆分一致：channel 服务负责平台连接和消息库，core 负责 bot 行为；A2A 服务负责协议边缘和 Task 库，core 负责 Agent 行为。
@@ -35,7 +35,7 @@ A2A 是有状态的请求-响应协议，不能只做成一个无状态 HTTP 转
 
 | QQBot | A2A |
 |---|---|
-| `channel-run.js` / channel service | `a2a-run.js` / A2A service |
+| `services/channel-run/cli.js` / channel service | `services/a2a-run/cli.js` / A2A service |
 | `user/channels.json` 实例配置 | `user/a2a.json` 实例配置 |
 | `channels.json` 的 `agent` 绑定 | `a2a.json` 的 `agent` 绑定 |
 | 平台连接、token、消息库 | A2A HTTP、`A2A_TOKEN`、Task 库 |
@@ -52,7 +52,7 @@ A2A 是有状态的请求-响应协议，不能只做成一个无状态 HTTP 转
 A2A Client
    │ HTTP JSON-RPC，Authorization: Bearer <A2A_TOKEN>
    ▼
-a2a-run.js（A2A service，唯一写 Task DB）
+services/a2a-run/cli.js（A2A service，唯一写 Task DB）
    ├─ AgentCard 只读 Profile 的 name/description/version/skills
    ├─ GET  /a2a/:instanceId/agent-card.json
    ├─ POST /a2a/:instanceId
@@ -197,7 +197,7 @@ Profile schema 已补齐默认 `workspace`、`meta.version`、`meta.skills`、`p
 
 ### 5.1 启动顺序
 
-1. 启动 `a2a-run.js --instance=coder`：拿实例锁、打开 Task DB、加载 `a2a.json`、启动 HTTP。
+1. 启动 `services/a2a-run/cli.js --instance=coder`：拿实例锁、打开 Task DB、加载 `a2a.json`、启动 HTTP。
 2. 启动 host / launcher：core 创建后，`a2a-listen` 对每个 enabled 实例探活 `/health`，连 `/tasks/subscribe`。
 3. core 订阅后先 replay 未消费事件，再持续消费；service 先启动或 core 先启动都可以。
 
@@ -383,7 +383,7 @@ Task、Message、Artifact 不再写 core `data/store.db`。现有 `a2a_instances
 
 - 公网边缘只认 `A2A_TOKEN`；AgentCard 公开，JSON-RPC 在配置 token 时要求 Bearer。
 - 内部端点只认 `X-A2A-Service-Token`；与 `AGENT_SERVICE_TOKEN` 完全分离，不把 host 管理权限带到 A2A 边缘。
-- `data/a2a/service-token` 由 `a2a-run.js` 自动创建，0600；`A2A_SERVICE_TOKEN` 可覆盖。
+- `data/a2a/service-token` 由 `services/a2a-run/cli.js` 自动创建，0600；`A2A_SERVICE_TOKEN` 可覆盖。
 - 默认 bind `127.0.0.1`；公网部署由反向代理终止 TLS。
 - A2A 不强制 autonomy；由 Profile 的 `permissions.autonomy` 决定，`default` 在 A2A 入口解释为 `autonomous`。
 - `autonomous` 只表示“不向人提问、ask 自动 deny”，不是 full-access；工具能力仍由 Profile 的 `tools` 和实际工具权限限制。
@@ -426,7 +426,7 @@ ACP 继续使用 bridge；A2A 不复用 ACP 的 host 命令。两者相同的是
 
 | 文件 | 职责 |
 |---|---|
-| `a2a-run.js` | production CLI：加载 `a2a.json`、启动 service、处理信号 |
+| `services/a2a-run/cli.js` | production CLI：加载 `a2a.json`、启动 service、处理信号 |
 | `a2a-server.js` | 兼容入口，只委托 `runA2AService()`，不创建 core |
 | `lib/a2a-service/runtime.js` | 实例锁、service token、SQLite、SSE、生命周期 |
 | `lib/a2a-service/config.js` | 读取/校验 `user/a2a.json` |
@@ -503,4 +503,4 @@ npm run graph
 - `user/a2a.json` 成为 service 模式的唯一实例配置；旧 `a2a_instances` 表只服务 legacy direct。
 - `a2a-server.js` 保留为兼容入口，但生产语义改为 service；旧 standalone 的 `createCore()` 路径移入 `core/a2a/direct.js`，仅测试/显式嵌入使用。
 - 旧 Task 不迁移、不导入、不读取；service 以空 Task 库启动，旧 `a2a_tasks` / `a2a_messages` 只留在 legacy direct。
-- 回滚：停 `a2a-run.js`，恢复旧 standalone 入口；但旧入口会重新引入第二个 core，只应在没有 host 写 `data/store.db` 时使用。长期回滚应回到 service 模式，而不是双 core。
+- 回滚：停 `services/a2a-run/cli.js`，恢复旧 standalone 入口；但旧入口会重新引入第二个 core，只应在没有 host 写 `data/store.db` 时使用。长期回滚应回到 service 模式，而不是双 core。

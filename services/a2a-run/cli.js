@@ -3,13 +3,13 @@
 
 // Standalone A2A service CLI. It owns one instance and never creates a core:
 //
-//   node a2a-run.js --instance=main-agent
+//   node services/a2a-run/cli.js --instance=main-agent
  //
 // The service stores tasks, exposes AgentCard/JSON-RPC and an internal SSE
 // stream. A separately running core attaches with core/a2a/listen.js.
 
 import process from "node:process";
-import { startA2AService } from "./lib/a2a-service/runtime.js";
+import { startA2AService } from "../../lib/a2a-service/runtime.js";
 
 function parseArgs(argv) {
   const out = { instance: null, config: null, host: null, port: null, quiet: false, help: false };
@@ -30,7 +30,7 @@ function parseArgs(argv) {
   return out;
 }
 
-const HELP = `usage: node a2a-run.js --instance <instance-id> [--config <file>] [--host <host>] [--port <port>] [--quiet]
+const HELP = `usage: node services/a2a-run/cli.js --instance <instance-id> [--config <file>] [--host <host>] [--port <port>] [--quiet]
 
   --instance <id>  which instance from user/a2a.json to start
   --config <file>  read another a2a.json (tests / alternate deployments)

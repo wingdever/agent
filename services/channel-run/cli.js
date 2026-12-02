@@ -11,15 +11,15 @@
 // in lib/channel-service/runtime.js so QQ and the Yunhu pilot share it.
 //
 // Usage:
-//   node channel-run.js --channel wing-bot
-//   node channel-run.js --channel ami-yunhu --quiet
+//   node services/channel-run/cli.js --channel wing-bot
+//   node services/channel-run/cli.js --channel ami-yunhu --quiet
 
 import process from "node:process";
 
-import { createChannels, loadConfig } from "./channels/registry.js";
-import { createSdkConnect } from "./channels/feishu/sdk-connect.js";
-import { createDirectFetch } from "./lib/net/direct-fetch.js";
-import { startChannelService } from "./lib/channel-service/runtime.js";
+import { createChannels, loadConfig } from "../../channels/registry.js";
+import { createSdkConnect } from "../../channels/feishu/sdk-connect.js";
+import { createDirectFetch } from "../../lib/net/direct-fetch.js";
+import { startChannelService } from "../../lib/channel-service/runtime.js";
 
 function parseArgs(argv) {
   const out = { channel: null, config: null, quiet: false };
@@ -47,7 +47,7 @@ function makeLogger(quiet) {
   };
 }
 
-const HELP = `usage: node channel-run.js --channel <instance-id> [--config <file>] [--quiet]
+const HELP = `usage: node services/channel-run/cli.js --channel <instance-id> [--config <file>] [--quiet]
 
   --channel <id>  which instance from user/channels.json to start
   --config <file> read another channels.json (tests / alternate deployments)

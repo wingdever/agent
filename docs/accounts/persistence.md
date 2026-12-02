@@ -1,6 +1,6 @@
 # 常驻：让机器人「一直在」
 
-这篇只讨论一件事：怎么让 `channel-run.js` 这类入站进程持续活着，并把两个候选路线（保活 / 隧道）摆在同一张表上比较。路由、去重、卡片这些东西已经验证过了（见 `inbound.md`），这里假设链路是对的，问题只剩「它会不会一直在线」。
+这篇只讨论一件事：怎么让 `services/channel-run/cli.js` 这类入站进程持续活着，并把两个候选路线（保活 / 隧道）摆在同一张表上比较。路由、去重、卡片这些东西已经验证过了（见 `inbound.md`），这里假设链路是对的，问题只剩「它会不会一直在线」。
 
 ## 1 约束（都在本机实测过，不是推测）
 
@@ -51,7 +51,7 @@ stderr_logfile=/home/user/Doubao/chats/38455616805515010/agent/data/logs/channel
 要点：
 
 - **凭据不进 conf**：`channel-daemon.sh` 从 `user/channel-daemon.env`（0600）读 `CHANNEL_WING_BOT_APPSECRET` 再 exec node，conf 里没有秘密。
-- **只托管一个实例**：supervisord 保证单实例；人肉再跑一次 `channel-run.js` 会开第二条连接（平台会当成两个客户端），所以运行器要自带 pid 锁（见 §7 验收）。
+- **只托管一个实例**：supervisord 保证单实例；人肉再跑一次 `services/channel-run/cli.js` 会开第二条连接（平台会当成两个客户端），所以运行器要自带 pid 锁（见 §7 验收）。
 - **重启语义**：`autorestart=true` 管崩溃；`stopasgroup=true` 保证退出时把子进程带走，不留半开连接。
 - **日志**：按 10MB 切 3 份，避免长跑把磁盘吃满。
 - **代价**：依赖这个 root supervisord 存在（它是 VM 基础设施的一部分，通常比会话命长，但不是我们的资产）。VM 重建/换机时要重新放这个 conf——所以 conf 与脚本应进仓库（脚本进仓库，conf 由 `scripts/install-supervisor.sh` 生成）。
@@ -76,7 +76,7 @@ sudo -n supervisorctl -c /etc/mcp-vm/supervisord.conf reread && \
 
 ```bash
 while true; do
-  node channel-run.js --channel wing-bot --quiet >> data/logs/channel-run.log 2>&1
+  node services/channel-run/cli.js --channel wing-bot --quiet >> data/logs/channel-run.log 2>&1
   echo "[daemon] exited $? at $(date -Is), restarting in 5s" >> data/logs/channel-run.log
   sleep 5
 done
@@ -88,7 +88,7 @@ done
 
 用豆包定时任务每 10 分钟跑一次「检查 + 拉起」：
 
-1. `pgrep -f "channel-run.js --channel wing-bot"` 命中就退出；
+1. `pgrep -f "services/channel-run/cli.js --channel wing-bot"` 命中就退出；
 2. 未命中则用 `setsid nohup` 起新进程（或触发 A2 的循环）；
 3. 幂等靠 pid 锁兜底，两个任务重叠也不会双连接。
 
@@ -164,7 +164,7 @@ A3 的价值是**不依赖 root 和 supervisord**，缺点是粒度粗（最长 
 
 ## 5 建议
 
-1. **先上 A1**：本机有 root 和常驻 supervisord，这是成本最低、语义最正确的一条。A1 落地后，`channel-run.js` 从「手动起的临时进程」变成「被托管的服务」。（本轮已落地：`agent-channel` RUNNING，autorestart 已验。）
+1. **先上 A1**：本机有 root 和常驻 supervisord，这是成本最低、语义最正确的一条。A1 落地后，`services/channel-run/cli.js` 从「手动起的临时进程」变成「被托管的服务」。（本轮已落地：`agent-channel` RUNNING，autorestart 已验。）
 2. **A1 同时保留 A3 作为兜底**：VM 重建、conf 丢失时，定时任务能把进程拉回来（并把 conf 重新生成），比人肉发现「机器人没回」要早。
 3. **B 只在两种情况下值得做**：需要多机/多实例；或者出站长连接被平台/网络限制。本机当前不属于这两种。
 4. **不要 A+B 同时开**：订阅方式是单选，同时开会得到「一边投递、一边收不到」的假象，还容易以为是自己代码坏了。
@@ -177,14 +177,14 @@ A3 的价值是**不依赖 root 和 supervisord**，缺点是粒度粗（最长 
 | 2 | `kill -9 <pid>` | ≤30 秒被 supervisord 拉起，且平台上只有一条连接（`deliveries` 不出现双份） | **通过**：`kill -9 32110` → 8 秒后 `RUNNING pid 32183`，日志重新 `[ws] open`，未出现双连接 |
 | 3 | 重启后同一会话 | 同一个人发消息，`sessions-wing-bot.json` 命中原 session（`[turn] session=<旧 id>`） | 未做（需要人在飞书发一条消息） |
 | 4 | 同一 `event_id` 重投 | 第二张卡不出现（`dedupe-wing-bot.json` 命中，日志 `dropped ... duplicate`） | 未做（单元测试覆盖，未在真机重投） |
-| 5 | 双开保护 | 手动再跑一个 `channel-run.js` 时第二个实例拒绝启动并打印锁持有者 PID | **通过**：`channel "wing-bot" is already running (pid 32110)` |
+| 5 | 双开保护 | 手动再跑一个 `services/channel-run/cli.js` 时第二个实例拒绝启动并打印锁持有者 PID | **通过**：`channel "wing-bot" is already running (pid 32110)` |
 
 ## 7 落地清单
 
 1. `scripts/channel-daemon.sh`：读 env 文件、exec node、退出码透传。
 2. `user/channel-daemon.env`（0600、不进 git）：`CHANNEL_WING_BOT_APPSECRET=...`。
 3. `scripts/install-supervisor.sh`：生成 `/runtime/vm_supervisor/services/agent-channel.conf` 并 `supervisorctl reread && update`（幂等）。
-4. `channel-run.js` 增加 pid 锁（`data/channels/run-<instance>.lock`）：活着就拒绝二次启动。
+4. `services/channel-run/cli.js` 增加 pid 锁（`data/channels/run-<instance>.lock`）：活着就拒绝二次启动。
 5. 按 §6 逐条验收，把结果回填到本文档。
 
 补充证据：托管进程的 `ppid=12`（root supervisord），不在 agent 会话进程树内，所以空闲回收不会把它带走——`ps -o pid,ppid,pgid,user,etime -p <pid>` 可复核。

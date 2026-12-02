@@ -18,12 +18,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 
 const entry = read("a2a-server.js");
-assert.match(entry, /a2a-run\.js/, "a2a-server.js must delegate to a2a-run.js");
+assert.match(entry, /services\/a2a-run\/cli\.js/, "a2a-server.js must delegate to services/a2a-run/cli.js");
 assert.doesNotMatch(entry, /createCore/, "a2a-server.js must not create a core");
 
-const run = read("a2a-run.js");
-assert.match(run, /--instance/, "a2a-run.js must take --instance");
-assert.doesNotMatch(run, /approval-policy|approvalPolicy|--name|--workspace/, "a2a-run.js must not own agent policy");
+const run = read("services/a2a-run/cli.js");
+assert.match(run, /--instance/, "services/a2a-run/cli.js must take --instance");
+assert.doesNotMatch(run, /approval-policy|approvalPolicy|--name|--workspace/, "services/a2a-run/cli.js must not own agent policy");
 
 for (const file of fs.readdirSync(path.join(root, "lib", "a2a-service"))) {
   if (!file.endsWith(".js")) continue;
