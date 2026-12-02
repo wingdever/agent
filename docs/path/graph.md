@@ -384,7 +384,7 @@ graph TD
     ui-compact[ui: compaction-card / auto-compact / /compact]:::ui --> context-compaction([context-compaction]):::infra
     ui-mode[ui: presence/autonomy/activity switches]:::ui --> agent-mode-axes([agent-mode-axes]):::infra
     ui-send[ui: send-or-stop-btn]:::ui --> agent-loop([agent-loop]):::infra
-    ui-traj[ui: trajectory-tab / sub-agent-tree]:::ui --> subagents([subagents]):::pending
+    ui-web[ui: web-tab / sub-agent-tree]:::ui --> subagents([subagents]):::pending
 
     %% plugin-system extends the UI layer (roadmap)
     web-ui-shell -. planned .-> subagents

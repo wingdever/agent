@@ -11,6 +11,7 @@
   App.initAgentsUI = function initAgentsUI() {
     var page = document.getElementById("agentsPage");
     var listEl = document.getElementById("agentsList");
+    if (listEl && window.App.mountSidebarPane) window.App.mountSidebarPane("agents", listEl);
     var editorEl = document.getElementById("agentsEditor");
 
     if (!page || !listEl || !editorEl) {

@@ -662,10 +662,8 @@
 
     viewport = el("div", { className: "models-viewport", dataset: { name: "models-viewport" } });
 
-    var win = el("div", { className: "models-window" }, [
-      el("div", { className: "models-sidebar", dataset: { name: "models-sidebar" } }, [treeList]),
-      viewport,
-    ]);
+    window.App.mountSidebarPane("models", el("div", { className: "models-sidebar", dataset: { name: "models-sidebar" } }, [treeList]));
+    var win = el("div", { className: "models-window" }, [viewport]);
     overlay = el("div", { className: "models-modal", dataset: { name: "models-page" } }, [win]);
     overlay.addEventListener("click", function (e) { if (e.target === overlay) closeModels(); });
     window.App.mountViewPage(overlay, "models");

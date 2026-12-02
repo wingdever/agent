@@ -11,6 +11,7 @@
     var banner = document.getElementById("channelsBanner");
     var refreshBtn = document.getElementById("channelsRefresh");
     var listEl = document.getElementById("channelsList");
+    if (listEl && window.App.mountSidebarPane) window.App.mountSidebarPane("channels", listEl);
     var detailEl = document.getElementById("channelsDetail");
 
     if (!page || !listEl || !detailEl) {

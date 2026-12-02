@@ -117,7 +117,7 @@
       var entries = map.get(server).sort(function (a, b) {
         return a.shortName < b.shortName ? -1 : a.shortName > b.shortName ? 1 : 0;
       });
-      out.push({ key: server, tools: entries });
+      out.push({ key: server, label: server, tools: entries });
     });
     return out;
   }
@@ -325,7 +325,8 @@
     ]);
 
     // 第三列已取消：本页只有浏览用途，回聊天走左栏，不再保留「关闭」列。
-    var win = el("div", { className: "tools-window", dataset: { name: "tools-window" } }, [sidebar, viewport]);
+    window.App.mountSidebarPane("tools", sidebar);
+    var win = el("div", { className: "tools-window", dataset: { name: "tools-window" } }, [viewport]);
     overlay = el("div", { className: "tools-modal", dataset: { name: "tools-page" } }, [win]);
     overlay.addEventListener("click", function (e) { if (e.target === overlay) closeTools(); });
     window.App.mountViewPage(overlay, "tools");

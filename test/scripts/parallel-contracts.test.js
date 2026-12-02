@@ -21,7 +21,7 @@ test("feature domains generate the checked-in aggregate", async () => {
 
 test("UI feature registry covers views, init and boot hooks", async () => {
   const result = await checkUiFeatures();
-  assert.equal(result.views, 14);
+  assert.equal(result.views, 11);
   assert.equal(result.init, 20);
   assert.equal(result.boot, 4);
 });

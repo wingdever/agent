@@ -8,7 +8,7 @@
 
   App.initTerminalPanel = function initTerminalPanel() {
     var panel = document.getElementById("terminalPanel");
-    var navBtn = document.querySelector(".terminal-view-btn");
+    var navBtn = document.querySelector("[data-name=\"terminal-view-btn\"]");
     var tabsEl = document.getElementById("terminalTabs");
     var stage = document.getElementById("terminalStage");
     var empty = document.getElementById("terminalEmpty");

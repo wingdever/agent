@@ -588,8 +588,8 @@
       el("button", { className: "flow-btn primary", dataset: { name: "flow-run-btn" }, onclick: runFlow }, "运行"),
     ]);
 
+    window.App.mountSidebarPane("flow", dom.list);
     var body = el("div", { className: "flow-body", dataset: { name: "flow-body" } }, [
-      dom.list,
       el("div", { className: "flow-main", dataset: { name: "flow-main" } }, [dom.tools, dom.canvas, dom.status]),
       dom.panel,
     ]);

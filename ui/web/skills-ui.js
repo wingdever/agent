@@ -224,7 +224,8 @@
     ]);
 
     // 第三列已取消：本页只有浏览用途，回聊天走左栏，不再保留「关闭」列。
-    var win = el("div", { className: "skills-window", dataset: { name: "skills-window" } }, [sidebar, viewport]);
+    window.App.mountSidebarPane("skills", sidebar);
+    var win = el("div", { className: "skills-window", dataset: { name: "skills-window" } }, [viewport]);
     overlay = el("div", { className: "skills-modal", dataset: { name: "skills-page" } }, [win]);
     overlay.addEventListener("click", function (e) { if (e.target === overlay) closeSkills(); });
     window.App.mountViewPage(overlay, "skills");

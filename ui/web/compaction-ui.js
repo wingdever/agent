@@ -44,7 +44,7 @@
       showCompactionNotice("上下文超限，压缩后重试…");
     } else if (evt.phase === "done") {
       App.compactionHappenedInTurn = true;
-      if (App.resetTrajectory) App.resetTrajectory();
+      if (App.resetWeb) App.resetWeb();
       showCompactionNotice("上下文已压缩 · " + (evt.turns || 0) + " turns · ~" + (evt.tokensBefore || 0) + " → ~" + (evt.tokensAfter || 0) + " tokens");
     } else if (evt.phase === "failed") {
       showCompactionNotice("压缩失败：" + (evt.error || "unknown"));

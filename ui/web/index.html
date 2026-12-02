@@ -8,11 +8,44 @@
 <link rel="stylesheet" href="vendor/xterm.css" />
 </head>
 <body>
-<!-- shell: 整体界面外壳（三栏并排） -->
+<!-- window-titlebar: 自绘标题栏，隐藏 Electron 原生边框后由渲染进程绘制 -->
+<div class="window-titlebar" data-name="window-titlebar">
+  <span class="window-title" data-name="window-title">Agent</span>
+  <div class="window-controls" data-name="window-controls">
+    <button class="window-control" data-control="minimize" data-name="window-minimize" title="最小化"></button>
+    <button class="window-control" data-control="maximize" data-name="window-maximize" title="最大化"></button>
+    <button class="window-control close" data-control="close" data-name="window-close" title="关闭"></button>
+  </div>
+</div>
+
+<!-- shell: 整体界面外壳（Activity Bar + 侧栏 + 主视口 + 全局状态条） -->
 <div class="shell" data-name="shell">
+  <div class="shell-main" data-name="shell-main">
+
+    <!-- activity-bar: 唯一导航，13 个页面入口按三组分隔 -->
+    <nav class="activity-bar" data-name="activity-bar">
+      <div class="activity-group" data-name="activity-group">
+        <button class="activity-btn active" data-view="chat" data-name="chat-view-btn" title="聊天"><span class="nav-emoji">💬</span><span class="nav-label">聊天</span></button>
+      </div>
+      <div class="activity-group" data-name="activity-group">
+        <button class="activity-btn" id="modelsBtn" data-view="models" data-name="models-btn" title="模型"><span class="nav-emoji">🧩</span><span class="nav-label">模型</span></button>
+        <button class="activity-btn" id="toolsBtn" data-view="tools" data-name="tools-btn" title="工具"><span class="nav-emoji">🛠</span><span class="nav-label">工具</span></button>
+        <button class="activity-btn" id="skillsBtn" data-view="skills" data-name="skills-btn" title="技能"><span class="nav-emoji">📖</span><span class="nav-label">技能</span></button>
+        <button class="activity-btn" id="agentsBtn" data-view="agents" data-name="agents-btn" title="智能"><span class="nav-emoji">🧠</span><span class="nav-label">智能</span></button>
+        <button class="activity-btn" id="flowBtn" data-view="flow" data-name="flow-btn" title="流程"><span class="nav-emoji">🔀</span><span class="nav-label">流程</span></button>
+        <button class="activity-btn" id="metaBtn" data-view="meta" data-name="meta-btn" title="本体"><span class="nav-emoji">🧬</span><span class="nav-label">本体</span></button>
+      </div>
+      <div class="activity-group" data-name="activity-group">
+        <button class="activity-btn" data-view="router" data-name="route-view-btn" title="路由"><span class="nav-emoji">🚦</span><span class="nav-label">路由</span></button>
+        <button class="activity-btn" data-view="channels" data-name="channels-view-btn" title="通道"><span class="nav-emoji">🔌</span><span class="nav-label">通道</span></button>
+        <button class="activity-btn" id="permissionsBtn" data-view="permissions" data-name="permissions-btn" title="权限"><span class="nav-emoji">🔐</span><span class="nav-label">权限</span></button>
+        <button class="activity-btn" id="settingsBtn" data-view="settings" data-name="settings-btn" title="设置"><span class="nav-emoji">⚙️</span><span class="nav-label">设置</span></button>
+      </div>
+    </nav>
 
   <!-- thread-sidebar: 左侧会话栏 -->
   <aside class="thread-sidebar" id="sidebar" data-name="thread-sidebar">
+    <div class="sidebar-pane" data-sidebar-for="chat" data-name="sidebar-pane-chat">
     <div class="sidebar-header" data-name="sidebar-header">
       <span class="agent-badge" data-name="agent-badge">Agent</span>
     </div>
@@ -29,39 +62,27 @@
     <div class="deleted-sessions-list" data-name="deleted-sessions-list" hidden>
       <!-- 回收站：已软删的会话 -->
     </div>
-    <!-- 主视图入口：左栏是唯一导航，点一下右侧「顶栏 + 内容区」整体切到对应页。
-         导航分三组：会话（聊天/轨迹）、编排（模型/工具/技能/流程/循环/本体）、配置（权限/设置）。 -->
-    <nav class="sidebar-nav" data-name="sidebar-nav">
-      <div class="sidebar-nav-group" data-name="sidebar-nav-group">
-        <button class="view-btn chat-view-btn" data-view="chat" data-name="chat-view-btn">💬 聊天</button>
-        <button class="view-btn trajectory-view-btn" data-view="trajectory" data-name="trajectory-view-btn">🧭 轨迹</button>
-        <button class="view-btn terminal-view-btn" data-view="terminal" data-name="terminal-view-btn">💻 终端</button>
-      </div>
-      <div class="sidebar-nav-group" data-name="sidebar-nav-group">
-        <div class="sidebar-nav-title" data-name="sidebar-nav-title">编排</div>
-        <button class="models-btn" id="modelsBtn" data-view="models" data-name="models-btn">🧩 模型</button>
-        <button class="tools-btn" id="toolsBtn" data-view="tools" data-name="tools-btn">🛠 工具</button>
-        <button class="skills-btn" id="skillsBtn" data-view="skills" data-name="skills-btn">📖 技能</button>
-        <button class="view-btn agents-btn" id="agentsBtn" data-view="agents" data-name="agents-btn">🧠 智能</button>
-        <button class="flow-btn-sidebar" id="flowBtn" data-view="flow" data-name="flow-btn">🔀 流程</button>
-        <button class="meta-btn" id="metaBtn" data-view="meta" data-name="meta-btn">🧬 本体</button>
-      </div>
-      <div class="sidebar-nav-group" data-name="sidebar-nav-group">
-        <div class="sidebar-nav-title" data-name="sidebar-nav-title">配置</div>
-        <button class="view-btn control-view-btn" data-view="control" data-name="control-view-btn">🎛 控制面</button>
-        <button class="view-btn route-view-btn" data-view="router" data-name="route-view-btn">🚦 路由</button>
-        <button class="view-btn channels-view-btn" data-view="channels" data-name="channels-view-btn">🔌 通道</button>
-        <button class="permissions-btn" id="permissionsBtn" data-view="permissions" data-name="permissions-btn">🔐 权限</button>
-        <button class="settings-btn" id="settingsBtn" data-view="settings" data-name="settings-btn">⚙ 设置</button>
-      </div>
-    </nav>
+    </div>
+    <div class="sidebar-pane" data-sidebar-for="models" data-name="sidebar-pane-models" hidden></div>
+    <div class="sidebar-pane" data-sidebar-for="tools" data-name="sidebar-pane-tools" hidden></div>
+    <div class="sidebar-pane" data-sidebar-for="skills" data-name="sidebar-pane-skills" hidden></div>
+    <div class="sidebar-pane" data-sidebar-for="agents" data-name="sidebar-pane-agents" hidden></div>
+    <div class="sidebar-pane" data-sidebar-for="flow" data-name="sidebar-pane-flow" hidden></div>
+    <div class="sidebar-pane" data-sidebar-for="permissions" data-name="sidebar-pane-permissions" hidden></div>
+    <div class="sidebar-pane" data-sidebar-for="channels" data-name="sidebar-pane-channels" hidden></div>
+    <div class="sidebar-pane" data-sidebar-for="router" data-name="sidebar-pane-router" hidden></div>
+    <div class="sidebar-pane" data-sidebar-for="meta" data-name="sidebar-pane-meta" hidden>
+      <div class="meta-tabs-host" data-name="meta-tabs-host"></div>
+      <div class="meta-sidebar-page" data-meta-page="meta-control" data-name="meta-sidebar-control"></div>
+      <div class="meta-sidebar-page" data-meta-page="meta-graph" data-name="meta-sidebar-graph" hidden></div>
+    </div>
   </aside>
 
   <!-- chat-viewport: 中间聊天主视口 -->
   <main class="chat-viewport" id="viewport" data-name="chat-viewport">
     <div class="chat-header" data-name="chat-header">
+      <button class="left-collapse-button" id="leftCollapse" data-name="left-collapse-button" title="折叠">«</button>
       <div class="header-left-group">
-        <button class="left-collapse-button" id="leftCollapse" data-name="left-collapse-button" title="折叠">«</button>
         <span class="session-name" data-name="session-name"></span>
         <span class="view-title" data-name="view-title" hidden></span>
         <!-- 当前页有未保存改动时显示，离开页面前提示 -->
@@ -78,8 +99,8 @@
           <button class="presence-switch" id="presenceSwitch" data-name="presence-mode-switch" title="在场状态（in/out，自动推断，可手动切换）">在场: in</button>
           <button class="autonomy-switch" id="autonomySwitch" data-name="autonomy-mode-switch" title="自主度（supervised/autonomous，可手动提权/降权）">自主: supervised</button>
         </div>
-        <button class="right-collapse-button" id="rightCollapse" data-name="right-collapse-button" title="折叠右栏">»</button>
       </div>
+      <button class="right-collapse-button" id="rightCollapse" data-name="right-collapse-button" title="展开右栏">«</button>
     </div>
 
     <!-- main-view: 主视图容器。聊天 / 轨迹 / 流程 / 模型 / 工具 / 技能 / 权限 / 循环 / 本体 / 设置
@@ -92,10 +113,6 @@
             <div class="empty-hint">还没有对话，发送消息开始吧</div>
           </div>
 
-          <!-- trajectory-tab: 轨迹标签页（空状态，默认隐藏） -->
-          <div class="trajectory-tab" id="trajectoryTab" data-name="trajectory-tab" hidden>
-            <div class="empty-hint">暂无轨迹</div>
-          </div>
         </div>
 
         <!-- composer: 输入区 -->
@@ -129,30 +146,8 @@
           </div>
         </div>
 
-        <!-- chat-footer: 聊天底部状态区（DSH 风格：turns/steps/tok-s · token 用量/缓存 · 上下文占用） -->
-        <div class="chat-footer" data-name="chat-footer">
-          <span class="session-statistics" data-name="session-statistics"></span>
-          <span class="token-usage" data-name="token-usage"></span>
-          <span class="context-used" data-name="context-used"></span>
-        </div>
       </div>
 
-      <!-- terminal-page: 终端主视图页。xterm 直接渲染 PTY 原始输出，
-           每个终端一条 WebSocket；页面隐藏时连接保持，首次输入即由用户接管。 -->
-      <div class="terminal-page" id="terminalPanel" data-view="terminal" data-name="terminal-page" hidden>
-        <div class="terminal-panel-head" data-name="terminal-panel-head">
-          <span class="terminal-panel-title">终端</span>
-          <button class="terminal-new-btn" id="terminalNew" data-name="terminal-new" title="新建终端">+ 新建</button>
-        </div>
-        <div class="terminal-tabs" id="terminalTabs" data-name="terminal-tabs"></div>
-        <div class="terminal-stage" id="terminalStage" data-name="terminal-stage">
-          <div class="terminal-empty" id="terminalEmpty" data-name="terminal-empty">
-            <div class="terminal-empty-text" id="terminalEmptyText" data-name="terminal-empty-text">暂无终端</div>
-            <button class="terminal-empty-new" id="terminalEmptyNew" data-name="terminal-empty-new">新建终端</button>
-          </div>
-        </div>
-        <div class="terminal-statusbar" id="terminalStatus" data-name="terminal-status"></div>
-      </div>
 
       <!-- channels-page: 通道主视图页。左列表选实例，右详情看状态并启停；
            状态由 channel.subscribe 的全量快照推送，断连后靠手动刷新。 -->
@@ -227,8 +222,14 @@
     </div>
   </main>
 
-  <!-- context-panel: 右侧上下文面板（默认隐藏，仅聊天页可见） -->
-  <aside class="context-panel" id="contextPanel" data-name="context-panel" hidden>
+  <!-- context-panel: 右侧上下文面板（详情 / 网页 / 终端三 tab；可见性由折叠按钮控制） -->
+  <aside class="context-panel collapsed" id="contextPanel" data-name="context-panel">
+    <div class="context-tabs" data-name="context-tabs">
+      <button class="context-tab active" data-context-tab="detail" data-name="context-tab-detail">详情</button>
+      <button class="context-tab" data-context-tab="web" data-name="context-tab-web">网页</button>
+      <button class="context-tab" data-context-tab="terminal" data-name="context-tab-terminal">终端</button>
+    </div>
+<div class="context-page" data-context-page="detail" data-name="context-page-detail">
     <div class="context-default">点击左侧任意 <b>tool-call</b> 卡片查看其参数与结果摘要。文件写类工具可点卡片上的「预览」查看产物。</div>
     <div class="artifact-preview" id="artifactPreview" data-name="artifact-preview" hidden>
       <div class="artifact-preview-head">
@@ -243,7 +244,39 @@
       <div class="ctx-section"><h4>结果</h4><pre id="ctxResult"></pre></div>
       <div class="ctx-section"><h4>引用来源</h4><div id="ctxRefs">—</div></div>
     </div>
+</div>
+<div class="context-page" data-context-page="web" data-name="context-page-web" hidden>
+          <!-- web-tab: 轨迹标签页（空状态，默认隐藏） -->
+          <div class="web-tab" id="webTab" data-name="web-tab">
+            <div class="empty-hint">暂无轨迹</div>
+          </div>
+</div>
+<div class="context-page" data-context-page="terminal" data-name="context-page-terminal" hidden>
+  <div class="terminal-page" id="terminalPanel" data-name="terminal-page">
+    <div class="terminal-panel-head" data-name="terminal-panel-head">
+      <span class="terminal-panel-title">终端</span>
+      <button class="terminal-new-btn" id="terminalNew" data-name="terminal-new" title="新建终端">+ 新建</button>
+    </div>
+    <div class="terminal-tabs" id="terminalTabs" data-name="terminal-tabs"></div>
+    <div class="terminal-stage" id="terminalStage" data-name="terminal-stage">
+      <div class="terminal-empty" id="terminalEmpty" data-name="terminal-empty">
+        <div class="terminal-empty-text" id="terminalEmptyText" data-name="terminal-empty-text">暂无终端</div>
+        <button class="terminal-empty-new" id="terminalEmptyNew" data-name="terminal-empty-new">新建终端</button>
+      </div>
+    </div>
+    <div class="terminal-statusbar" id="terminalStatus" data-name="terminal-status"></div>
+  </div>
+</div>
   </aside>
+
+  </div>
+
+  <!-- chat-footer: 全局状态条，跨视图常驻 -->
+  <footer class="chat-footer" data-name="chat-footer">
+    <span class="session-statistics" data-name="session-statistics"></span>
+    <span class="token-usage" data-name="token-usage"></span>
+    <span class="context-used" data-name="context-used"></span>
+  </footer>
 
 </div>
 <script src="vendor/marked.umd.js"></script>
@@ -258,7 +291,7 @@
 <script src="modals.js"></script>
 <script src="sidebar.js"></script>
 <script src="context-panel.js"></script>
-<script src="trajectory.js"></script>
+<script src="web.js"></script>
 <script src="translation-ui.js"></script>
 <script src="chat-tab.js"></script>
 <script src="compaction-ui.js"></script>
@@ -268,6 +301,7 @@
 <script src="channel-ui.js"></script>
 <script src="agent-ui.js"></script>
 <script src="features.js"></script>
+<script src="icons.js"></script>
 <script src="app.js"></script>
 <script src="shortcuts.js"></script>
 <script src="models.js"></script>

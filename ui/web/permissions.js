@@ -345,7 +345,8 @@
 
     viewport = el("div", { className: "permissions-viewport", dataset: { name: "permissions-viewport" } });
 
-    var win = el("div", { className: "permissions-window" }, [sidebar, viewport]);
+    window.App.mountSidebarPane("permissions", sidebar);
+    var win = el("div", { className: "permissions-window" }, [viewport]);
     overlay = el("div", { className: "permissions-modal", dataset: { name: "permissions-page" } }, [win]);
     overlay.addEventListener("click", function (e) { if (e.target === overlay) closePermissions(); });
     window.App.mountViewPage(overlay, "permissions");

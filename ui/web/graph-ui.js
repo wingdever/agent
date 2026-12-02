@@ -6,14 +6,26 @@
 //
 // Layout tree: see docs/ui/ui.md meta-modal.
 //   meta-modal
-//   ├─ meta-sidebar      → meta-codegraph-btn (page switcher)
-//   ├─ meta-viewport     → meta-codegraph-tab
+//   ├─ meta-tabs         → meta-page-btn (subpage switcher: meta-control / meta-graph)
+//   ├─ meta-viewport     → meta-control / meta-graph
 //   │    ├─ meta-codegraph-opbar  (search / fit / reload / status)
 //   │    └─ meta-codegraph-view   (cytoscape canvas + legend)
 //   └─ meta-detail-drawer → meta-codegraph-detail (selected node edges), floats over the graph
 
 (function () {
   var App = (window.App = window.App || {});
+
+  // The meta view hosts several sub-pages. Other feature scripts register
+  // theirs here; this file owns the code-graph page.
+  var DEFAULT_META_PAGE = "meta-control";
+  var metaPages = [];
+  App.registerMetaPage = function registerMetaPage(spec) {
+    if (!spec || !spec.name || typeof spec.mount !== "function") {
+      throw new Error("registerMetaPage needs { name, title, mount }");
+    }
+    metaPages.push(spec);
+    metaPages.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+  };
 
   var DATA_URL = "graph-data.json";
   var LAYER_COLORS = {
@@ -70,9 +82,8 @@
     return e;
   }
 
-  function buildShell() {
+  function buildGraphPage() {
     statusEl = el("span", { className: "meta-status", dataset: { name: "meta-status" } });
-    if (!headerActionsEl) buildHeaderActions();
     // 搜索 / 适应窗口 / 重新加载 / 架构规则 是页级操作，在表头右槽里；
     // 页内只留状态行（数据来源、节点数等）。
     var opbar = el("div", { className: "meta-codegraph-opbar", dataset: { name: "meta-codegraph-opbar" } }, [statusEl]);
@@ -89,17 +100,6 @@
     archPanelEl = el("div", { className: "meta-arch-panel", dataset: { name: "meta-arch-panel" } });
     archPanelEl.hidden = true;
     var view = el("div", { className: "meta-codegraph-view", dataset: { name: "meta-codegraph-view" } }, [canvasEl, legend, archPanelEl]);
-    var tab = el("div", { className: "meta-codegraph-tab", dataset: { name: "meta-codegraph-tab" } }, [opbar, view]);
-
-    var navBtn = el("button", {
-      className: "meta-codegraph-btn active",
-      dataset: { name: "meta-codegraph-btn" },
-      onclick: function () { showPage("meta-codegraph-tab"); },
-    }, "代码图");
-    var sidebar = el("div", { className: "meta-sidebar", dataset: { name: "meta-sidebar" } }, [
-      el("div", { className: "meta-sidebar-title", dataset: { name: "meta-sidebar-title" } }, "本体"),
-      navBtn,
-    ]);
 
     // 第三列已取消：节点详情改成浮在代码图右下角的抽屉卡，图区铺满剩余宽度。
     detailEl = el("div", { className: "meta-codegraph-detail", dataset: { name: "meta-codegraph-detail" } });
@@ -118,11 +118,34 @@
     detailCard.hidden = true;
     // 选中节点时展开抽屉（clearSelection / selectNode 里控制）。
     detailDrawerEl = detailCard;
+    view.appendChild(detailCard);
 
-    var viewport = el("div", { className: "meta-viewport", dataset: { name: "meta-viewport" } }, [tab]);
-    tab.querySelector(".meta-codegraph-view").appendChild(detailCard);
+    return el("div", { className: "meta-codegraph-tab", dataset: { name: "meta-graph" } }, [opbar, view]);
+  }
 
-    var win = el("div", { className: "meta-window", dataset: { name: "meta-window" } }, [sidebar, viewport]);
+  App.registerMetaPage({ name: "meta-graph", title: "代码图", order: 2, mount: buildGraphPage });
+
+  function buildShell() {
+    if (!headerActionsEl) buildHeaderActions();
+    // 表头动作只属于代码图；默认控制面子页不显示。
+    headerActionsEl.hidden = true;
+    var viewport = el("div", { className: "meta-viewport", dataset: { name: "meta-viewport" } });
+    metaPages.forEach(function (page) {
+      var node = page.mount();
+      node.setAttribute("data-name", page.name);
+      node.hidden = true;
+      viewport.appendChild(node);
+    });
+    var tabs = el("div", { className: "meta-tabs", dataset: { name: "meta-tabs" } }, metaPages.map(function (page) {
+      return el("button", {
+        className: "meta-page-btn",
+        dataset: { name: page.name },
+        onclick: function () { showPage(page.name); },
+      }, page.title);
+    }));
+
+    if (window.App && window.App.mountMetaSidebarTabs) window.App.mountMetaSidebarTabs(tabs);
+    var win = el("div", { className: "meta-window", dataset: { name: "meta-window" } }, [viewport]);
     if (window.App && window.App.registerView) {
       window.App.registerView("meta", {
         title: "本体",
@@ -135,21 +158,26 @@
     clearSelection();
   }
 
-  // Page switcher inside meta-viewport. Only one page exists today; the
-  // sidebar button stays active and future pages plug in here.
   function showPage(name) {
+    if (!overlay) return;
     overlay.querySelectorAll(".meta-viewport > [data-name]").forEach(function (node) {
       node.hidden = node.getAttribute("data-name") !== name;
     });
-    overlay.querySelectorAll(".meta-sidebar [data-name]").forEach(function (node) {
-      node.classList.toggle("active", node.getAttribute("data-name") === "meta-codegraph-btn");
-    });
+    var tabs = document.querySelector(".meta-tabs");
+    if (tabs) {
+      Array.prototype.forEach.call(tabs.querySelectorAll("[data-name]"), function (node) {
+        node.classList.toggle("active", node.getAttribute("data-name") === name);
+      });
+    }
+    if (headerActionsEl) headerActionsEl.hidden = name !== "meta-graph";
+    if (window.App && window.App.showMetaSidebarPage) window.App.showMetaSidebarPage(name);
   }
 
   // ---- Open / close ----
   function openMeta() {
     if (!overlay) buildShell();
     overlay.hidden = false;
+    showPage(DEFAULT_META_PAGE);
     loadGraph(false);
     // The canvas is measured only after the page is laid out.
     requestAnimationFrame(function () {

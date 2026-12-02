@@ -480,39 +480,45 @@
 
     var leftGroup = header.querySelector(".header-left-group");
     var rightGroup = header.querySelector(".header-controls-group");
-    var labelEls = ["sessionModeIndicator", "activityIndicator", "presenceSwitch", "autonomySwitch"]
+    var labelEls = ["sessionModeIndicator", "sessionAgentIndicator", "activityIndicator", "presenceSwitch", "autonomySwitch"]
       .map(function (id) { return document.getElementById(id); })
       .filter(Boolean);
 
-    function measureNaturalWidth() {
-      var wasCompact = header.hasAttribute("data-compact");
-      if (wasCompact) header.removeAttribute("data-compact");
-      labelEls.forEach(function (el) {
-        if (el.dataset.labelFull != null) el.textContent = el.dataset.labelFull;
-      });
-      var cs = getComputedStyle(header);
-      var padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-      var gap = parseFloat(cs.columnGap || cs.gap) || 0;
-      var leftW = leftGroup ? leftGroup.scrollWidth : 0;
-      var rightW = rightGroup ? rightGroup.scrollWidth : 0;
-      var natural = padX + leftW + gap + rightW;
+    // 量出某档下控件组的自然总宽；量完立即恢复当前档，不产生可见闪烁。
+    // 各项按自然宽参与 flex 分配，总宽即控件组所需宽度。
+    function measureTierWidth(level) {
+      var previous = App.headerDensity || 0;
+      var previousAttr = header.getAttribute("data-density");
+      App.headerDensity = level;
+      header.setAttribute("data-density", String(level));
       labelEls.forEach(function (el) { App.applyLabel(el); });
-      if (wasCompact) header.setAttribute("data-compact", "1");
-      return natural;
+      var width = rightGroup ? rightGroup.scrollWidth : 0;
+      App.headerDensity = previous;
+      if (previousAttr == null) header.removeAttribute("data-density");
+      else header.setAttribute("data-density", previousAttr);
+      labelEls.forEach(function (el) { App.applyLabel(el); });
+      return width;
     }
 
     var HYSTERESIS = 20;
     var scheduled = false;
     function evaluate() {
       scheduled = false;
-      var natural = measureNaturalWidth();
-      var avail = header.clientWidth;
-      if (!natural || !avail) return;
-      if (!App.headerCompact) {
-        if (avail < natural - HYSTERESIS) App.applyCompact(true);
-      } else {
-        if (avail >= natural + HYSTERESIS) App.applyCompact(false);
+      if (!rightGroup) return;
+      var avail = rightGroup.clientWidth;
+      if (!avail) return;
+      // 直接选出能放下的最高信息档：0 key:value / 1 仅 value / 2 图标。
+      var widths = [measureTierWidth(0), measureTierWidth(1), measureTierWidth(2)];
+      var target = 2;
+      for (var level = 0; level <= 2; level += 1) {
+        if (widths[level] <= avail) { target = level; break; }
       }
+      var current = App.headerDensity || 0;
+      if (target !== current) {
+        if (target < current && widths[target] > avail - HYSTERESIS) target = current;
+        else if (target > current && widths[current] <= avail + HYSTERESIS) target = current;
+      }
+      App.applyDensity(target);
     }
     function schedule() {
       if (scheduled) return;

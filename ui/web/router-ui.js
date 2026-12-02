@@ -13,10 +13,12 @@
     var holderEl = document.getElementById("routeHolder");
     var holderBtn = document.getElementById("routeHolderBtn");
     var noticeEl = document.getElementById("routePauseNotice");
+    var bridgePanelEl = document.getElementById("routeBridgePanel");
     var bridgeListEl = document.getElementById("routeBridgeList");
     var bridgeWorkspaceEl = document.getElementById("routeBridgeWorkspace");
     var bridgeCreateBtn = document.getElementById("routeBridgeCreate");
     var workerListEl = document.getElementById("routeWorkerList");
+    var workerHeadEl = root && root.querySelector(".route-worker-head");
     var refreshWorkersBtn = document.getElementById("routeRefreshWorkers");
     var workerSelectEl = document.getElementById("routeWorkerSelect");
     var form = document.getElementById("routeDispatchForm");
@@ -36,6 +38,17 @@
     if (!root || !listEl || !form) {
       App.routerUI = { onViewChange: function () {}, refresh: function () {} };
       return;
+    }
+
+    // Bridge 与 worker 目录属于路由页侧栏，主区只留治理、派工、Task 与对话。
+    if (App.mountSidebarPane && bridgePanelEl && workerHeadEl && workerListEl) {
+      var sidebarHost = document.createElement("div");
+      sidebarHost.className = "router-sidebar";
+      sidebarHost.setAttribute("data-name", "router-sidebar");
+      sidebarHost.appendChild(bridgePanelEl);
+      sidebarHost.appendChild(workerHeadEl);
+      sidebarHost.appendChild(workerListEl);
+      App.mountSidebarPane("router", sidebarHost);
     }
 
     var state = {

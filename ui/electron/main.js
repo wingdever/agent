@@ -20,6 +20,27 @@ function registerSelectFolder() {
 }
 registerSelectFolder();
 
+// Window controls for the self-drawn title bar (no native frame).
+ipcMain.handle("window:minimize", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win) win.minimize();
+});
+ipcMain.handle("window:toggleMaximize", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return false;
+  if (win.isMaximized()) win.unmaximize();
+  else win.maximize();
+  return win.isMaximized();
+});
+ipcMain.handle("window:isMaximized", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return Boolean(win && win.isMaximized());
+});
+ipcMain.handle("window:close", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win) win.close();
+});
+
 // Linux display compatibility: explicit ozone-wayland under Wayland.
 if (process.env.WAYLAND_DISPLAY && !process.env.AGENT_OZONE) {
   app.commandLine.appendSwitch("ozone-platform", "wayland");
@@ -32,10 +53,13 @@ function createWindow() {
     width: 900,
     height: 680,
     show: false,
-    webPreferences:
-      TRANSPORT === "ipc"
-        ? { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false }
-        : { contextIsolation: true, nodeIntegration: false },
+    frame: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      additionalArguments: [`--agent-transport=${TRANSPORT}`],
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});

@@ -1,44 +1,44 @@
 "use strict";
-// M0 重构：原 app.js 闭包内「轨迹面板」区块（行 701–791）。
+// M0 重构：原 app.js 闭包内「网页面板」区块（行 701–791）。
 // 抽为独立 <script>，向 window.App 挂载。纯展示：复用 store 的 turns/steps/messages/calls。
 // 工具卡复用 chat-tab.js 的 App.createToolCard / App.setToolResult；点击复用 App.showToolDetail。
 
 (function () {
   var App = (window.App = window.App || {});
 
-  // 轨迹 DOM 根与缓存（DOMContentLoaded 内由 initTrajectory 填充）。
-  var trajectoryTab = null;
-  var trajectoryLoadedFor = null; // 缓存：避免重复拉取
+  // 轨迹 DOM 根与缓存（DOMContentLoaded 内由 initWeb 填充）。
+  var webTab = null;
+  var webLoadedFor = null; // 缓存：避免重复拉取
 
-  App.initTrajectory = function initTrajectory() {
-    trajectoryTab = document.getElementById("trajectoryTab");
+  App.initWeb = function initWeb() {
+    webTab = document.getElementById("webTab");
   };
   // 切换会话后让轨迹重新拉取（selectSession 调用）。
-  App.resetTrajectory = function resetTrajectory() { trajectoryLoadedFor = null; };
+  App.resetWeb = function resetWeb() { webLoadedFor = null; };
 
-  App.loadTrajectory = async function loadTrajectory(sessionId) {
-    if (!trajectoryTab) return;
-    if (!sessionId) { trajectoryTab.innerHTML = '<div class="empty-hint">请先选择会话</div>'; return; }
-    if (trajectoryLoadedFor === sessionId) return;
-    trajectoryTab.innerHTML = '<div class="empty-hint">加载轨迹中…</div>';
+  App.loadWeb = async function loadWeb(sessionId) {
+    if (!webTab) return;
+    if (!sessionId) { webTab.innerHTML = '<div class="empty-hint">请先选择会话</div>'; return; }
+    if (webLoadedFor === sessionId) return;
+    webTab.innerHTML = '<div class="empty-hint">加载轨迹中…</div>';
     try {
       var tree = await window.AgentClient.call("session.trajectory", { session_id: sessionId });
       var compactions = [];
       try {
         compactions = await window.AgentClient.call("session.compactions", { session_id: sessionId }) || [];
       } catch (e) { compactions = []; }
-      trajectoryLoadedFor = sessionId;
+      webLoadedFor = sessionId;
       renderTrajectoryTree(tree || [], compactions || []);
     } catch (e) {
-      trajectoryTab.innerHTML = '<div class="empty-hint">轨迹加载失败：' + (e && e.message ? e.message : e) + '</div>';
+      webTab.innerHTML = '<div class="empty-hint">轨迹加载失败：' + (e && e.message ? e.message : e) + '</div>';
     }
   };
 
   function renderTrajectoryTree(turns, compactions) {
-    if (!trajectoryTab) return;
-    trajectoryTab.innerHTML = "";
+    if (!webTab) return;
+    webTab.innerHTML = "";
     if (!turns.length) {
-      trajectoryTab.innerHTML = '<div class="empty-hint">暂无轨迹</div>';
+      webTab.innerHTML = '<div class="empty-hint">暂无轨迹</div>';
       return;
     }
     // 压缩是本轮之外的元事件：在轨迹顶部单列，原始 turns/steps 全部保留。
@@ -56,7 +56,7 @@
         row.textContent = parts.join(" · ");
         cWrap.appendChild(row);
       });
-      trajectoryTab.appendChild(cWrap);
+      webTab.appendChild(cWrap);
     }
     turns.forEach(function (turn) {
       var tEl = App.makeEl("traj-turn", "traj-turn");
@@ -105,7 +105,7 @@
         });
         tEl.appendChild(sEl);
       });
-      trajectoryTab.appendChild(tEl);
+      webTab.appendChild(tEl);
     });
   }
 })();

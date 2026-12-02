@@ -10,10 +10,7 @@
 window.AppFeatures = {
   views: [
     { name: "chat", title: "聊天", sessionHeader: true },
-    { name: "trajectory", title: "轨迹", sessionHeader: true, script: "trajectory.js" },
-    { name: "terminal", title: "终端", script: "terminal-panel.js" },
     { name: "router", title: "路由", script: "router-ui.js" },
-    { name: "control", title: "控制面", script: "control-ui.js" },
     { name: "channels", title: "通道", script: "channel-ui.js" },
     { name: "agents", title: "智能", script: "agent-ui.js" },
     { name: "flow", title: "流程", script: "flow-canvas.js" },
@@ -21,7 +18,7 @@ window.AppFeatures = {
     { name: "tools", title: "工具", script: "tools-ui.js" },
     { name: "skills", title: "技能", script: "skills-ui.js" },
     { name: "permissions", title: "权限", script: "permissions.js" },
-    { name: "meta", title: "本体", script: "graph-ui.js" },
+    { name: "meta", title: "本体", scripts: ["graph-ui.js", "control-ui.js"] },
     { name: "settings", title: "设置", script: "settings.js" },
   ],
   // DOMContentLoaded 装配顺序。新功能只追加；不要改动已有项的相对顺序。
@@ -32,10 +29,10 @@ window.AppFeatures = {
     "initSidebar",         // sidebar.js：工作区/会话树/回收站/搜索 绑定
     "initRouterUI",         // router-ui.js：路由治理页
     "initControlUI",       // control-ui.js：控制面目录页
-    "initTerminalPanel",   // terminal-panel.js：终端主视图页
+    "initTerminalPanel",   // terminal-panel.js：右栏终端页
     "initChannelsUI",      // channel-ui.js：通道主视图页
     "initAgentsUI",        // agent-ui.js：智能配置档页
-    "initTrajectory",      // trajectory.js：轨迹面板 DOM 缓存
+    "initWeb",      // web.js：网页面板 DOM 缓存
     "initGraph",           // graph-ui.js：本体模态框入口（meta-btn）与代码图页
     "initPresence",        // context-panel.js：presence/autonomy/activity 绑定
     "initRefs",            // composer.js：@ 引用

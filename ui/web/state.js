@@ -29,7 +29,7 @@
   App.footerSessionStats = null;
   App.footerTokenUsage = null;
   App.footerContextUsed = null;
-  App.trajectoryTab = null;
+  App.webTab = null;
   App.chatScroller = null;
 
   // ---------- 会话 / 模式状态 ----------
@@ -73,7 +73,7 @@
   App.ACTIVITIES = ["plan-mode", "intent-recog", "goal-mode", "build-code", "discuss-doc", "research", "review-proj", "human-learn", "diagnose"];
   App.currentActivityCompleted = false;
   App.activityIndicatorEl = null;
-  App.headerCompact = false;
+  App.headerDensity = 0; // 0 key:value / 1 value-only / 2 svg icon
   App.IDLE_TIMEOUT_MS = 10 * 60 * 1000;
   App.PRESENCE_TICK_MS = 30 * 1000;
   App.lastUserActivity = Date.now();
@@ -335,36 +335,71 @@
     return (n / 1024 / 1024 / 1024).toFixed(2) + " GB";
   };
 
-  // 短标签/长标签切换（头部紧凑用），仅改 textContent，不触碰其它。
+  // value → 图标集中映射；未收录的 value 回退到该项通用图标。
+  var SESSION_ICON_MAP = {
+    sessionModeIndicator: { "bare-chat": "mode-bare", "bare": "mode-bare", "turn-step": "mode-turn-step", "step": "mode-turn-step" },
+    sessionAgentIndicator: { "主智能": "preset-main", "主档": "preset-main", "main": "preset-main", "qq-bot": "preset-qq-bot", "rag-curator": "preset-rag-curator" },
+    activityIndicator: {
+      "plan-mode": "activity-plan-mode", "intent-recog": "activity-intent-recog", "goal-mode": "activity-goal-mode",
+      "build-code": "activity-build-code", "discuss-doc": "activity-discuss-doc", "research": "activity-research",
+      "review-proj": "activity-review-proj", "human-learn": "activity-human-learn", "diagnose": "activity-diagnose",
+      "coding": "activity-coding",
+    },
+    presenceSwitch: { "in": "presence-in", "out": "presence-out" },
+    autonomySwitch: { "supervised": "autonomy-supervised", "super": "autonomy-supervised", "autonomous": "autonomy-autonomous", "auto": "autonomy-autonomous" },
+  };
+  var SESSION_ICON_FALLBACK = {
+    sessionModeIndicator: "ctrl-mode", sessionAgentIndicator: "ctrl-preset", activityIndicator: "ctrl-activity",
+    presenceSwitch: "ctrl-presence", autonomySwitch: "ctrl-autonomy",
+  };
+  function sessionIconFor(el, value) {
+    var raw = String(value || "").trim().split(/\s+/)[0];
+    var map = SESSION_ICON_MAP[el.id] || {};
+    var name = map[raw] || map[raw.toLowerCase()] || SESSION_ICON_FALLBACK[el.id];
+    return name && window.AppIcons ? (window.AppIcons[name] || "") : "";
+  }
+
+  // 三档标签：0 key:value / 1 仅 value / 2 SVG 图标；title 始终保留完整标签。
   App.applyLabel = function applyLabel(el) {
     if (!el) return;
     var d = el.dataset;
     var full = d.labelFull;
     var short = d.labelShort;
     if (full == null || short == null) return;
-    el.textContent = App.headerCompact ? short : full;
+    el.title = full;
+    var density = App.headerDensity || 0;
+    if (density === 0) { el.textContent = full; return; }
+    if (density === 1) { el.textContent = short; return; }
+    var colon = String(full).indexOf(":");
+    var value = d.labelValue || (colon >= 0 ? String(full).slice(colon + 1) : full);
+    var svg = sessionIconFor(el, value);
+    if (svg) el.innerHTML = svg;
+    else el.textContent = short;
   };
   App.setLabels = function setLabels(el, full, short) {
     if (!el) return;
     el.dataset.labelFull = full;
     el.dataset.labelShort = short;
+    var colon = String(full).indexOf(":");
+    el.dataset.labelValue = String(colon >= 0 ? String(full).slice(colon + 1) : full).trim().split(/\s+/)[0];
     App.applyLabel(el);
     App.scheduleHeaderEval();
   };
-  App.applyCompact = function applyCompact(compact) {
-    compact = !!compact;
-    if (compact === App.headerCompact) return;
-    App.headerCompact = compact;
+  App.applyDensity = function applyDensity(level) {
+    level = Math.max(0, Math.min(2, Number(level) || 0));
+    if (level === App.headerDensity) return;
+    App.headerDensity = level;
     var header = document.querySelector(".chat-header");
     if (header) {
-      if (compact) header.setAttribute("data-compact", "1");
+      header.setAttribute("data-density", String(level));
+      if (level >= 1) header.setAttribute("data-compact", "1");
       else header.removeAttribute("data-compact");
     }
-    App.applyLabel(document.getElementById("sessionModeIndicator"));
-    App.applyLabel(document.getElementById("sessionAgentIndicator"));
-    App.applyLabel(document.getElementById("activityIndicator"));
-    App.applyLabel(document.getElementById("presenceSwitch"));
-    App.applyLabel(document.getElementById("autonomySwitch"));
+    ["sessionModeIndicator", "sessionAgentIndicator", "activityIndicator", "presenceSwitch", "autonomySwitch"]
+      .forEach(function (id) { App.applyLabel(document.getElementById(id)); });
+  };
+  App.applyCompact = function applyCompact(compact) {
+    App.applyDensity(compact ? 1 : 0);
   };
 
   // 状态栏渲染与重置（原 app.js 行 1727–1802，抽为跨域共享，因活动/权限/自主度变化都会触发）

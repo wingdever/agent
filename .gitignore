@@ -64,6 +64,7 @@ harness-trace/
 
 # ===== 生成物（由脚本产出，不入库） =====
 ui/web/graph-data.json
+ui/web/icons.js
 
 # ===== 临时目录 =====
 tmp/

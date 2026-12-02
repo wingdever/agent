@@ -4,7 +4,7 @@
 //   1. 按 features.js 注册表补齐缺失的功能脚本并填 DOM 根引用
 //   2. 按注册表顺序注册视图、调用 init* / boot 钩子
 //   3. 定义跨域胶水函数 selectSession（会话切换：渲染消息 + 同步各指示器）
-// 各域函数的实现见 modals.js / sidebar.js / chat-tab.js / trajectory.js /
+// 各域函数的实现见 modals.js / sidebar.js / chat-tab.js / web.js /
 // translation-ui.js / composer.js / context-panel.js / compaction-ui.js / state.js。
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -12,6 +12,57 @@ document.addEventListener("DOMContentLoaded", function () {
     console.error("[app] boot failed:", error);
   });
 });
+
+// Sidebar icons come from the generated window.AppIcons (assets/svg/*.svg).
+// The emoji stays in the DOM as a fallback when a view has no icon file.
+function applyNavIcons() {
+  var icons = window.AppIcons;
+  if (!icons) return;
+  Array.prototype.forEach.call(document.querySelectorAll(".activity-bar [data-view]"), function (btn) {
+    var svg = icons[btn.getAttribute("data-view")];
+    var emoji = btn.querySelector(".nav-emoji");
+    var label = btn.querySelector(".nav-label");
+    if (!svg || !emoji || !label) return;
+    var icon = document.createElement("span");
+    icon.className = "nav-icon";
+    icon.setAttribute("data-name", "nav-icon");
+    icon.innerHTML = svg;
+    btn.insertBefore(icon, label);
+    btn.classList.add("has-svg-icon");
+  });
+}
+
+// Self-drawn window title bar. Buttons are wired through the preload bridge;
+// outside Electron they stay inert and the title bar is still visible.
+function applyWindowControls() {
+  var controls = window.windowControls;
+  var host = document.querySelector(".window-controls");
+  if (!controls || !host) return;
+  var icons = window.AppIcons || {};
+  var maxBtn = host.querySelector('[data-control="maximize"]');
+
+  function paint(btn, name) {
+    if (btn && icons[name]) btn.innerHTML = icons[name];
+  }
+  function syncMaximized() {
+    controls.isMaximized().then(function (maximized) {
+      maxBtn.title = maximized ? "还原" : "最大化";
+      paint(maxBtn, maximized ? "win-restore" : "win-maximize");
+    }).catch(function () {});
+  }
+  paint(host.querySelector('[data-control="minimize"]'), "win-minimize");
+  paint(host.querySelector('[data-control="close"]'), "win-close");
+  syncMaximized();
+
+  host.addEventListener("click", function (event) {
+    var btn = event.target.closest ? event.target.closest("[data-control]") : null;
+    if (!btn) return;
+    var action = btn.getAttribute("data-control");
+    if (action === "minimize") controls.minimize();
+    else if (action === "close") controls.close();
+    else if (action === "maximize") controls.toggleMaximize().then(syncMaximized).catch(function () {});
+  });
+}
 
 function loadScript(src) {
   return new Promise(function (resolve, reject) {
@@ -28,12 +79,16 @@ function loadScript(src) {
 async function loadFeatureScripts(features) {
   for (var i = 0; i < features.views.length; i++) {
     var view = features.views[i];
-    if (view && view.script) await loadScript(view.script);
+    if (!view) continue;
+    var scripts = view.scripts || (view.script ? [view.script] : []);
+    for (var j = 0; j < scripts.length; j += 1) await loadScript(scripts[j]);
   }
 }
 
 async function boot() {
   var App = (window.App = window.App || {});
+  applyNavIcons();
+  applyWindowControls();
 
   // ---------- 1) 填充 DOM 根引用 ----------
   App.viewport = document.getElementById("viewport");
@@ -47,7 +102,7 @@ async function boot() {
   App.footerSessionStats = document.querySelector(".session-statistics");
   App.footerTokenUsage = document.querySelector(".token-usage");
   App.footerContextUsed = document.querySelector(".context-used");
-  App.trajectoryTab = document.getElementById("trajectoryTab");
+  App.webTab = document.getElementById("webTab");
   App.chatScroller = App.chatTab ? App.chatTab.closest(".tab-body") : null;
   // 主视图容器与表头中随视图切换的两个槽位（modals.js App.showView）。
   App.mainView = document.getElementById("mainView");
@@ -81,7 +136,7 @@ async function boot() {
     App.currentSessionId = sess.id;
     App.currentActivity = (sess && sess.activity) || "research";
     if (App.terminalPanel) App.terminalPanel.setSession(sess.id);
-    if (App.resetTrajectory) App.resetTrajectory(); // 切换会话后轨迹需重新拉取
+    if (App.resetWeb) App.resetWeb(); // 切换会话后轨迹需重新拉取
     if (App.sessionNameLabel) {
       var label = sess.name || ("会话 " + sess.id);
       App.sessionNameLabel.textContent = label;

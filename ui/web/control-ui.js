@@ -184,16 +184,16 @@
     listPane.appendChild(nodes.list);
 
     nodes.editor = el("div", "control-editor", null, "control-editor");
-    body.appendChild(listPane);
+    App.mountMetaSidebarPage("meta-control", listPane);
     body.appendChild(nodes.editor);
     page.appendChild(body);
-    App.mountViewPage(page, "control");
     load();
+    return page;
   }
 
   App.initControlUI = function initControlUI() {
-    if (typeof App.registerView !== "function") return;
-    App.registerView("control", { mount: build });
+    if (typeof App.registerMetaPage !== "function") return;
+    App.registerMetaPage({ name: "meta-control", title: "控制面", order: 1, mount: build });
   };
   App.controlUI = { reload: load };
 })();

@@ -32,7 +32,7 @@
   // 1) + 2) + 3) 主视图切换、左栏折叠、右栏折叠：一次性绑定（DOMContentLoaded 内调用）。
   // 左栏是唯一导航：点左栏任一入口 -> App.showView(name)，右侧「顶栏内容 + 内容区」整体切页。
   App.initTabSwitch = function initTabSwitch() {
-    Array.prototype.forEach.call(document.querySelectorAll(".thread-sidebar [data-view]"), function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll(".activity-bar [data-view]"), function (b) {
       b.addEventListener("click", function () { App.showView(b.getAttribute("data-view")); });
     });
 
@@ -40,12 +40,15 @@
     rightCollapseBtn = document.getElementById("rightCollapse");
     if (leftCollapseBtn) leftCollapseBtn.addEventListener("click", function () {
       App.sidebar.classList.toggle("collapsed");
+      sidebarState[App.currentView] = App.sidebar.classList.contains("collapsed");
       App.syncCollapseButtons();
     });
     if (rightCollapseBtn) rightCollapseBtn.addEventListener("click", function () {
-      if (App.contextPanel.hasAttribute("hidden")) App.contextPanel.removeAttribute("hidden");
-      else App.contextPanel.setAttribute("hidden", "");
+      App.contextPanel.classList.toggle("collapsed");
       App.syncCollapseButtons();
+    });
+    Array.prototype.forEach.call(App.contextPanel.querySelectorAll(".context-tab"), function (btn) {
+      btn.addEventListener("click", function () { App.showContextTab(btn.getAttribute("data-context-tab")); });
     });
     App.showView("chat");
   };
@@ -56,6 +59,67 @@
   //   header 该页的右槽内容：DOM 节点或返回节点的函数（懒建，每页只建一次）
   //   sessionHeader 为 true 时右槽用表头里常驻的会话控制组（模式/活动/在场/自主）
   var views = Object.create(null);
+  // 每个视图各自记住侧栏折叠状态：undefined 表示默认展开。
+  var sidebarState = Object.create(null);
+
+  // 页面把左列表挂到对应视图的侧栏 pane，主区只留编辑/详情。
+  App.mountSidebarPane = function mountSidebarPane(view, node) {
+    if (!App.sidebar || !node) return;
+    var pane = App.sidebar.querySelector('.sidebar-pane[data-sidebar-for="' + view + '"]');
+    if (!pane) return;
+    pane.textContent = "";
+    pane.appendChild(node);
+  };
+
+  // 本体两个子页共用 meta 的侧栏 pane，内容随子页切换。
+  App.mountMetaSidebarPage = function mountMetaSidebarPage(name, node) {
+    if (!App.sidebar || !node) return;
+    var host = App.sidebar.querySelector('.meta-sidebar-page[data-meta-page="' + name + '"]');
+    if (!host) return;
+    host.textContent = "";
+    host.appendChild(node);
+  };
+
+  App.mountMetaSidebarTabs = function mountMetaSidebarTabs(node) {
+    if (!App.sidebar || !node) return;
+    var host = App.sidebar.querySelector(".meta-tabs-host");
+    if (!host) return;
+    host.textContent = "";
+    host.appendChild(node);
+  };
+
+  App.showMetaSidebarPage = function showMetaSidebarPage(name) {
+    if (!App.sidebar) return;
+    Array.prototype.forEach.call(App.sidebar.querySelectorAll(".meta-sidebar-page"), function (node) {
+      node.hidden = node.getAttribute("data-meta-page") !== name;
+    });
+  };
+
+  // 右栏三个上下文页：详情 / 网页 / 终端；网页与终端不再占据主视图。
+  App.showContextTab = function showContextTab(name) {
+    if (!App.contextPanel) return;
+    Array.prototype.forEach.call(App.contextPanel.querySelectorAll(".context-tab"), function (btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-context-tab") === name);
+    });
+    Array.prototype.forEach.call(App.contextPanel.querySelectorAll(".context-page"), function (page) {
+      page.hidden = page.getAttribute("data-context-page") !== name;
+    });
+    if (name === "web" && App.loadWeb && App.currentSessionId != null) App.loadWeb(App.currentSessionId);
+    if (name === "terminal" && App.terminalPanel && App.terminalPanel.onViewChange) App.terminalPanel.onViewChange("terminal");
+  };
+
+  function applySidebarPane(name) {
+    if (!App.sidebar) return;
+    var found = false;
+    Array.prototype.forEach.call(App.sidebar.querySelectorAll(".sidebar-pane"), function (pane) {
+      var active = pane.getAttribute("data-sidebar-for") === name;
+      pane.hidden = !active;
+      if (active) found = true;
+    });
+    // 没有专属侧栏的视图收起；有侧栏的恢复到该视图上次的状态。
+    var collapsed = !found || sidebarState[name] === true;
+    App.sidebar.classList.toggle("collapsed", collapsed);
+  }
 
   // 注册一个主视图。name 与 index.html 左栏按钮的 data-view 一致。
   App.registerView = function registerView(name, spec) {
@@ -134,9 +198,10 @@
     App.mainView.setAttribute("data-view", name);
     App.viewport.setAttribute("data-view", name);
 
-    Array.prototype.forEach.call(document.querySelectorAll(".thread-sidebar [data-view]"), function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll(".activity-bar [data-view]"), function (b) {
       b.classList.toggle("active", b.getAttribute("data-view") === name);
     });
+    applySidebarPane(name);
 
     // 表头：结构不变。左槽 = 折叠钮 + 页面标题（聊天/轨迹页显示会话名），
     // 右槽 = 该页自己声明的内容（见 applyHeaderSlot）。
@@ -148,12 +213,9 @@
     applyHeaderSlot(view);
     if (App.viewDirtyBadge) App.viewDirtyBadge.hidden = !view.dirty;
 
-    if (App.chatView) App.chatView.hidden = !(name === "chat" || name === "trajectory");
+    if (App.chatView) App.chatView.hidden = name !== "chat";
 
-    // 右栏（上下文面板）只在支持会话详情的页出现（聊天 / 轨迹）。
-    if (!view.sessionHeader) {
-      App.contextPanel.setAttribute("hidden", "");
-    }
+    // 右栏可见性只由折叠按钮控制，不随主视图切换。
     App.syncCollapseButtons();
 
     // 懒挂载：第一次进入该页时才建 DOM。mount 可能先异步拉数据再建页，
@@ -170,7 +232,6 @@
     if (App.routerUI && App.routerUI.onViewChange) App.routerUI.onViewChange(name);
     if (App.agentsUI && App.agentsUI.onViewChange) App.agentsUI.onViewChange(name);
     App.scheduleHeaderEval(); // 表头内容随视图变化，重新评估紧凑态
-    if (name === "trajectory" && App.loadTrajectory) App.loadTrajectory(App.currentSessionId);
     if (App.refreshViewLayout) App.refreshViewLayout(name);
   };
 
@@ -289,7 +350,7 @@
   // 折叠按钮的箭头/标题/语义属性由真实状态派生（D4）。
   App.syncCollapseButtons = function syncCollapseButtons() {
     var leftCollapsed = App.sidebar.classList.contains("collapsed");
-    var rightCollapsed = App.contextPanel.hasAttribute("hidden");
+    var rightCollapsed = App.contextPanel.classList.contains("collapsed");
     document.body.setAttribute("data-sidebar-collapsed", leftCollapsed ? "1" : "0");
     if (leftCollapseBtn) {
       leftCollapseBtn.textContent = leftCollapsed ? "»" : "«";
@@ -328,7 +389,8 @@
     ctxRefs.textContent = "（静态示例）引用自 " + ref;
     if (ctxDefault) ctxDefault.hidden = true;
     ctxDetail.hidden = false;
-    App.contextPanel.removeAttribute("hidden");
+    App.showContextTab("detail");
+    App.contextPanel.classList.remove("collapsed");
     App.syncCollapseButtons(); // 右栏被工具检视器重开，同步折叠按钮状态（D4）
   };
 
@@ -378,7 +440,8 @@
     artifactPreview.hidden = false;
     if (ctxDetail) ctxDetail.hidden = true;
     if (ctxDefault) ctxDefault.hidden = true;
-    App.contextPanel.removeAttribute("hidden");
+    App.showContextTab("detail");
+    App.contextPanel.classList.remove("collapsed");
     App.syncCollapseButtons(); // 右栏被产物预览重开，同步折叠按钮状态（D4）
     artifactPreviewTitle.textContent = "预览: " + filePath;
     artifactPreviewBody.innerHTML = "<div class='artifact-loading'>读取中…</div>";

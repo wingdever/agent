@@ -7,7 +7,8 @@
   "description": "Electron 默认界面 + 可插拔多界面 + 函数调用式底层架构",
   "main": "launcher.js",
   "scripts": {
-    "start": "electron .",
+    "prestart": "node scripts/build-icons.js",
+    "start": "node scripts/build-icons.js && electron .",
     "test": "node --test \"test/**/*.test.js\"",
     "graph": "node scripts/graph/scan.js",
     "verify": "node scripts/verify/index.js",
