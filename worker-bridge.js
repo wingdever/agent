@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 "use strict";
 
-// Standalone worker bridge for one worker instance. One process owns one
-// external worker (CodeBuddy over ACP), its report history and the HTTP/SSE
-// surface the router subscribes to. Account isolation is the host's job:
-// run this process under a dedicated OS user (systemd User=).
+// Standalone worker bridge for one worker type. One process owns the
+// CodeBuddy ACP sessions for every workspace instance, one shared report
+// history and the HTTP/SSE surface the router subscribes to. Account
+// isolation is the host's job: run this process under a dedicated OS user.
 //
 // Usage:
-//   node worker-bridge.js --worker codebuddy/default
-//   node worker-bridge.js --worker codebuddy/review --port 18871 --quiet
+//   node worker-bridge.js --worker codebuddy
+//   node worker-bridge.js --worker codebuddy --port 18871 --quiet
 
 import process from "node:process";
 

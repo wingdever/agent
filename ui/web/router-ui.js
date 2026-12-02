@@ -41,7 +41,7 @@
     var state = {
       area: null, workers: [], tasks: [], progress: {}, refreshing: false,
       timer: null, expanded: {}, stream: null, streamCancel: null,
-      chatSessionId: null, chatMessages: [], bridgeStarting: {}, workspaces: [],
+      chatSessionId: null, chatMessages: [], workspaces: [], bridgeError: null,
     };
 
     function el(tag, cls, text, name) {
@@ -119,8 +119,13 @@
       row.appendChild(stopBtn);
       bridgeListEl.appendChild(row);
 
-      if (state.bridgeStarting.bridge && !online) {
-        bridgeListEl.appendChild(el("div", "route-bridge-hint", "启动中，请稍后刷新状态。", "route-bridge-hint"));
+      if (state.bridgeError) {
+        var line = el("div", "route-bridge-hint", state.bridgeError.message, "route-bridge-hint");
+        var retry = el("button", "route-bridge-retry", "重试", "route-bridge-retry");
+        retry.type = "button";
+        retry.addEventListener("click", state.bridgeError.retry === "stop" ? stopBridge : startBridge);
+        line.appendChild(retry);
+        bridgeListEl.appendChild(line);
       } else if (active) {
         bridgeListEl.appendChild(el("div", "route-bridge-hint", "有进行中的任务，停止前请先取消。", "route-bridge-hint"));
       }
@@ -139,21 +144,37 @@
       if (state.workspaces.some(function (ws) { return String(ws.id) === selected; })) bridgeWorkspaceEl.value = selected;
     }
 
+    // systemctl start/stop wait for the job to finish; with Type=notify the
+    // start job completes only after the bridge sends READY=1.
+    // ready/inactive, so a single probe after the RPC is enough: no timer and
+    // no "starting, refresh later" hint that goes stale until a page switch.
+    function probeBridgeOnly() {
+      return call("router.workers", {}).then(function (workers) {
+        state.workers = Array.isArray(workers) ? workers : [];
+        renderBridgePanel();
+        return null;
+      }).catch(function () { return null; });
+    }
+
     function startBridge() {
+      state.bridgeError = null;
+      renderBridgePanel();
       call("router.bridge_start", {}).then(function () {
-        state.bridgeStarting.bridge = true;
-        return refresh();
+        return probeBridgeOnly();
       }).catch(function (err) {
-        window.alert("启动网桥失败：" + (err && err.message || err));
+        state.bridgeError = { message: "启动超时，请检查日志或重试：" + (err && err.message || err), retry: "start" };
+        renderBridgePanel();
       });
     }
 
     function stopBridge() {
+      state.bridgeError = null;
+      renderBridgePanel();
       call("router.bridge_stop", {}).then(function () {
-        delete state.bridgeStarting.bridge;
-        return refresh();
+        return probeBridgeOnly();
       }).catch(function (err) {
-        window.alert("停止网桥失败：" + (err && err.message || err));
+        state.bridgeError = { message: "停止超时，请检查日志或重试：" + (err && err.message || err), retry: "stop" };
+        renderBridgePanel();
       });
     }
 
@@ -373,6 +394,10 @@
         return call("router.workers", {});
       }).then(function (workers) {
         state.workers = Array.isArray(workers) ? workers : [];
+        if (state.bridgeError && state.bridgeError.retry === "start"
+            && state.workers.some(function (worker) { return worker.bridge && worker.bridge.online; })) {
+          state.bridgeError = null;
+        }
         renderWorkers();
         return call("workspace.list", {});
       }).then(function (workspaces) {

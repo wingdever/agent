@@ -22,6 +22,8 @@ function defaultRunner(args) {
 
 export function createBridgeManager({ runSystemctl = defaultRunner, now = () => new Date() } = {}) {
   async function control(action) {
+    // Plain systemctl start/stop already wait for the job to finish. With
+    // Type=notify the start job completes only after the bridge sends READY=1.
     const result = await runSystemctl([action, UNIT]);
     if (result && result.code !== 0) {
       const detail = String(result.stderr || "").trim();
