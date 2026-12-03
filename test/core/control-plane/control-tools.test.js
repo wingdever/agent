@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadTools } from "../../../core/tools/registry.js";
-import { createToolGrants } from "../../../core/capabilities.js";
+import { createToolGrants } from "../../../core/policy/index.js";
 import { ControlPlane } from "../../../core/control-plane/index.js";
 import { RpcRegistry } from "../../../core/rpc/registry.js";
 

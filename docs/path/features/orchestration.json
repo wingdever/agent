@@ -120,7 +120,7 @@
       "name": "exit_plan_mode — present plan for approval",
       "description": "Only available in plan mode. Presents a markdown plan for user review; approval exits plan mode, rejection keeps it active and returns the user's feedback in the tool result. Turn pauses on a plan-review event.",
       "status": "pass",
-      "evidence": "tools/interaction/exit_plan_mode/registry.json (type plan; params plan); tools/interaction/exit_plan_mode/run.js; core/plan-mode.js; core/index.js requestPlanReview()/answerPlanReview(); docs/tool.md 'P5 提前实现'; two test/tools.test.js plan-mode cases are stale.",
+      "evidence": "tools/interaction/exit_plan_mode/registry.json (type plan; params plan); tools/interaction/exit_plan_mode/run.js; core/loops/plan-mode.js; core/index.js requestPlanReview()/answerPlanReview(); docs/tool.md 'P5 提前实现'; two test/tools.test.js plan-mode cases are stale.",
       "testedAt": "2026-11-05"
     },
     {
@@ -152,7 +152,7 @@
       "name": "Plan mode & exit_plan_mode",
       "description": "plan-mode activity puts a session into plan mode; a request-scoped policy is injected each step, and exit_plan_mode shows a markdown plan and blocks until the user approves or gives feedback.",
       "status": "pass",
-      "evidence": "core/plan-mode.js setActive()/isActive()/POLICY; tools/interaction/exit_plan_mode registry; core/index.js chat() sets planMode from activity==='plan-mode', requestPlanReview()/answerPlanReview()/setPlanMode(); docs/tool.md 'P5 已提前实现 plan 模式'; docs/agent-mode.md. Two test/tools.test.js plan-mode cases are stale against this activity-driven behavior.",
+      "evidence": "core/loops/plan-mode.js setActive()/isActive()/POLICY; tools/interaction/exit_plan_mode registry; core/index.js chat() sets planMode from activity==='plan-mode', requestPlanReview()/answerPlanReview()/setPlanMode(); docs/tool.md 'P5 已提前实现 plan 模式'; docs/agent-mode.md. Two test/tools.test.js plan-mode cases are stale against this activity-driven behavior.",
       "testedAt": "2026-11-05"
     },
     {

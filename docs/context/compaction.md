@@ -299,7 +299,7 @@ route-specific image pricing 在本项目等价于 DSH 的无图片回退（消�
 ## 11. 代码位置
 
 - `core/compaction.js`：估算、pruner、surfaceCuts、区间选择、framing、DSH prompt、overflow 正则；
-- `core/compaction-runner.js`：`surfaceNodes` / `requestMessages` / `summarizeMessages` /
+- `core/context/compaction-runner.js`：`surfaceNodes` / `requestMessages` / `summarizeMessages` /
   `pruneToolResults` / `runCompaction` / `compactSession` / `maybeCompactStep`；
 - `core/token-meter.js`：header 估价、canonical header key、usage 锚定测量；
 - `core/index.js`：`compactSession` / `_maybeCompactStep` / `_surfaceNodes` / `_requestMessages` /

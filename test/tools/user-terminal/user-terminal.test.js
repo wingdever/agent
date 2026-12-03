@@ -8,7 +8,7 @@ import path from "node:path";
 import { TerminalService } from "../../../lib/terminals/index.js";
 import { withGrants } from "../../helpers/grants.js";
 import { loadTools } from "../../../core/tools/registry.js";
-import { SECTION_ORDERS } from "../../../core/system-prompt.js";
+import { SECTION_ORDERS } from "../../../core/context/system-prompt.js";
 import terminalOpen from "../../../tools/terminal/terminal_open/run.js";
 import terminalSend from "../../../tools/terminal/terminal_send/run.js";
 import terminalSignal from "../../../tools/terminal/terminal_signal/run.js";

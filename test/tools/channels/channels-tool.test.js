@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "assert/strict";
 
 import { run } from "../../../tools/channel/channels/run.js";
-import { createRuntimeSlots } from "../../../core/capabilities.js";
+import { createRuntimeSlots } from "../../../core/policy/index.js";
 import { withGrants } from "../../helpers/grants.js";
 import { createChannelManager } from "../../../channels/manager.js";
 import { createChannel as createFakeChannel } from "../../../channels/fake/index.js";

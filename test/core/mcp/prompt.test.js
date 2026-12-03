@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assembleSystemPrompt } from "../../../core/system-prompt.js";
+import { assembleSystemPrompt } from "../../../core/context/system-prompt.js";
 
 function assemble(extra = {}) {
   return assembleSystemPrompt({ identity: "test identity", tools: [], cwd: "/tmp", model: "test-model", ...extra }).system;

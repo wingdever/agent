@@ -39,7 +39,7 @@ function positiveNumber(value) {
 
 // A tool declares the grant tags it needs in registry.json. The shape is
 // validated here; whether a tag has an adapter is checked at execution time by
-// core/capabilities.js, so a typo does not silently grant the legacy full-service
+// core/policy/index.js, so a typo does not silently grant the legacy full-service
 // `exec`.
 function normalizeRequires(raw, toolName) {
   if (raw === undefined) return [];

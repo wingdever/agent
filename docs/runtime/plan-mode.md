@@ -15,7 +15,7 @@ plan mode指在执行之前插入一个设计阶段，
 
 - 计划态通过 request-scoped 的 system prompt 约束模型行为，不修改持久化在 store 里的 system prompt，保证 request-cache 稳定。
 - 工具目录在两种模式下保持一致（避免请求形状变化），但 plan-mode 的 POLICY 凌驾于任何工具描述之上，禁止模型使用变更类工具。
-- 计划态的开关状态仅存于内存（`core/plan-mode.js` 的 `states` Map）。页面刷新保留 core 进程时状态仍在；core 进程重启则重置。
+- 计划态的开关状态仅存于内存（`core/loops/plan-mode.js` 的 `states` Map）。页面刷新保留 core 进程时状态仍在；core 进程重启则重置。
 
 架构选择：
 
@@ -39,7 +39,7 @@ plan mode指在执行之前插入一个设计阶段，
 
 ## 状态存储
 
-`core/plan-mode.js` 以 `sessionId -> true` 的 Map 记录激活态：
+`core/loops/plan-mode.js` 以 `sessionId -> true` 的 Map 记录激活态：
 
 - `isActive(sessionId)`：返回是否处于计划态。
 - `setActive(sessionId, active)`：激活时写入 `true`，退出时 `delete` 该键。
@@ -79,7 +79,7 @@ core 端 `setPlanMode(sessionId, active)` 在状态变更时通过 `_onEvent` �
 
 1. 系统提示段落
 参照@deepseek-ai/dsh-plan-mode中的提示词段落plan:policy，
-`core/plan-mode.js` export `POLICY` section to sys_prom，
+`core/loops/plan-mode.js` export `POLICY` section to sys_prom，
 作为计划态下的行为约束，核心条款：
 
 - 留在计划态直到用户经 `exit_plan_mode` 批准，或显式切换会话模式。
@@ -92,7 +92,7 @@ core 端 `setPlanMode(sessionId, active)` 在状态变更时通过 `_onEvent` �
 
 2. 模式切换通知（user/message 通知）
 DSH 在模式真正跨边界时向模型注入一条插件来源的 user/message 通知（form:notice），仅在"上一轮请求头描述的状态与本次要切换到的状态不同"时才记录，使模型恰好在上下文变化的那一刻被告知一次、绝不冗余。本项目已复刻该习惯：
-- `core/plan-mode.js` 新增 `lastHeaderActive[sessionId]` 快照（对应 DSH 的 `activeAtLastHeader`）：每个 step 请求前由循环调用 `recordHeader` 刷新为当前 `isActive` 值。
+- `core/loops/plan-mode.js` 新增 `lastHeaderActive[sessionId]` 快照（对应 DSH 的 `activeAtLastHeader`）：每个 step 请求前由循环调用 `recordHeader` 刷新为当前 `isActive` 值。
 - `setActive` 在状态发生跨边界变化、且 `lastHeaderActive` 已记录（`!== undefined`）且与目标不同时，决定一条通知文本（进入：`The user switched this session to plan mode.`；退出：`The user switched this session back to the default mode.`），暂存进 `pendingNotices`。首轮进入 plan mode 不通知（由 POLICY 段落自身传达），与 DSH 一致。
 - 通知在请求装配点消费（`core/loops/nodes/model-call/run.js`）：作为 `role:"user"` 追加进 `conv`（位于 user 前缀之后，对应 DSH 的 "after the reusable request prefix"），并以 `message.add` 落库（persist 时），使其随 surface replay 可见；`takeNotices` 取出即清空，保证每轮只推送一次、后续重放由 surface 自带而不重复。
 - exit_plan_mode 批准退出走 `requestExit`/`applyPendingExit`（narrate:false），不生成通知，模型通过工具结果 `{approved:true}` 文本与下一轮 POLICY 消失感知退出，与 DSH 一致。
@@ -164,7 +164,7 @@ UI 侧的 `answerPlanReview(id, payload)`：
 
 为实现 DSH 的"批准不立即退、当前工具批次仍受约束、下一轮 pre-step 才翻转"语义，本实现用内存 `pendingExits` Map（按 sessionId）承载待退状态，与 `states` 分离。
 
-### 状态函数（`core/plan-mode.js`）
+### 状态函数（`core/loops/plan-mode.js`）
 
 - `requestExit(sessionId)`：仅当 `states` 为 active 时登记 `pendingExits[sessionId]=true`，返回是否新登记。手动 `setActive(false)` / `clear` 会一并清掉 pending。
 - `isActive(sessionId)`：pending 期间仍返回 true——本批后续工具调用继续受 POLICY 约束。

@@ -5,10 +5,10 @@
 // The assembled prompt is built once per chat() call (one conversation round)
 // and reused by every step of that round.
 
-import _mod0 from "./skills/index.js";
+import _mod0 from "./../skills/index.js";
 const { isSkillName } = _mod0;
-import { renderToolSdk } from "./../lib/tool-sdk/index.js";
-import { normalizeInstructions } from "./../lib/agent-instructions/index.js";
+import { renderToolSdk } from "./../../lib/tool-sdk/index.js";
+import { normalizeInstructions } from "./../../lib/agent-instructions/index.js";
 
 // Skill catalog message (dsh's session skill-catalog). The block is rendered by
 // assembleSystemPrompt as a user-role message appended right after the system

@@ -12,7 +12,7 @@ import path from "node:path";
 import { createStore } from "../../../core/storage/store.js";
 import { ScheduleService } from "../../../core/schedule/index.js";
 import { loadTools } from "../../../core/tools/registry.js";
-import { createToolGrants } from "../../../core/capabilities.js";
+import { createToolGrants } from "../../../core/policy/index.js";
 
 test("schedule_create and schedule_list work through the tool grant surface", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "control-schedule-"));

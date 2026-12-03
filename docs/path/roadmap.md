@@ -149,7 +149,7 @@ flowchart LR
 
 #### AgentCore in `core/index.js`
 
-流式与用量（`_stream` / `_emitUsage` → `core/model-call` 模块：`model-request.js` 发起请求 / `response-process.js` 响应读取 / `stream-render.js` 流式输出渲染）、压缩（`_runCompaction` / `_maybeCompactStep` / `_pruneToolResults` → `core/compaction-runner.js`）、引用解析（`core/user-input` 的 `prepareUserInput`）、token 锚点（`_recordTokenAnchor` → `core/token-anchor.js`）各自独立成模块。
+流式与用量（`_stream` / `_emitUsage` → `core/model-call` 模块：`model-request.js` 发起请求 / `response-process.js` 响应读取 / `stream-render.js` 流式输出渲染）、压缩（`_runCompaction` / `_maybeCompactStep` / `_pruneToolResults` → `core/context/compaction-runner.js`）、引用解析（`core/user-input` 的 `prepareUserInput`）、token 锚点（`_recordTokenAnchor` → `core/context/token-anchor.js`）各自独立成模块。
 
 #### `ui/web/app.js`
 
@@ -446,6 +446,9 @@ agent 节点跨主机部署，经网络传输层通信；服务发现与寻址�
 
 判据：改动好不好由评测说话，而非感觉。
 
+#### 当前取舍：反馈驱动，不做专门评测
+
+预算有限，本阶段不投入专门的评测实验与基准测试。改进方向从用户实际使用的反馈中确定 —— 真实任务里的失败、摩擦与拒绝，比自建 fixture 或公开 benchmark 更能说明本项目该改什么。评测与基准相关能力作为远期选项保留，待有明确需求或资源时再启动。
 
 #### 评测与基准（eval harness / benchmarks / eval dashboard）
 

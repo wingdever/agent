@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyProfilePermissions, permissionFor } from "../../core/permissions.js";
+import { applyProfilePermissions, permissionFor } from "../../core/policy/index.js";
 
 test("profile tool permissions override only the tools they name", () => {
   const base = { default: "ask", tools: new Map([["bash", "ask"], ["read", "allow"]]) };

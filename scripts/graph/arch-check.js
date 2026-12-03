@@ -100,6 +100,9 @@ function evaluateRules(graph, rulesDoc) {
   if (rulesDoc.coreRuntime) {
     violations.push(...coreRuntimeViolations(graph.edges, rulesDoc.coreRuntime));
   }
+  if (rulesDoc.portDomains) {
+    violations.push(...portDomainViolations(graph.edges, rulesDoc.portDomains));
+  }
   const summary = {
     error: violations.filter((v) => v.severity === "error").length,
     warn: violations.filter((v) => v.severity === "warn").length + cycles.length,
@@ -107,7 +110,8 @@ function evaluateRules(graph, rulesDoc) {
     rules: rules.length
       + (rulesDoc.coreDomains ? 1 : 0)
       + (rulesDoc.coreRoot ? 1 : 0)
-      + (rulesDoc.coreRuntime ? 1 : 0),
+      + (rulesDoc.coreRuntime ? 1 : 0)
+      + (rulesDoc.portDomains ? 1 : 0),
   };
   return { violations: violations.sort(sortViolations), cycles, summary };
 }
@@ -225,6 +229,37 @@ function coreRuntimeViolations(edges, cfg) {
       kind: edge.kind,
       reason: edge.kind === "dynamic" ? "runtime rule " + (edge.rule || "") : edge.kind,
     });
+  }
+  return out;
+}
+
+// Port subdomains are inward-facing adapters: only declared accessors may
+// enter them, and only through <domain>/index.js. Same-domain edges stay free
+// and ports keep the usual outward dependencies on other domains.
+function portDomainViolations(edges, cfg) {
+  const entry = cfg.entry || "index.js";
+  const severity = cfg.severity || "error";
+  const out = [];
+  for (const port of cfg.ports || []) {
+    const prefix = `core/${port.domain}/`;
+    const accessors = compileSelectors(port.accessors || [], []);
+    for (const edge of edges) {
+      if (!edge.to.startsWith(prefix)) continue;
+      const from = edge.from.split("/");
+      if (from[0] === "core" && from[1] === port.domain) continue;
+      if (matchesAny(accessors, edge.from) && edge.to === `${prefix}${entry}`) continue;
+      out.push({
+        rule: "core-port-boundary",
+        severity,
+        description: port.description || `core/${port.domain}/ is a port; only declared accessors may enter through ${entry}.`,
+        from: edge.from,
+        to: edge.to,
+        fromLayer: "core",
+        toLayer: "core",
+        kind: edge.kind,
+        reason: edge.kind === "dynamic" ? "runtime rule " + (edge.rule || "") : edge.kind,
+      });
+    }
   }
   return out;
 }

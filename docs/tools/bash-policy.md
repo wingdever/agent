@@ -24,7 +24,7 @@
 
 ## 与现有权限系统的边界
 
-- `core/permissions.js`：是 **工具级** per-tool 门控（`bash` 工具整体 allow/ask/deny），基于 `user/permissions.json`。
+- `core/policy/index.js`：是 **工具级** per-tool 门控（`bash` 工具整体 allow/ask/deny），基于 `user/permissions.json`。
 - 本策略层：是 **命令级** 门控，作用于 `bash` 工具**内部**的每条子命令。
 - 二者叠加：先过工具级（是否允许调用 bash），再过命令级（是否允许该具体命令）。命令级是更细的闸门，不重复工具级职责。
 

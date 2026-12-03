@@ -8,7 +8,7 @@
       "name": "Three-level tool permission gate",
       "description": "Per-tool allow/ask/deny from user/permissions.json; malformed or missing config fails closed to 'ask'. ask suspends the turn until the user approves via an approval-request event.",
       "status": "pass",
-      "evidence": "core/permissions.js readPermissions()/permissionFor() with LEVELS set and fallback 'ask'; core/index.js requestApproval()/approve() and tool-call decision branch; user/permissions.json.",
+      "evidence": "core/policy/index.js readPermissions()/permissionFor() with LEVELS set and fallback 'ask'; core/index.js requestApproval()/approve() and tool-call decision branch; user/permissions.json.",
       "testedAt": "2026-11-05"
     },
     {
@@ -16,7 +16,7 @@
       "name": "Fine-grained fs path policy for write/edit",
       "description": "write/edit permissions are narrowed or widened by path-glob rules in user/fs-policy.json; deny wins, first match otherwise, and a broken policy file is ignored.",
       "status": "pass",
-      "evidence": "core/fs-policy.js readFsPolicy()/resolveFsPermission(); core/index.js resolveFsPermission() call for write/edit; user/fs-policy.json; docs/tool.md.",
+      "evidence": "core/policy/index.js readFsPolicy()/resolveFsPermission(); core/index.js resolveFsPermission() call for write/edit; user/fs-policy.json; docs/tool.md.",
       "testedAt": "2026-11-05"
     },
     {

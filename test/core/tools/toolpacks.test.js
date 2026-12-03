@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildToolpacks, loadTools } from "../../../core/tools/registry.js";
 import { ToolService } from "../../../core/tools/index.js";
-import { assembleSystemPrompt } from "../../../core/system-prompt.js";
+import { assembleSystemPrompt } from "../../../core/context/system-prompt.js";
 import { blockedAfter } from "../../../tools/goal/lib/shared.js";
 
 function tool(name, { packageName, group = "utility", section = "", defaults, prompt = "", visible = true } = {}) {

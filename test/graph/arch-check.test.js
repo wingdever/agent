@@ -87,3 +87,30 @@ test("core/index.js is terminal and subdomains do not import runtime modules", (
   const shared = runWith([{ from: "core/root.js", to: "core/agent.js", kind: "import" }], cfg);
   assert.equal(shared.violations[0].rule, "core-runtime-boundary");
 });
+
+test("port domains allow only declared accessors through the entry", () => {
+  const cfg = {
+    portDomains: {
+      severity: "error",
+      entry: "index.js",
+      ports: [
+        { domain: "transports", accessors: ["core/root.js"] },
+      ],
+    },
+  };
+  assert.equal(runWith([
+    { from: "core/root.js", to: "core/transports/index.js", kind: "import" },
+    { from: "core/transports/http.js", to: "core/transports/terminal-ws.js", kind: "import" },
+  ], cfg).summary.error, 0);
+
+  const stranger = runWith([
+    { from: "core/a/x.js", to: "core/transports/index.js", kind: "import" },
+  ], cfg);
+  assert.equal(stranger.summary.error, 1);
+  assert.equal(stranger.violations[0].rule, "core-port-boundary");
+
+  const internalFile = runWith([
+    { from: "core/root.js", to: "core/transports/http.js", kind: "import" },
+  ], cfg);
+  assert.equal(internalFile.summary.error, 1);
+});

@@ -3,11 +3,8 @@
 // Node tool-execute: validate → authorize → execute → persist each tool call.
 // Plan review, user questions, user jobs, subagent delegation and run_code's
 // nested calls all happen inside tool execution, not as separate graph phases.
-import { permissionFor } from "./../../../permissions.js";
-import _mod0 from "./../../../fs-policy.js";
-const { resolveFsPermissionForPaths, fsPathsForTool } = _mod0;
+import { permissionFor, resolveFsPermissionForPaths, fsPathsForTool, createToolGrants } from "./../../../policy/index.js";
 import { validateToolArgs, runTool, createDeferContext } from "./../../../tools/index.js";
-import { createToolGrants } from "./../../../capabilities.js";
 import { errorResult, modelContent } from "./../../../../lib/tool-result/index.js";
 import { runProgram } from "./../../../../lib/code-runner/index.js";
 

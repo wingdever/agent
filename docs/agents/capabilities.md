@@ -63,7 +63,7 @@
 
 ## 4 登记
 
-权限标签由 `core/capabilities.js` 的适配器表 `TOOL_GRANT_ADAPTERS` 登记。适配器从 `services` 与本次执行的 `runtime` 取所需方法，包成只读 facade。
+权限标签由 `core/policy/index.js` 的适配器表 `TOOL_GRANT_ADAPTERS` 登记。适配器从 `services` 与本次执行的 `runtime` 取所需方法，包成只读 facade。
 
 - 标签与服务方法的映射在同一处维护，新增权限不改任何全局表。
 - 一个标签只由一个适配器提供；重复声明在启动时报错。

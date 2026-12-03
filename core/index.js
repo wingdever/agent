@@ -14,7 +14,7 @@ import { InteractionService } from "./interactions/index.js";
 import { ToolService } from "./tools/index.js";
 import { AgentRuntime } from "./agent.js";
 import { runTool } from "./tools/executor.js";
-import { createRuntimeSlots } from "./capabilities.js";
+import { createRuntimeSlots } from "./policy/index.js";
 import { loadTools } from "./tools/registry.js";
 import { loadMcpTools } from "./mcp/index.js";
 import _mod0 from "./skills/index.js";

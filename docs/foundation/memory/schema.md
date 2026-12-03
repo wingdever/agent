@@ -141,7 +141,7 @@ turn 内唯一的请求数据条目，由 turn-start 与 resolve-target 的结�
 - 每个会话持有独立的实例，身份按 sessionId 索引；父子之间不共享任何运行态。子代理结算经父实例的 inbox 投递（父忙进 `nextStep`，父闲进 `nextTurn` 并唤醒），领取后以 user 消息落库。
 - `TurnState` 只描述投递态；请求与步骤数据分别由 `RequestSpec` 与 `StepState` 持有，三者不互相嵌套。
 - `contextMessages` 只进 `RequestSpec.messages`，不落库；输出翻译只发事件，不进 `messages`、不落库。
-- plan 态、todo 投影、inbox 队列都只有实例上这一份；`core/plan-mode.js` 只留 POLICY 文本，`lib/todo-state` 只读写传入实例的字段。
+- plan 态、todo 投影、inbox 队列都只有实例上这一份；`core/loops/plan-mode.js` 只留 POLICY 文本，`lib/todo-state` 只读写传入实例的字段。
 
 ## 介质边界
 

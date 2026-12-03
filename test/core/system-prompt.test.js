@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_POLICY, SECTION_ORDERS, assembleSystemPrompt } from "../../core/system-prompt.js";
+import { BASE_POLICY, SECTION_ORDERS, assembleSystemPrompt } from "../../core/context/system-prompt.js";
 
 function assemble(extra = {}) {
   return assembleSystemPrompt({

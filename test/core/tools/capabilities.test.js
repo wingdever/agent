@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadTools } from "../../../core/tools/registry.js";
-import { createToolGrants, toolGrantTags } from "../../../core/capabilities.js";
+import { createToolGrants, toolGrantTags } from "../../../core/policy/index.js";
 
 test("goal tools declare the goal.manage capability", async () => {
   const tools = await loadTools();

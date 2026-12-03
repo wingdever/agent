@@ -102,7 +102,7 @@
       "name": "System prompt assembly (session-first, ordered sections)",
       "description": "System prompt is assembled once on a session's first turn and frozen thereafter; sections are ordered by a fixed table and tool prompts are injected only for visible tools.",
       "status": "pass",
-      "evidence": "core/system-prompt.js assembleSystemPrompt()/DEFAULT_IDENTITY; core/index.js chat() systemIsNew branch; docs/system-prompt.md.",
+      "evidence": "core/context/system-prompt.js assembleSystemPrompt()/DEFAULT_IDENTITY; core/index.js chat() systemIsNew branch; docs/system-prompt.md.",
       "testedAt": "2026-11-05"
     },
     {
@@ -390,7 +390,7 @@
       "name": "exit_plan_mode — present plan for approval",
       "description": "Only available in plan mode. Presents a markdown plan for user review; approval exits plan mode, rejection keeps it active and returns the user's feedback in the tool result. Turn pauses on a plan-review event.",
       "status": "pass",
-      "evidence": "tools/interaction/exit_plan_mode/registry.json (type plan; params plan); tools/interaction/exit_plan_mode/run.js; core/plan-mode.js; core/index.js requestPlanReview()/answerPlanReview(); docs/tool.md 'P5 提前实现'; two test/tools.test.js plan-mode cases are stale.",
+      "evidence": "tools/interaction/exit_plan_mode/registry.json (type plan; params plan); tools/interaction/exit_plan_mode/run.js; core/loops/plan-mode.js; core/index.js requestPlanReview()/answerPlanReview(); docs/tool.md 'P5 提前实现'; two test/tools.test.js plan-mode cases are stale.",
       "testedAt": "2026-11-05"
     },
     {
@@ -422,7 +422,7 @@
       "name": "Plan mode & exit_plan_mode",
       "description": "plan-mode activity puts a session into plan mode; a request-scoped policy is injected each step, and exit_plan_mode shows a markdown plan and blocks until the user approves or gives feedback.",
       "status": "pass",
-      "evidence": "core/plan-mode.js setActive()/isActive()/POLICY; tools/interaction/exit_plan_mode registry; core/index.js chat() sets planMode from activity==='plan-mode', requestPlanReview()/answerPlanReview()/setPlanMode(); docs/tool.md 'P5 已提前实现 plan 模式'; docs/agent-mode.md. Two test/tools.test.js plan-mode cases are stale against this activity-driven behavior.",
+      "evidence": "core/loops/plan-mode.js setActive()/isActive()/POLICY; tools/interaction/exit_plan_mode registry; core/index.js chat() sets planMode from activity==='plan-mode', requestPlanReview()/answerPlanReview()/setPlanMode(); docs/tool.md 'P5 已提前实现 plan 模式'; docs/agent-mode.md. Two test/tools.test.js plan-mode cases are stale against this activity-driven behavior.",
       "testedAt": "2026-11-05"
     },
     {
@@ -438,7 +438,7 @@
       "name": "Three-level tool permission gate",
       "description": "Per-tool allow/ask/deny from user/permissions.json; malformed or missing config fails closed to 'ask'. ask suspends the turn until the user approves via an approval-request event.",
       "status": "pass",
-      "evidence": "core/permissions.js readPermissions()/permissionFor() with LEVELS set and fallback 'ask'; core/index.js requestApproval()/approve() and tool-call decision branch; user/permissions.json.",
+      "evidence": "core/policy/index.js readPermissions()/permissionFor() with LEVELS set and fallback 'ask'; core/index.js requestApproval()/approve() and tool-call decision branch; user/permissions.json.",
       "testedAt": "2026-11-05"
     },
     {
@@ -446,7 +446,7 @@
       "name": "Fine-grained fs path policy for write/edit",
       "description": "write/edit permissions are narrowed or widened by path-glob rules in user/fs-policy.json; deny wins, first match otherwise, and a broken policy file is ignored.",
       "status": "pass",
-      "evidence": "core/fs-policy.js readFsPolicy()/resolveFsPermission(); core/index.js resolveFsPermission() call for write/edit; user/fs-policy.json; docs/tool.md.",
+      "evidence": "core/policy/index.js readFsPolicy()/resolveFsPermission(); core/index.js resolveFsPermission() call for write/edit; user/fs-policy.json; docs/tool.md.",
       "testedAt": "2026-11-05"
     },
     {

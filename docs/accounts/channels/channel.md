@@ -263,7 +263,7 @@ M2 的断言落点（`channels/feishu/*.test.js`，19 条）：
 | `channels/registry.js` | 发现驱动、读配置、构建实例、按契约断言。只构建，不调用 `start()` |
 | `channels/manager.js` | 持有状态机与 pipeline 装配：`stopped / starting / running / stopping / error` |
 | `channels/inbound/admission.js` | 入站准入：校验事件、可选策略、dedupe 认领；在 turn 入队前拒绝 |
-| `core/capabilities.js` | `createRuntimeSlots()` 构造 manager 槽位；工具经 `slot.channel` 权限标签取到 manager。给的是**manager**，不是实例快照——状态必须由拥有它的对象回答 |
+| `core/policy/index.js` | `createRuntimeSlots()` 构造 manager 槽位；工具经 `slot.channel` 权限标签取到 manager。给的是**manager**，不是实例快照——状态必须由拥有它的对象回答 |
 | `tools/channel/channels/` | 模型可调的动作：`list` / `status` / `start` / `stop` |
 | `launcher.js` | 构建 manager，注入 sink（一次入站消息 = 一次 `agent.chat`），并打印 `channels=N configured, none started` |
 

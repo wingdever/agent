@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRuntimeSlots } from "../../core/capabilities.js";
+import { createRuntimeSlots } from "../../core/policy/index.js";
 
 function fakeProxy(id, scopes = ["docx:document:readonly"]) {
   return { instanceId: id, type: "lark", scopes, whoami: async () => "Fake Wing", call: async () => ({}) };

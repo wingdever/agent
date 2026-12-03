@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHarness } from "./harness.js";
-import { createToolGrants } from "../../../core/capabilities.js";
+import { createToolGrants } from "../../../core/policy/index.js";
 
 function agentFor(h, { parentSessionId = null, turn = null } = {}) {
   return { sessionId: h.session.id, parentSessionId, turn };

@@ -10,7 +10,7 @@ import strReplaceEditor from "../../../tools/fs/str_replace_editor/run.js";
 import readImage from "../../../tools/fs/read_image/run.js";
 import { loadTools } from "../../../core/tools/registry.js";
 import { normalizeResult, modelContent } from "../../../lib/tool-result/index.js";
-import { resolveFsPermissionForPaths, fsPathsForTool } from "../../../core/fs-policy.js";
+import { resolveFsPermissionForPaths, fsPathsForTool } from "../../../core/policy/index.js";
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "fs-tools-test-"));

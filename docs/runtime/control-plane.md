@@ -49,7 +49,7 @@ UI / HTTP / Agent tool
 
 - `tools/control/` 提供 `control_list`、`control_describe`、`control_history`、`control_invoke`。
 - `control.read` 暴露 catalog/describe/history；`control.manage` 额外暴露 invoke/confirm。
-- actor 由 `core/capabilities.js` 的 `controlGrant` 从 `agent.kind / runtime.sessionId / agent.profile.id` 派生。
+- actor 由 `core/policy/index.js` 的 `controlGrant` 从 `agent.kind / runtime.sessionId / agent.profile.id` 派生。
 - `agent.upsert` 的四个 profile 文件改为临时目录写入 + rename 交换，失败时回滚旧目录。
 
 ## 6. 已知缺口

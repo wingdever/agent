@@ -247,6 +247,18 @@
     "runtimeModules": ["core/agent.js", "core/subagent-runtime.js"],
     "$comment": "core/index.js is the only composition root and must never be imported back into core. Subdomains must not import the runtime/composition modules agent or subagent-runtime."
   },
+  "portDomains": {
+    "severity": "error",
+    "entry": "index.js",
+    "$comment": "Port subdomains are inward-facing adapters. Only listed accessors may enter, and only through <domain>/index.js. Same-domain edges stay free and ports keep the usual outward dependencies on other domains.",
+    "ports": [
+      {
+        "domain": "transports",
+        "accessors": ["core/transport.js"],
+        "description": "HTTP/IPC are protocol adapters selected only by core/transport.js."
+      }
+    ]
+  },
   "cycles": {
     "severity": "warn",
     "$comment": "Dependency cycles are not automatically wrong (store/compaction, context/compaction-runner legitimately interlock), so they are reported for review rather than failed.",

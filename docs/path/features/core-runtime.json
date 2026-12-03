@@ -64,7 +64,7 @@
       "name": "System prompt assembly (session-first, ordered sections)",
       "description": "System prompt is assembled once on a session's first turn and frozen thereafter; sections are ordered by a fixed table and tool prompts are injected only for visible tools.",
       "status": "pass",
-      "evidence": "core/system-prompt.js assembleSystemPrompt()/DEFAULT_IDENTITY; core/index.js chat() systemIsNew branch; docs/system-prompt.md.",
+      "evidence": "core/context/system-prompt.js assembleSystemPrompt()/DEFAULT_IDENTITY; core/index.js chat() systemIsNew branch; docs/system-prompt.md.",
       "testedAt": "2026-11-05"
     },
     {

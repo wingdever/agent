@@ -1,8 +1,8 @@
 "use strict";
 
-import compaction from "./compaction.js";
-import tokenMeter from "./token-meter.js";
-import { cleanMessage } from "./message-shape.js";
+import compaction from "./../compaction.js";
+import tokenMeter from "./../token-meter.js";
+import { cleanMessage } from "./../message-shape.js";
 
 // Compaction primitives. All entry points take an explicit `deps` object:
 //   { store, bootId, activeSessions, compacting, model, config, tools }

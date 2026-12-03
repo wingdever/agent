@@ -1,5 +1,5 @@
 "use strict";
-import tokenMeter from "./token-meter.js";
+import tokenMeter from "./../token-meter.js";
 
 // Record the DSH usage anchor after one successful response.
 // Explicit deps: { store }.

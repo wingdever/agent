@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { run, ACTIONS } from "../../../tools/channel/lark/run.js";
-import { createRuntimeSlots } from "../../../core/capabilities.js";
+import { createRuntimeSlots } from "../../../core/policy/index.js";
 import { withGrants } from "../../helpers/grants.js";
 
 function fakeProxy(id = "me") {

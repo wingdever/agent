@@ -2,7 +2,7 @@
 
 // Node pre-step: per-step plan-mode policy + automatic pressure compaction.
 // Produces the next request's header and context on the turn's RequestSpec.
-import planMode from "./../../../plan-mode.js";
+import planMode from "./../../plan-mode.js";
 
 export default async function run(input, ctx) {
   const { agent, services, session, request } = ctx;

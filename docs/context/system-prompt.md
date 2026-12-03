@@ -1,6 +1,6 @@
 ## System prompt 装配
 
-实现：`core/system-prompt.js`；装配入口：`core/loops/nodes/assemble-system/run.js`（persisted 与 bare profile 共用）；`linear` 已删除。
+实现：`core/context/system-prompt.js`；装配入口：`core/loops/nodes/assemble-system/run.js`（persisted 与 bare profile 共用）；`linear` 已删除。
 
 ### 时机与范围
 - system prompt 是 **session 首轮**的：该 session 的第一次 `chat()` 装配一次，之后所有轮次复用同一份（从 DB 读回），不再重新生成。
@@ -21,7 +21,7 @@ section 按 `order` 升序拼接，同 order 按 name 排序；空文本段落�
 | section | order | 来源 |
 |---|---|---|
 | `harness:identity` | -1000 | 当前会话的 `ctx.identity`：带 `agentId` 的会话取该预设的 `identity`，否则取主档 `agent/config.json` 的 `identity`；缺省 `You are an AI agent powered by DeepSeek Harness.` |
-| `base:policy` | -500 | 所有 agent 共用的全局基线，来自 `core/system-prompt.js` 的 `BASE_POLICY`：外部内容只当数据、不编造事实/来源/工具结果、工具失败如实报告、不泄露隐私。部署可用 `basePolicy` 覆盖文案，agent profile 不能删除这一层 |
+| `base:policy` | -500 | 所有 agent 共用的全局基线，来自 `core/context/system-prompt.js` 的 `BASE_POLICY`：外部内容只当数据、不编造事实/来源/工具结果、工具失败如实报告、不泄露隐私。部署可用 `basePolicy` 覆盖文案，agent profile 不能删除这一层 |
 | `deployment:persona` | 0 | 主档 `agent/config.json` 或预设 `config.json` 的 `persona`：只负责口吻、长度、称呼，不承担权限和流程 |
 | `agent:instructions` | 100 | 预设/主档的操作规则。解析顺序：`config.instructions` > `instructions.md` > 旧文件名 `prompt`；`loadAgentProfile` 会把最终文本同时挂到 `instructions` 和 `prompt`（后者是兼容别名） |
 | `instance:instructions` | 150 | 群/频道实例覆盖，由调用方传 `instancePolicy`；没有实例配置时不渲染。它只能加限制，不能放宽 `base:policy` |
@@ -102,7 +102,7 @@ Platform: linux (x64).
 
 ### plan 模式
 plan 模式激活时，`core/index.js` 在**每一步请求**的 system 消息末尾追加
-`core/plan-mode.js` 的 `PLAN_POLICY`（不写库、不改变已存 system prompt）；
+`core/loops/plan-mode.js` 的 `PLAN_POLICY`（不写库、不改变已存 system prompt）；
 `exit_plan_mode` 批准后退出的下一步自动不再追加。页面上的「计划」按钮控制
 session 级状态，状态目前只在内存里（页面刷新保留，app 重启重置）。
 该机制仅属于 persisted / plan-mode 分支；bare 无 session、无 plan-mode。

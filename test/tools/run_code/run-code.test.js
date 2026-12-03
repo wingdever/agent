@@ -6,8 +6,8 @@ import { runProgram } from "../../../lib/code-runner/index.js";
 import runCodeTool from "../../../tools/utility/run_code/run.js";
 import toolExecute from "../../../core/loops/nodes/tool-execute/run.js";
 import { loadTools } from "../../../core/tools/registry.js";
-import { resolveExecutorMode, selectForExecutor } from "../../../core/executor-mode.js";
-import { assembleSystemPrompt } from "../../../core/system-prompt.js";
+import { resolveExecutorMode, selectForExecutor } from "../../../core/loops/executor-mode.js";
+import { assembleSystemPrompt } from "../../../core/context/system-prompt.js";
 import { renderToolSdk } from "../../../lib/tool-sdk/index.js";
 import { withGrants } from "../../helpers/grants.js";
 

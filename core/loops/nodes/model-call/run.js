@@ -3,7 +3,7 @@
 // Node model-call: one model request plus its step lifecycle, overflow retry,
 // assistant persistence and token anchor.
 import compaction from "./../../../compaction.js";
-import planMode from "./../../../plan-mode.js";
+import planMode from "./../../plan-mode.js";
 import { TurnError } from "./../../../turn-error.js";
 import { StepState } from "./../../../memory/index.js";
 

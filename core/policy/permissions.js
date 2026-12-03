@@ -13,7 +13,7 @@ import { dirname as __pathDirname } from "node:path";
 const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
 
 
-const PERMISSIONS_FILE = path.join(__dirname, "..", "user", "permissions.json");
+const PERMISSIONS_FILE = path.join(__dirname, "..", "..", "user", "permissions.json");
 const LEVELS = new Set(["allow", "ask", "deny"]);
 
 function logInvalid(message) {

@@ -83,7 +83,7 @@ proxy 没有入站事件，也不常驻。它被调用一次、做一件事、�
 装配链条（谁 import 谁）：
 
 - `launcher.js` 调 `createProxies()` 装配实例，作为值传给 `createCore({ proxies })`；
-- `core/capabilities.js` 的 `createRuntimeSlots()` 把实例包成 `exec.capabilities` 的槽位句柄（按 `instanceId` 查，不看顺序）；
+- `core/policy/index.js` 的 `createRuntimeSlots()` 把实例包成 `exec.capabilities` 的槽位句柄（按 `instanceId` 查，不看顺序）；
 - 三个 `runTool` 调用点（node-graph 的 tool-execute、linear、flow）都把 `capabilities` 放进 `exec`；
 - `tools/channel/lark` 只拿到「这次运行实际有哪些 proxy」，看不到 `proxies/` 目录本身——所以 `tools-no-core-internals` 等规则不需要为它开例外。
 

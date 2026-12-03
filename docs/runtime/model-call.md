@@ -1,14 +1,14 @@
 # model-call 模块（模型请求与流式解析）
 
-`model-call` 是 Agent 后端负责「一次模型调用」的模块，覆盖构造请求、发出 HTTP、读取响应（流式或非流式）、累积增量、归一化为统一返回对象的完整生命周期。模块在 M0 从 `AgentCore._stream` 抽出，并由 `stream-refactor` 拆为三个子模块，使「流式 = 非流式 + 增量渲染」在代码结构上也显式成立。
+`model-call` 是 Agent 后端负责「一次模型调用」的模块，覆盖构造请求、发出 HTTP、读取响应（流式或非流式）、累积增量、归一化为统一返回对象的完整生命周期。实现在 `core/model/`，分为请求构造、响应读取、增量渲染三层，使「流式 = 非流式 + 增量渲染」在代码结构上也显式成立。
 
 ## 1. 三个子模块
 
 | 子模块 | 文件 | 职责 |
 |---|---|---|
-| 发起请求 | `core/model-request.js` | 构造 payload（含 effort→provider 推理字段翻译）并调用 `postChatCompletions` 取响应，挂 `trackCapture`。只关心「怎么发」，不解析响应内容。 |
-| 响应读取 | `core/response-process.js` | 读取响应（流式逐片 / 非流式整段）、累积增量、归一化为统一返回对象。只关心「怎么读」，请求发出委托 `model-request`。 |
-| 流式输出渲染 | `core/stream-render.js` | 把模型增量渲染为 UI 事件（`token` / `reasoning`）。只关心「增量怎么变成事件」，不累积、不解析。 |
+| 发起请求 | `core/model/model-request.js` | 构造 payload（含 effort→provider 推理字段翻译）并调用 `postChatCompletions` 取响应，挂 `trackCapture`。只关心「怎么发」，不解析响应内容。 |
+| 响应读取 | `core/model/response-process.js` | 读取响应（流式逐片 / 非流式整段）、累积增量、归一化为统一返回对象。只关心「怎么读」，请求发出委托 `model-request`。 |
+| 流式输出渲染 | `core/model/stream-render.js` | 把模型增量渲染为 UI 事件（`token` / `reasoning`）。只关心「增量怎么变成事件」，不累积、不解析。 |
 
 ```mermaid
 graph TD
@@ -168,29 +168,23 @@ sequenceDiagram
     RP-->>Loop: finalize(acc) 标准化 assistant 对象
 ```
 
-## 8. 重构背景（stream-refactor）
+## 8. 设计判定与约束
 
-模型请求与流式输出的模块化重构：让「流式 = 非流式 + 对中间流式输出的动态渲染」在代码结构上也显式成立。
-
-### 8.1 背景
-
-`response-process.stream` 把「发请求 + 整段解析 / 逐片解析 + 事件发射 + 归一化返回」揉在一个函数两个分支。流式分支（SSE 解析）与非流式分支（整段读 JSON）各自重复了归一化（构造 `{role, content, reasoning_content, tool_calls, finish_reason, usage}`）与 `token` / `reasoning` 事件发射；实时渲染与累积交织而非分层。
-
-### 8.2 设计判定
+### 8.1 设计判定
 
 流式本质 = 非流式 + 增量渲染——两者最终都收敛到同一归一化对象，下游 `chat-tab.onChatEvent` 对 `token` 是纯追加语义（`AgentMarkdown.append(ensureAnswer(), evt.delta)`），故分片追加与一次性整段追加对 handler 无差别，流式中间帧与最终帧走同一个 delta-append 函数。非流式只是把整段 content 当成单个 delta 发一次。
 
-### 8.3 设计形状（已落地）
+### 8.2 设计形状
 
 - 共享 `finalize` / `normalize`：把累积结果归一化为统一返回对象，并交给最终响应处理函数；`token` / `reasoning` 的 delta-append 由 handler 统一消费，与是否流式无关。
 - `model-request`：负责构造 payload（含推理等级翻译）并调用 transport 取响应（流式或非流式只是「怎么取」不同）。
 - `stream-render`：流式专属的渲染层，流式在收增量时发 `token` / `reasoning` 增量；非流式不引入该层（仍走同一 `renderDelta`，只是节奏为一次整段）。
 - 归并两分支重复，使流式 = 非流式 + 增量渲染在代码上显式。
 
-### 8.4 注意
+### 8.3 注意
 
 `tool_calls` 按 `index` 跨 chunk 拼 `arguments` 字符串（非纯文本渲染）是独立于文本增量的小分支，单列 `appendToolCall` 处理。
 
-### 8.5 判据
+### 8.4 判据
 
 流式 / 非流式共用同一 `finalize`；流式仅多一层增量渲染；两分支重复消除；回归——对话、摘要（`summarizeMessages` 走 `stream:false`）、压缩调用方行为不变。

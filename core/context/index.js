@@ -1,8 +1,8 @@
 "use strict";
 
-import { assembleSystemPrompt } from "./../system-prompt.js";
-import compactionRunner from "./../compaction-runner.js";
-import tokenAnchor from "./../token-anchor.js";
+import { assembleSystemPrompt } from "./system-prompt.js";
+import compactionRunner from "./compaction-runner.js";
+import tokenAnchor from "./token-anchor.js";
 import { prepareUserInput } from "./../user-input/index.js";
 import { resolveWorkspaceFolder } from "./workspace.js";
 import { cleanMessage } from "./../message-shape.js";

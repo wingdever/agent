@@ -28,7 +28,7 @@ skill 能力族拆成「注册表 / 提供方 / 消费方」三段，注册表�
 | `dsh-skill-filesystem` | `core/skills/filesystem.js`：根扫描、frontmatter 解析、失效通知 |
 | `dsh-tool-skill` | `tools/skill/skill/registry.json` + `tools/skill/skill/run.js` |
 | `renderSkillContent` / `escapeText` | `core/skills/content.js`：共享渲染，`tools/skill/skill` 与 `type:"skill"` 引用共同依赖 |
-| 目录消息渲染 | `core/system-prompt.js`：会话起始生成的多消息块 |
+| 目录消息渲染 | `core/context/system-prompt.js`：会话起始生成的多消息块 |
 | `agent/pre-step` waterfall | 会话起始装配点：`core/loops/nodes/assemble-system/run.js` |
 | 用户主动注入技能（引用块） | `core/user-input/user-references.js` 的 `resolveReferences` 的 `type:"skill"` 分支：进入引用上下文消息 |
 | `ctx.sessionSkillCatalog` | UI 侧 `skills.list` IPC |
@@ -446,21 +446,21 @@ interface SkillListValue { readonly skills: readonly SkillEntry[] }
 
 ### 5.1 模块划分
 
-`core/skills/` 内三个模块各管一段：`registry.js`（合并、重名裁决、`get()` 重读正文）、`filesystem.js`（根扫描、frontmatter、失效通知）、`content.js`（`renderSkillContent`、`escapeText`、`escapeAttr`、资源提示）。`content.js` 是共享渲染模块，`tools/skill/skill/run.js` 与 `core/user-input/user-references.js` 两处入口一律调用它，不各自拼装模板。目录消息由 `core/system-prompt.js` 在会话起始渲染为消息块。注册表不缓存完整定义；`skills/change` 只作失效通知，运行期发现变更不影响当前会话。
+`core/skills/` 内三个模块各管一段：`registry.js`（合并、重名裁决、`get()` 重读正文）、`filesystem.js`（根扫描、frontmatter、失效通知）、`content.js`（`renderSkillContent`、`escapeText`、`escapeAttr`、资源提示）。`content.js` 是共享渲染模块，`tools/skill/skill/run.js` 与 `core/user-input/user-references.js` 两处入口一律调用它，不各自拼装模板。目录消息由 `core/context/system-prompt.js` 在会话起始渲染为消息块。注册表不缓存完整定义；`skills/change` 只作失效通知，运行期发现变更不影响当前会话。
 
 ### 5.2 目录注入落点
 
-`core/system-prompt.js` 的装配结果是**消息块**（`{ role, content }[]`）：首条是 system 文本，随后是 skill 目录的 user-role 消息。`render()` 产出 system 文本（`core/system-prompt.js:72-74`），消息块由 `assembleSystemPrompt()` 在 `systemIsNew` 分支产出（`core/loops/nodes/assemble-system/run.js`）。NodeGraph 是唯一生产引擎，目录注入不接进每 step 的 pre-step。
+`core/context/system-prompt.js` 的装配结果是**消息块**（`{ role, content }[]`）：首条是 system 文本，随后是 skill 目录的 user-role 消息。`render()` 产出 system 文本（`core/context/system-prompt.js:72-74`），消息块由 `assembleSystemPrompt()` 在 `systemIsNew` 分支产出（`core/loops/nodes/assemble-system/run.js`）。NodeGraph 是唯一生产引擎，目录注入不接进每 step 的 pre-step。
 
 生成时机是**会话起始一次**：`systemIsNew` 为真时与 system prompt 一起装配、一起落库，之后所有轮次从存储读回，不再重新生成，与本项目 system prompt 的既有生命周期一致（`docs/dev/system-prompt.md`）。目录消息排在 `conv[0]` 之后 —— `conv[0].content` 会在 `core/loops/nodes/model-call/run.js` 被 `requestSystem` 覆写。落库时目录消息作为**独立的 user 消息**与 system 消息一并写入 step 0（`core/loops/nodes/model-call/run.js`）；`session.prompt`（`core/storage/store.js:460-465` 的 `getSessionPrompt`）只回读 system 文本用于 `requestSystem`，目录消息则由 `surfaceNodes` 作为普通历史消息回放，二者协作构成完整消息块。plan-mode 的 POLICY 只拼到 system 消息上（`core/loops/nodes/pre-step/run.js`），其余消息原样保留。
 
-消息体用会话目录模板的逐字文案；条目按 `` - `name`: description `` 渲染，description 先折叠空白、按 `catalogDescriptionMaxLength` 截断、再做 `&` / `<` / `>` 转义，名称按 `isSkillName()` 校验。这些渲染规则直接落在 `core/system-prompt.js`，不设独立的 catalog 模块。消息落库后走现有 `surfaceNodes` / `requestMessages` 回放（`core/compaction-runner.js:63-66`），作为普通历史消息参与压缩，不做特殊过滤或重建。
+消息体用会话目录模板的逐字文案；条目按 `` - `name`: description `` 渲染，description 先折叠空白、按 `catalogDescriptionMaxLength` 截断、再做 `&` / `<` / `>` 转义，名称按 `isSkillName()` 校验。这些渲染规则直接落在 `core/context/system-prompt.js`，不设独立的 catalog 模块。消息落库后走现有 `surfaceNodes` / `requestMessages` 回放（`core/context/compaction-runner.js:63-66`），作为普通历史消息参与压缩，不做特殊过滤或重建。
 
 会话内目录不变，因此 digest 去重、替换目录消息、空目录替换、压缩后重建、依据工具可见性动态退化目录都不实现。`user/permissions.json` 里 `skill` 工具的可见性只影响工具本身，不改变已生成的目录。
 
 ### 5.3 skill 工具落点
 
-`tools/skill/skill/registry.json` 声明工具身份，字段与本项目现有工具（如 `tools/shell/bash/registry.json`）一致：`name: "skill"`、`type: "read"`、`entry: "run.js"`、`defaultVisible: true`；`description` 用 dsh 的逐字文案（`dsh-tool-skill/lib/index.js:789-791`）；`parameters` 为 JSON Schema 对象 `{ "type": "object", "properties": { "name": { "type": "string", "description": "The exact skill name from the available skills list." } }, "required": ["name"] }`（`core/index.js:459-464` 的 `_toolDefs` 原样透传给模型，等价于 dsh 编译 schemastery 后的 JSON Schema，模型侧契约一致）；省略 `prompt` 字段，调用指引由目录消息自带（见 5.5）。`tools/skill/skill/run.js` 实现 `run(args, exec)`，执行流程与 dsh 一致：校验 `isSkillName` → 在注册表中找摘要 → 校验 `modelInvocable` → 按 `exec.cwd` 重读完整定义 → 二次校验 → 调用 `core/skills/content.js` 的共享渲染产出 `<skill_content>` 块文本。`exec.cwd` 来自本轮 workspace，对应 dsh 的 `ctx.workingDirectory.ensure()`。错误按本项目约定抛异常，由 `core/tools/executor.js` 统一渲染为 `Error: <message>`；工具结果作为 `role: "tool"` + `tool_call_id` 消息回灌（`core/loops/nodes/tool-execute/run.js`）。工具由 `core/tools/registry.js` 在进程启动时扫描 `tools/<pack>/<tool>/registry.json` 装载一次（`core/index.js:688`），下发形状由 `core/index.js:459-464` 的 `_toolDefs` 固定；`user/permissions.json` 需要为 skill 配 `allow`，否则按缺省 `ask` 每次弹审批（`core/permissions.js:40`）。
+`tools/skill/skill/registry.json` 声明工具身份，字段与本项目现有工具（如 `tools/shell/bash/registry.json`）一致：`name: "skill"`、`type: "read"`、`entry: "run.js"`、`defaultVisible: true`；`description` 用 dsh 的逐字文案（`dsh-tool-skill/lib/index.js:789-791`）；`parameters` 为 JSON Schema 对象 `{ "type": "object", "properties": { "name": { "type": "string", "description": "The exact skill name from the available skills list." } }, "required": ["name"] }`（`core/index.js:459-464` 的 `_toolDefs` 原样透传给模型，等价于 dsh 编译 schemastery 后的 JSON Schema，模型侧契约一致）；省略 `prompt` 字段，调用指引由目录消息自带（见 5.5）。`tools/skill/skill/run.js` 实现 `run(args, exec)`，执行流程与 dsh 一致：校验 `isSkillName` → 在注册表中找摘要 → 校验 `modelInvocable` → 按 `exec.cwd` 重读完整定义 → 二次校验 → 调用 `core/skills/content.js` 的共享渲染产出 `<skill_content>` 块文本。`exec.cwd` 来自本轮 workspace，对应 dsh 的 `ctx.workingDirectory.ensure()`。错误按本项目约定抛异常，由 `core/tools/executor.js` 统一渲染为 `Error: <message>`；工具结果作为 `role: "tool"` + `tool_call_id` 消息回灌（`core/loops/nodes/tool-execute/run.js`）。工具由 `core/tools/registry.js` 在进程启动时扫描 `tools/<pack>/<tool>/registry.json` 装载一次（`core/index.js:688`），下发形状由 `core/index.js:459-464` 的 `_toolDefs` 固定；`user/permissions.json` 需要为 skill 配 `allow`，否则按缺省 `ask` 每次弹审批（`core/policy/permissions.js:40`）。
 
 本项目**不实现** dsh 的 `/name` 文本手势。该手势是 dsh 的**用户习惯**（用户在消息里手打 `/name`），不属于本系统与模型的通信契约——契约为 4.1 的目录消息 + 4.5 的 `skill` 工具，二者产出的 `<skill_content>` 同模板、模型侧无差别。输入准备链路只保留 `@` 引用一条。
 
@@ -472,9 +472,9 @@ interface SkillListValue { readonly skills: readonly SkillEntry[] }
 
 ### 5.5 系统提示与压缩
 
-skill 目录由 `core/system-prompt.js` 生成，作为消息块里的 user-role 消息与 system 消息并存；这里是装配模块名，目录消息本身的角色仍是 user，与 dsh 一致。`tools/skill/skill/registry.json` 不需要 `prompt` 字段，调用指引由目录消息自带。会话起始装配一次后冻结，运行期增删 skill、工具可见性变化都不改变当前会话的目录，新建会话才刷新。
+skill 目录由 `core/context/system-prompt.js` 生成，作为消息块里的 user-role 消息与 system 消息并存；这里是装配模块名，目录消息本身的角色仍是 user，与 dsh 一致。`tools/skill/skill/registry.json` 不需要 `prompt` 字段，调用指引由目录消息自带。会话起始装配一次后冻结，运行期增删 skill、工具可见性变化都不改变当前会话的目录，新建会话才刷新。
 
-压缩沿用现有 `surfaceNodes` / `requestMessages` 栈（`core/compaction-runner.js:63-66`）：目录消息是普通历史消息，被压缩隐藏后不重建。这与 dsh 的「下一份完整快照重新建立当前目录」不同，属于本项目的实现范围决定。
+压缩沿用现有 `surfaceNodes` / `requestMessages` 栈（`core/context/compaction-runner.js:63-66`）：目录消息是普通历史消息，被压缩隐藏后不重建。这与 dsh 的「下一份完整快照重新建立当前目录」不同，属于本项目的实现范围决定。
 
 ### 5.6 配置项
 
@@ -495,8 +495,8 @@ skill 目录由 `core/system-prompt.js` 生成，作为消息块里的 user-role
 
 - **不引入 cordis 分层 scope。** dsh 的注册表按宿主 + scope 分层，同名 skill 由最近层直接胜出；本项目是单进程单 agent 会话，按单层 rank 裁决，`SkillViewOptions.scope` 不进入本项目 API。
 - **不实现 Remote seam。** `ctx.sessionSkillCatalog` 的 `@Remote` 协议在桌面端由 UI 侧 `skills.list` IPC 直接调用本地注册表取代，返回同样的 `SkillEntry` 形状。
-- **不实现会话内目录变更。** 目录由 `core/system-prompt.js` 在会话起始生成一次并冻结；dsh 的 digest 去重、替换目录、空目录停用旧名称、压缩后重建、依据工具可见性动态退化目录都不实现。运行期增删 skill 或改变 `skill` 工具可见性，对当前会话不可见，新建会话才刷新。
-- **共享渲染一律抽取复用。** `core/skills/content.js` 产出与 dsh 逐字相同的 `<skill_content>` 模板，`tools/skill/skill/run.js` 与 `core/user-input/user-references.js` 两处入口共同依赖，不各自拼装；目录条目的规范化、转义与截断同理落在 `core/system-prompt.js` 一处。
+- **不实现会话内目录变更。** 目录由 `core/context/system-prompt.js` 在会话起始生成一次并冻结；dsh 的 digest 去重、替换目录、空目录停用旧名称、压缩后重建、依据工具可见性动态退化目录都不实现。运行期增删 skill 或改变 `skill` 工具可见性，对当前会话不可见，新建会话才刷新。
+- **共享渲染一律抽取复用。** `core/skills/content.js` 产出与 dsh 逐字相同的 `<skill_content>` 模板，`tools/skill/skill/run.js` 与 `core/user-input/user-references.js` 两处入口共同依赖，不各自拼装；目录条目的规范化、转义与截断同理落在 `core/context/system-prompt.js` 一处。
 - **工具结果不向模型暴露 schema（与 dsh 一致）。** dsh 的 `output.schema` 仅用于框架内部：校验 `execute` 返回结构（`dsh-tools/lib/index.js:3639`）与 PTC 子代理/工作流的类型生成（`dsh-tools/lib/index.js:1831,2541`），并不进入主 chat 路径发给模型的工具定义（该路径只下发 `name`/`description`/`parameters`）；仅 delegation 子代理投影时才随工具定义带出（`dsh-tools/lib/index.js:3125`）。模型收到的始终是 `output.render(execute(...))` 渲染出的 `<skill_content>` 文本（`dsh-tools/lib/index.js:3644`）。本项目 `run()` 直接返回共享渲染模块产出的文本，模型视角与 dsh 完全相同——只见到渲染后的正文，从不见 schema。
 - **frontmatter 只认本文档列出的字段集，未识别顶层键按 dsh 默认直接丢弃（不折叠进 `metadata`）。** 仅显式 `metadata:` 对象被原样保留进 `SkillDefinition.metadata`（对应 `dsh-skill-filesystem/lib/index.js:882-885` 的 `optionalMetadata` 只读 `data.metadata`）；其余未列出的顶层键（如 `version`、`requires`）直接丢弃，不参与调用策略、也不进 `metadata`。`core/skills/filesystem.js` 不实现未知键折叠。
 - **内置系统 skill 根目录为项目根 `<root>/skills/`。** 对应 dsh `bundled` rank 600 的 `bundledSkillDir`（`BUNDLED_SKILL_RANK = 600`，由 `core/skills/filesystem.js` 以最高 rank 扫描）。该目录当前为空、内容待定；skill 结构（目录包 `<name>/SKILL.md` 与扁平 `<name>.md`、`name`/`description` frontmatter）参照 dsh `SKILL.md` 格式。注册表不自行合成任何内置 skill，只扫描该目录加载。

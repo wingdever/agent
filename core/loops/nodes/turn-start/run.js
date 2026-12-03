@@ -3,10 +3,8 @@
 // Node turn-start: initialize the turn, session gates and tool/permission
 // selection. This is the only node that claims the active session.
 import path from "path";
-import { readPermissions, applyProfilePermissions } from "./../../../permissions.js";
-import _mod0 from "./../../../fs-policy.js";
-const { readFsPolicy } = _mod0;
-import { resolveExecutorMode, selectForExecutor } from "./../../../executor-mode.js";
+import { readPermissions, applyProfilePermissions, readFsPolicy } from "./../../../policy/index.js";
+import { resolveExecutorMode, selectForExecutor } from "./../../executor-mode.js";
 import { reset as resetTodos } from "./../../../../lib/todo-state/index.js";
 
 export default async function run(input, ctx) {

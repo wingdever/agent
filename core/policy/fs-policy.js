@@ -2,7 +2,7 @@
 
 // Fine-grained path control for file-writing tools (write / edit).
 //
-// Sits on top of the per-tool gate in core/permissions.js. A tool-level
+// Sits on top of the per-tool gate in policy/permissions.js. A tool-level
 // "ask" (the current default for write/edit) can be narrowed or widened by
 // path rules: e.g. deny writes under a sensitive dir, or auto-allow writes
 // under a scratch/test dir.
@@ -35,7 +35,7 @@ import { dirname as __pathDirname } from "node:path";
 const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
 
 
-const FS_POLICY_FILE = path.join(__dirname, "..", "user", "fs-policy.json");
+const FS_POLICY_FILE = path.join(__dirname, "..", "..", "user", "fs-policy.json");
 const LEVELS = new Set(["allow", "ask", "deny"]);
 
 function logInvalid(message) {

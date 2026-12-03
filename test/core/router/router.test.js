@@ -9,7 +9,7 @@ import { createStore } from "../../../core/storage/store.js";
 import { RouterService, RouterRuntime } from "../../../core/router/index.js";
 import { createBridgeManager } from "../../../core/router/bridge-manager.js";
 import { loadTools } from "../../../core/tools/registry.js";
-import { createToolGrants } from "../../../core/capabilities.js";
+import { createToolGrants } from "../../../core/policy/index.js";
 import routerDispatchTool from "../../../tools/router/dispatch/run.js";
 import routerContinueTool from "../../../tools/router/continue/run.js";
 import routerCloseTool from "../../../tools/router/close/run.js";
