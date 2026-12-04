@@ -113,6 +113,10 @@ agent/
 - **Hooks 归 Profile**：子 Agent 默认不继承父 hooks、不继承翻译；翻译 hooks 显式写在 `agents/main/loops.json`。
 - **权限只在执行面生效**：Profile 决定“申请什么”，`user/permissions.json` / `fs-policy.json` 决定“最终批不批”。
 
+## 生态
+
+本项目是 agent 生态的核心与集成中心，rag（检索引擎）与 kb-tree（结构化知识库）作为独立仓库通过 MCP 对接；skills-hub（技能库）与 netseeker（信息抓取）在规划中。生态成员、分工与 roadmap 目标的关系见 [docs/path/ecosystem.md](docs/path/ecosystem.md)。
+
 ## 配置
 
 主要配置文件在 `user/`（不随仓库提交）：
