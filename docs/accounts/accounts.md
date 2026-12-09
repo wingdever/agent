@@ -20,7 +20,7 @@
 | 生命周期 | 常驻，可断线重连 | 按需，一次调用 |
 | 失败语义 | ack 超时、事件重投、发送配额 | 授权过期、scope 不足、动作被拒 |
 | 特有机制 | `ackDeadlineMs`、`event_id` 幂等、每会话串行、事件投影 | 最小权限校验、归属标识 |
-| 细节文档 | `channel.md` | `proxy.md` |
+| 细节文档 | `docs/history/channel-slot-design.md`（旧设计） | `proxy.md` |
 
 ## 3 accounts/ 负责什么
 
@@ -37,9 +37,9 @@
 
 ## 4 配置与凭据
 
-两套配置文件，都在 `user/`（已被 `.gitignore` 覆盖）：`user/channels.json`、`user/proxies.json`。
+配置文件都在 `user/`（已被 `.gitignore` 覆盖）：`user/proxies.json`、`user/channel-bindings.json`（实例 → agent profile 绑定）。通道实例配置与凭据在 channel-service 仓库根的 `channels.json`（该仓库 gitignore 覆盖），不在 agent 侧。
 
-- 凭据只存在于 `user/`，出了这个目录视为泄漏。
+- 平台凭据只存在于 channel-service 仓库的 `channels.json`，出了该仓库视为泄漏。
 - 每个字段可用环境变量覆盖：`CHANNEL_<ID>_<FIELD>` / `PROXY_<ID>_<FIELD>`，环境变量优先。这让容器与 CI 不必把密钥落到磁盘。
 - 实例的 `id` 决定环境变量前缀（大写、非字母数字转下划线）。
 - 缺失配置文件等于零实例，不报错；未知 `type` 立即报错并列出已知驱动。

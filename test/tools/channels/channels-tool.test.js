@@ -6,15 +6,12 @@ import assert from "assert/strict";
 import { run } from "../../../tools/channel/channels/run.js";
 import { createRuntimeSlots } from "../../../core/policy/index.js";
 import { withGrants } from "../../helpers/grants.js";
-import { createChannelManager } from "../../../channels/manager.js";
-import { createChannel as createFakeChannel } from "../../../channels/fake/index.js";
+import { createFakeChannelManager } from "../../helpers/fake-channel-manager.js";
 
 function setup(ids = ["bot"]) {
-  const channels = ids.map((id) => createFakeChannel({ instance: { id } }));
-  const manager = createChannelManager({ channels });
-  manager.setSink({ async runTurn() {} });
+  const manager = createFakeChannelManager(ids);
   const exec = withGrants({ capabilities: createRuntimeSlots({ channels: manager }) }, ["slot.channel"]);
-  return { manager, exec, channels };
+  return { manager, exec };
 }
 
 test("list reports every configured channel with its status", async () => {
@@ -26,12 +23,12 @@ test("list reports every configured channel with its status", async () => {
 });
 
 test("start opens the single configured channel and reports running", async () => {
-  const { exec, channels } = setup(["bot"]);
+  const { exec, manager } = setup(["bot"]);
   const result = await run({ action: "start" }, exec);
   const parsed = JSON.parse(result.text);
   assert.equal(parsed.status, "running");
   assert.equal(parsed.startedBy, "model");
-  assert.equal(channels[0].started, true);
+  assert.equal(manager.status("bot").status, "running");
   assert.deepEqual(result.meta, { channel: "bot", action: "start" });
 });
 
@@ -41,15 +38,15 @@ test("with several channels the id is required", async () => {
 });
 
 test("status and stop act on the named channel only", async () => {
-  const { exec, channels } = setup(["a", "b"]);
+  const { exec, manager } = setup(["a", "b"]);
   await run({ action: "start", channel: "b" }, exec);
   assert.equal(JSON.parse((await run({ action: "status", channel: "b" }, exec)).text).status, "running");
   assert.equal(JSON.parse((await run({ action: "status", channel: "a" }, exec)).text).status, "stopped");
 
   const stopped = JSON.parse((await run({ action: "stop", channel: "b" }, exec)).text);
   assert.equal(stopped.status, "stopped");
-  assert.equal(channels[1].started, false);
-  assert.equal(channels[0].started, false);
+  assert.equal(manager.status("b").status, "stopped");
+  assert.equal(manager.status("a").status, "stopped");
 });
 
 test("an unknown channel id fails with the known ids", async () => {
@@ -64,7 +61,7 @@ test("without a channel capability the tool refuses instead of inventing one", a
 });
 
 test("an unknown action is rejected before touching state", async () => {
-  const { exec, channels } = setup(["bot"]);
+  const { exec, manager } = setup(["bot"]);
   await assert.rejects(run({ action: "restart" }, exec), /unknown action "restart"/);
-  assert.equal(channels[0].started, false);
+  assert.equal(manager.status("bot").status, "stopped");
 });

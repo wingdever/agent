@@ -171,13 +171,12 @@ export async function checkRegistry({ root = ROOT } = {}) {
   const errors = [];
   const tools = checkTools(errors);
   const nodes = checkNodes(errors);
-  const channels = checkConfigInstances(errors, path.join(root, "channels", "channels.example.json"), "channels", path.join(root, "channels"));
   const proxies = checkConfigInstances(errors, path.join(root, "proxies", "proxies.example.json"), "proxies", path.join(root, "proxies"));
 
   if (errors.length) {
     throw new Error(`registry check failed:\n- ${errors.join("\n- ")}`);
   }
-  return { ...tools, ...nodes, channels, proxies };
+  return { ...tools, ...nodes, proxies };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

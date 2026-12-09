@@ -12,6 +12,10 @@ agent 是生态的核心与集成中心：AgentRuntime、node-graph loop、工�
 
 核心运行时。对外通过 `user/mcp.json` 注册外部 MCP server，工具动态发现；对内用 builtin hook 在 `assemble-input` 阶段注入内置链的外部资料检索结果。
 
+### channel-service
+
+IM 通道服务，独立进程持有平台连接、消息历史与 HTTP/SSE 端点。agent 侧只做消费者：订阅入站消息、跑 turn、通过 `POST /proactive` 回送；不含任何驱动代码。配置与契约见 `docs/accounts/channels/channel-service.md`。
+
 ### rag
 
 检索引擎，对任意路径下的文档集建向量索引。MCP 暴露 `search_docs`、`ask_docs`、`reindex_docs`、`rag_stats`、`list_collections`。当前文档集：`default`（`~/Documents`）与 `kbtree`（`kb-tree/trees`）。
@@ -33,6 +37,8 @@ agent 是生态的核心与集成中心：AgentRuntime、node-graph loop、工�
 ### 接入
 
 外部项目以 MCP 接入 agent 的 `user/mcp.json`（`servers` 键）。agent 侧不写适配代码，工具由 MCP 动态发现。
+
+channel-service 是例外：它走 HTTP/SSE 而不是 MCP。agent 按约定位置发现服务仓库，从中读取实例清单（id/type/servicePort）并构造 endpoint；订阅 `/messages/subscribe` 取入站消息、回送 `/proactive`。平台凭据与历史库全在服务仓库，agent 不持有；agent 侧只保留 `user/channel-bindings.json`（实例 → agent profile 绑定）。两仓靠接口字段协作，不共享代码包。
 
 ### 数据分工
 

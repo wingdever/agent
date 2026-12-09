@@ -7,107 +7,108 @@ import os from "node:os";
 import path from "node:path";
 import { RpcRegistry } from "../../../core/rpc/registry.js";
 import defineChannelCommands from "../../../core/rpc/handlers/channels.js";
-import { createChannelManager } from "../../../channels/manager.js";
-import { createChannel as createFakeChannel } from "../../../channels/fake/index.js";
 
-function makeCore() {
-  const manager = createChannelManager({
-    channels: [createFakeChannel({ instance: { id: "bot" } })],
-    sink: { async runTurn() {} },
+function setup({ channels = [], bindings = {}, agents = [] } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "channel-rpc-"));
+  const configFile = path.join(dir, "channels.json");
+  const bindingsFile = path.join(dir, "bindings.json");
+  const agentsDir = path.join(dir, "agents");
+  fs.writeFileSync(configFile, JSON.stringify({ channels }));
+  fs.writeFileSync(bindingsFile, JSON.stringify(bindings));
+  agents.forEach((id) => {
+    fs.mkdirSync(path.join(agentsDir, id), { recursive: true });
+    fs.writeFileSync(path.join(agentsDir, id, "config.json"), JSON.stringify({ name: id }));
   });
-  return { core: { capabilities: { channels: manager } }, manager };
+  const core = { channelServices: new Map() };
+  const rpc = new RpcRegistry(core);
+  defineChannelCommands(rpc, { configFile, bindingsFile, agentsDir });
+  return { core, rpc, dir, configFile, bindingsFile };
 }
 
-test("channel RPC lists, starts and stops an instance", async () => {
-  const { core } = makeCore();
-  const rpc = new RpcRegistry(core);
-  defineChannelCommands(rpc);
+const fly = { id: "bot", type: "qq", enabled: true, options: { servicePort: 18766 } };
 
-  const listed = await rpc.handle("channel.list", {});
-  assert.equal(listed.length, 1);
-  assert.equal(listed[0].instanceId, "bot");
-  assert.equal(listed[0].status, "stopped");
-
-  const started = await rpc.handle("channel.start", { id: "bot" });
-  assert.equal(started.status, "running");
-  assert.equal(started.startedBy, "user");
-
-  const stopped = await rpc.handle("channel.stop", { id: "bot" });
-  assert.equal(stopped.status, "stopped");
+test("channel.list is empty when no instances are configured", async () => {
+  const { rpc } = setup();
+  assert.deepEqual(await rpc.handle("channel.list", {}), []);
 });
 
-test("channel.subscribe pushes an initial roster and releases on cancel", async () => {
-  const { core, manager } = makeCore();
-  const rpc = new RpcRegistry(core);
-  defineChannelCommands(rpc);
+test("channel.list projects service instances with servicePort endpoints", async () => {
+  const { rpc } = setup({ channels: [fly] });
+  const rows = await rpc.handle("channel.list", {});
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].instanceId, "bot");
+  assert.equal(rows[0].type, "qq");
+  assert.equal(rows[0].endpoint, "http://127.0.0.1:18766");
+  assert.equal(rows[0].messages, "unknown");
+  assert.equal(rows[0].interactions, "disabled");
+  assert.deepEqual(rows[0].features, []);
+  assert.equal(rows[0].tokenPresent, false);
+  assert.equal(rows[0].agent, null);
+});
 
-  const events = [];
-  let cancel = null;
-  const pending = rpc.handle("channel.subscribe", {}, {
-    onEvent: (evt) => events.push(evt),
-    onCancel: (fn) => { cancel = fn; },
+test("channel.list projects live service and listener state", async () => {
+  const { core, rpc } = setup();
+  core.channelServices.set("bot", {
+    endpoint: "http://127.0.0.1:18767",
+    features: ["messages", "interactions"],
+    tokenPresent: true,
+    listener: { state: "connected", interactionListener: { state: "connected" } },
   });
-
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(events.length, 1);
-  assert.equal(events[0].type, "snapshot");
-  assert.equal(events[0].channels[0].status, "stopped");
-
-  await manager.start("bot");
-  assert.equal(events[events.length - 1].channels[0].status, "running");
-
-  const before = events.length;
-  assert.equal(typeof cancel, "function");
-  cancel();
-  await pending;
-  await manager.start("bot");
-  assert.equal(events.length, before);
-});
-
-test("channel.list exposes the agent binding and setAgent writes it back", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "channel-binding-"));
-  const channelsFile = path.join(dir, "channels.json");
-  const agentsDir = path.join(dir, "agents");
-  fs.writeFileSync(channelsFile, JSON.stringify({ channels: [{ id: "bot", enabled: true }] }));
-  fs.mkdirSync(path.join(agentsDir, "helper"), { recursive: true });
-  fs.writeFileSync(path.join(agentsDir, "helper", "config.json"), JSON.stringify({ name: "助手" }));
-  const { core } = makeCore();
-  const rpc = new RpcRegistry(core);
-  defineChannelCommands(rpc, { channelsFile, agentsDir });
-  try {
-    assert.equal((await rpc.handle("channel.list", {}))[0].agent, null);
-
-    await assert.rejects(
-      rpc.handle("channel.setAgent", { id: "bot", agent: "missing" }),
-      /unknown agent/
-    );
-
-    const bound = await rpc.handle("channel.setAgent", { id: "bot", agent: "helper" });
-    assert.equal(bound.agent, "helper");
-    assert.equal(JSON.parse(fs.readFileSync(channelsFile, "utf8")).channels[0].agent, "helper");
-
-    const unbound = await rpc.handle("channel.setAgent", { id: "bot", agent: null });
-    assert.equal(unbound.agent, null);
-    assert.equal((await rpc.handle("channel.list", {}))[0].agent, null);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("channel.list reports the service entry for its own instance", async () => {
-  const { core } = makeCore();
-  core.channelServices = new Map([
-    ["bot", {
-      endpoint: "http://127.0.0.1:18767",
-      features: ["messages", "interactions"],
-      listener: { state: "connected", interactionListener: { state: "connected" } },
-    }],
-  ]);
-  const rpc = new RpcRegistry(core);
-  defineChannelCommands(rpc);
   const row = (await rpc.handle("channel.list", {}))[0];
-  assert.equal(row.service.endpoint, "http://127.0.0.1:18767");
-  assert.equal(row.service.external, true);
-  assert.equal(row.service.messages, "connected");
-  assert.equal(row.service.interactions, "connected");
+  assert.equal(row.instanceId, "bot");
+  assert.equal(row.endpoint, "http://127.0.0.1:18767");
+  assert.equal(row.messages, "connected");
+  assert.equal(row.interactions, "connected");
+  assert.deepEqual(row.features, ["messages", "interactions"]);
+  assert.equal(row.tokenPresent, true);
+});
+
+test("channel.list exposes the agent binding from the bindings file", async () => {
+  const { rpc } = setup({ channels: [fly], bindings: { bot: "helper" } });
+  const rows = await rpc.handle("channel.list", {});
+  assert.equal(rows[0].agent, "helper");
+});
+
+test("setAgent writes the binding file and channel.list reads it back", async () => {
+  const { rpc, bindingsFile } = setup({ channels: [fly], agents: ["helper"] });
+  await assert.rejects(
+    rpc.handle("channel.setAgent", { id: "bot", agent: "missing" }),
+    /unknown agent/
+  );
+  assert.deepEqual(JSON.parse(fs.readFileSync(bindingsFile, "utf8")), {});
+
+  const bound = await rpc.handle("channel.setAgent", { id: "bot", agent: "helper" });
+  assert.equal(bound.agent, "helper");
+  assert.deepEqual(JSON.parse(fs.readFileSync(bindingsFile, "utf8")).bot, { mode: "agent", agent: "helper" });
+
+  const unbound = await rpc.handle("channel.setAgent", { id: "bot", agent: null });
+  assert.equal(unbound.agent, null);
+  assert.equal(JSON.parse(fs.readFileSync(bindingsFile, "utf8")).bot, undefined);
+});
+
+test("setAgent rejects an instance not in the service config", async () => {
+  const { rpc } = setup({ channels: [fly], agents: ["helper"] });
+  await assert.rejects(
+    rpc.handle("channel.setAgent", { id: "ghost", agent: "helper" }),
+    /unknown channel/
+  );
+});
+
+test("lifecycle commands are gone; connect/disconnect exist", async () => {
+  const { rpc } = setup();
+  for (const name of ["channel.start", "channel.stop"]) {
+    assert.equal(rpc.commands.has(name), false, `${name} must not be registered`);
+  }
+  assert.equal(rpc.commands.has("channel.reconnect"), true);
+  assert.equal(rpc.commands.has("channel.disconnect"), true);
+});
+
+test("channel.serviceInfo reports repo path and connection counts", async () => {
+  const { rpc } = setup({ channels: [fly] });
+  const info = await rpc.handle("channel.serviceInfo", {});
+  assert.equal(typeof info.repoPath, "string");
+  assert.ok(info.repoPath.length > 0);
+  assert.equal(info.instanceCount, 1);
+  assert.equal(info.connectedCount, 0);
+  assert.equal(typeof info.configFound, "boolean");
 });

@@ -10,5 +10,5 @@ import { checkProcess } from "../../scripts/verify/process-check.js";
 
 test("process documents are internally consistent", () => {
   const result = checkProcess();
-  assert.deepEqual(result, { contracts: 9, tests: 12, lanes: 7, taskTemplate: "ok", ci: "ok" });
+  assert.deepEqual(result, { contracts: 9, tests: 9, lanes: 7, taskTemplate: "ok", ci: "ok" });
 });

@@ -12,6 +12,5 @@ test("registry check passes on the current tree", async () => {
   assert.ok(result.tools >= 60);
   assert.ok(result.nodes >= 10);
   assert.ok(result.builtins >= 3);
-  assert.ok(result.channels >= 3);
   assert.ok(result.proxies >= 2);
 });

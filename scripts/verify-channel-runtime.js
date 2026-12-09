@@ -1,103 +1,82 @@
 #!/usr/bin/env node
 "use strict";
 
-// Cross-boundary runtime verification for the QQ channel microservice.
+// Consumer-side HTTP/SSE contract verification.
 //
-// Runs the two roles in ONE process but they talk over REAL HTTP + SSE, not
-// direct function calls:
-//   channel service: createChannelCallback + createChannelManager + fake channel
-//   core side:       createChannelListener (real fetch to /messages/subscribe)
-// No real QQ credentials are touched. Verifies the transport boundary that
-// unit tests (which stub fetch) cannot.
+// The channel service owns the platform driver and history; this script only
+// verifies the boundary the agent core depends on: a real listener reads frames
+// from /messages/subscribe over HTTP, and a real ACK POSTs back to /proactive.
+// The service role is a minimal HTTP stand-in (test/channels/fake-service.js).
+// No platform credentials or sqlite files are touched.
 
-import { createChannelCallback } from "../channels/callback.js";
-import { createChannelManager } from "../channels/manager.js";
-import { createChannel as createFakeChannel } from "../channels/fake/index.js";
-import { createChannelHistory } from "../lib/channel-history/index.js";
-import { createSqliteAdapter } from "../lib/channel-history/sqlite-adapter.js";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { createFakeService } from "../test/channels/fake-service.js";
 import { createChannelListener } from "../lib/channel-listen/index.js";
 
-const TOKEN = "verify-token";
+const INSTANCE = "verify-instance";
 
 function message(overrides = {}) {
   return {
-    type: "fake",
-    instanceId: "fake-verify",
+    type: "message",
+    instanceId: INSTANCE,
     conversationKey: "verify-chat",
     eventId: "verify-1",
     senderId: "verify-user",
-    messages: [{ role: "user", content: "hello from fake channel" }],
+    messages: [{ role: "user", content: "hello over HTTP" }],
     ...overrides,
   };
 }
 
 async function main() {
-  // --- channel service role ---------------------------------------------
-  const fake = createFakeChannel({ instance: { id: "fake-verify" } });
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "channel-verify-"));
-  const db = await createSqliteAdapter({ file: path.join(tmpDir, "history.db") });
-  const history = createChannelHistory({ db });
-  const callback = createChannelCallback({
-    token: TOKEN,
-    lookupChannel: (id) => (String(id) === "fake-verify" ? fake : null),
-    getPending: (id) => history.getPending(id),
-    onReplay: (msgs) => history.markPublished(msgs.map((m) => m.eventId)),
-    onAck: (ids) => history.ack(ids),
-    log: () => {},
-  });
-  const addr = await callback.listen();
-  console.log(`[verify] channel service on ${addr.url}`);
+  const service = createFakeService();
+  const addr = await service.listen();
+  console.log(`[verify] fake channel service on ${addr.url}`);
 
-  const manager = createChannelManager({
-    channels: [fake],
-    log: () => {},
-    publish: async (m) => {
-      await history.append(m);
-      const result = callback.publish(m);
-      if (result.sent > 0) await history.markPublished(result.eventIds);
-    },
-  });
-  await manager.start("fake-verify");
-
-  // --- core role (real HTTP/SSE to the service) --------------------------
   const received = [];
   const listener = createChannelListener({
     endpoint: addr.url,
-    instanceId: "fake-verify",
-    headers: { Authorization: `Bearer ${TOKEN}` },
+    instanceId: INSTANCE,
     onMessage: async (m) => {
       received.push(m);
-      await fetch(addr.sendUrl, {
+      await fetch(`${addr.url}/proactive`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` },
-        body: JSON.stringify({ instanceId: "fake-verify", conversationKey: m.conversationKey, text: "", status: "ack", ackEventId: m.eventId }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          instanceId: INSTANCE,
+          conversationKey: m.conversationKey,
+          text: "",
+          status: "ack",
+          ackEventId: m.eventId,
+        }),
       });
     },
     schedule: () => {}, // no reconnect loop in a verification run
     log: (line) => console.log(`[verify] listener: ${line}`),
   });
   listener.start();
-  await new Promise((resolve) => setTimeout(resolve, 50));
 
-  // --- inject a message through the channel service ---------------------
-  const ackMs = await fake.inject(message());
-  console.log(`[verify] injected (ack ${ackMs}ms)`);
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  const deadline = Date.now() + 2000;
+  while (service.subscriberCount() === 0 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  service.publish(message());
+  while (received.length === 0 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  while (service.sent.length === 0 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 
-  const ok = received.length === 1 && received[0].eventId === "verify-1";
-  const pending = await history.getPending("fake-verify");
-  console.log(`[verify] received=${received.length} pending=${pending.length}`);
+  const ok = received.length === 1
+    && received[0].eventId === "verify-1"
+    && service.sent.length === 1
+    && service.sent[0].ackEventId === "verify-1"
+    && service.sent[0].status === "ack";
+  console.log(`[verify] received=${received.length} acks=${service.sent.length}`);
 
   listener.stop();
-  await manager.stopAll();
-  await callback.close();
-  db.close();
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  await service.close();
 
-  if (!ok || pending.length !== 0) {
+  if (!ok) {
     console.error("[verify] FAIL: message/ACK did not cross the HTTP/SSE boundary");
     process.exit(1);
   }

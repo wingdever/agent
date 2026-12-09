@@ -149,11 +149,10 @@
       </div>
 
 
-      <!-- channels-page: 通道主视图页。左列表选实例，右详情看状态并启停；
-           状态由 channel.subscribe 的全量快照推送，断连后靠手动刷新。 -->
+      <!-- channels-page: 通道消费者只读视图。左列表选实例，右详情看连接状态；
+           状态由 channel.list 拉取，刷新按钮重取。通道启停由 channel-service 管理。 -->
       <div class="channels-page" id="channelsPage" data-view="channels" data-name="channels-page" hidden>
-        <div class="channels-banner" id="channelsBanner" data-name="channels-banner" hidden>
-          <span>状态推送已断开，当前显示的是最后一次快照</span>
+        <div class="channels-toolbar" data-name="channels-toolbar">
           <button class="channels-refresh-btn" id="channelsRefresh" data-name="channels-refresh">刷新</button>
         </div>
         <div class="channels-body" data-name="channels-body">
@@ -167,6 +166,8 @@
         <div class="route-governance" data-name="route-governance">
           <span class="route-page-title" id="routePageTitle" data-name="route-page-title">路由</span>
           <span class="route-holder" id="routeHolder" data-name="route-holder">router_holder: —</span>
+          <span class="route-bound-session" id="routeBoundSession" data-name="route-bound-session">绑定会话: —</span>
+          <button class="route-bind-session-btn" id="routeBindSessionBtn" data-name="route-bind-session-btn">绑定当前会话</button>
           <button class="route-holder-btn" id="routeHolderBtn" data-name="route-holder-btn">接管</button>
         </div>
         <div class="route-pause-notice" id="routePauseNotice" data-name="route-pause-notice" hidden>agent 治理会话已暂停，worker 仍在执行</div>

@@ -98,7 +98,7 @@ Agent {
 
 `toolsMode` 是显式三态：`none` 为空集，`chatOptions()` 输出 `toolNames: []`；`selected` 为选集，只使用 `tools`（bot 为 `tools.json`）；`all` 为全集，省略 `toolNames`，由运行时在每轮开始时取默认可见工具集，因此新增工具会自动生效。`all` 不包含 `defaultVisible: false` 的隐藏工具。
 
-channel 实例在 `user/channels.json` 里用 `agent` 字段绑定一个代理，绑定在通道页选择；字段为空表示使用主档。运行时仍由 binder 把平台会话键映射到普通会话，sink 从配置档取 `identity/persona/instructions/model/effort/toolNames` 传给 `chat(ctx)`；工具白名单按配置档裁剪请求工具清单（前缀缓存随之失效，这是明确的取舍）。主档 `config.json` 缺失时视为空覆盖，行为与全局设置一致。
+channel 实例在 `user/channel-bindings.json` 里用 `{instanceId: profileId}` 绑定一个代理，绑定在通道页选择；没有条目表示使用主档。运行时仍由 binder 把平台会话键映射到普通会话，listener 从配置档取 `identity/persona/instructions/model/effort/toolNames` 传给 `chat(ctx)`；工具白名单按配置档裁剪请求工具清单（前缀缓存随之失效，这是明确的取舍）。主档 `config.json` 缺失时视为空覆盖，行为与全局设置一致。
 
 主档也是全局默认：`identity/persona/instructions/provider/model/effort` 已从 `user/settings.json` 一次性搬入 `agent/config.json` 并从 settings 中删除，`config.readSettings()` 把主档字段合并进设置视图，所有读取点无需改动。`settings.json` 只保留 `stream/reasoningControl/translate/web/autoCompact`。主档文件不存在或为空对象时，首次读取从 `assets/agent/config.json` 物化一次（默认 `identity/persona/instructions（空）/effort=high/toolsMode=selected`，工具白名单为 `["bash", "str_replace_editor"]`，对齐 DSH Minimal 的双工具形态；不含机器相关的 provider/model），之后不再覆盖。composer 底栏的 model/effort 选择器也改为读主档并写回主档。
 

@@ -17,9 +17,9 @@ States:
 | --- | --- | --- | --- | --- |
 | C0 Profile / snapshot | partial | A | `test/lib/agent-profile.test.js`, `test/core/system-prompt.test.js` | mobile RPC consumer and field list freeze (task 0.6) |
 | C1 Module registry | frozen | B / F | `test/core/rpc/discovery.test.js`, `test/scripts/verify.test.js` | none for directory discovery; new domains follow the scanner |
-| C2 Slot contracts | frozen | C / D | `test/channels/contract.test.js`, `test/proxies/contract.test.js` | none |
-| C3 Events / results | partial | C / F | `test/channels/inbound/pipeline.test.js`, `test/channels/feishu/projector.test.js` | no single registry scan for every event type |
-| C4 Timeouts / retries | partial | C / F | `test/channels/contract.test.js`, `test/accounts/outbound/queue.test.js` | budgets still live per module; no centralized budget check |
+| C2 Slot contracts | partial | C / D | `test/proxies/contract.test.js` | channel slot contract now lives in the channel-service repo |
+| C3 Events / results | partial | C / F | none | channel event projection now lives in the channel-service repo |
+| C4 Timeouts / retries | partial | C / F | `test/accounts/outbound/queue.test.js` | budgets still live per module; no centralized budget check |
 | C5 Storage | frozen | storage | `test/core/storage/schema-fragments.test.js` | dev-only single writer; migrations intentionally absent |
 | C6 Naming / IDs | partial | integration | `test/scripts/verify.test.js` | registry names are checked; RPC/proxy action names rely on review |
 | C7 Docs | convention | G | — | six-section module docs and ADR rules are review-only |

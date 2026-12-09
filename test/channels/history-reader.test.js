@@ -75,7 +75,7 @@ test("reader returns empty without a file or on read errors", async () => {
 });
 
 test("real SQLite WAL: reader sees data while writer connection stays open", async () => {
-  const { createSqliteAdapter } = await import("../../lib/channel-history/sqlite-adapter.js");
+  const { createSqliteAdapter } = await import("../../lib/sqlite-adapter.js");
   const fs = await import("node:fs/promises");
   const os = await import("node:os");
   const path = await import("node:path");

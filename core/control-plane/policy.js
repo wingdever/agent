@@ -96,28 +96,33 @@ export const COMMAND_POLICIES = {
   }),
 
   // ---- channels ----
-  "channel.list": agentRead("channel.list", { summary: "列出已配置通道" }),
-  "channel.start": agentWrite("channel.start", {
-    summary: "启动一个通道",
+  // read-only consumer view; channel lifecycle lives in channel-service
+  "channel.list": agentRead("channel.list", { summary: "列出消费者通道实例" }),
+  "channel.serviceInfo": agentRead("channel.serviceInfo", { summary: "读取 channel-service 连接信息" }),
+  "channel.reconnect": agentWrite("channel.reconnect", {
+    summary: "重新探测并连接一个通道服务",
     scopes: ["channel.write"],
     confirmation: "explicit",
   }),
-  "channel.stop": write("channel.stop", {
-    summary: "停止一个通道",
-    kind: "destructive",
+  "channel.disconnect": agentWrite("channel.disconnect", {
+    summary: "断开一个通道服务的连接",
     scopes: ["channel.write"],
     confirmation: "explicit",
-    expose: { ui: true, agent: false, remote: false },
-    audit: { mode: "full" },
   }),
+  "channel.setMode": agentWrite("channel.setMode", {
+    summary: "切换通道的自动/手动模式",
+    scopes: ["channel.write"],
+    confirmation: "explicit",
+  }),
+  // Manual-mode chat (read-only history views + send). subscribe is streaming.
+  "channel.conversations": agentRead("channel.conversations", { summary: "列出通道会话" }),
+  "channel.history": agentRead("channel.history", { summary: "读取通道会话历史" }),
+  "channel.send": agentWrite("channel.send", { summary: "手动发送通道消息", scopes: ["channel.write"] }),
+  "channel.subscribe": agentRead("channel.subscribe", { summary: "订阅通道实时消息" }),
   "channel.setAgent": agentWrite("channel.setAgent", {
     summary: "把通道绑定到另一个 Agent Profile",
     scopes: ["channel.write"],
     confirmation: "explicit",
-  }),
-  "channel.subscribe": read("channel.subscribe", {
-    summary: "订阅通道状态事件",
-    expose: { ui: true, agent: false, remote: false },
   }),
 
   // ---- config / providers / permissions ----

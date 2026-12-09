@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-import { createChannelCallback } from "../../channels/callback.js";
+import { createFakeService } from "./fake-service.js";
 import { loadAgentProfile, chatOptions } from "../../lib/agent-profile/index.js";
 import channelSendNode from "../../core/loops/nodes/channel-send/run.js";
 
@@ -40,12 +40,8 @@ test("a channel bound to qq-bot loads an agent whose loops send replies", async 
     assert.equal(profile.toolsMode, "none");
     assert.deepEqual(options.toolNames, [], "qq-bot is an explicit empty toolset");
 
-    // Real callback service: the reply the agent's hook sends must reach QQ.
-    const sent = [];
-    const service = createChannelCallback({
-      lookupChannel: () => ({ type: "qq", instanceId: "alice-qq", async project(m, e) { sent.push(e); } }),
-      log: () => {},
-    });
+    // Fake channel service: the reply the agent's hook sends must reach /proactive.
+    const service = createFakeService();
     const addr = await service.listen();
     try {
       const result = await channelSendNode({}, {
@@ -55,8 +51,8 @@ test("a channel bound to qq-bot loads an agent whose loops send replies", async 
         fetchImpl: globalThis.fetch,
       });
       assert.equal(result.next, "decide-next");
-      assert.equal(sent.length, 1);
-      assert.equal(sent[0].content, "绑定后的回复");
+      assert.equal(service.sent.length, 1);
+      assert.equal(service.sent[0].text, "绑定后的回复");
     } finally {
       await service.close();
     }

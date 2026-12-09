@@ -11,7 +11,7 @@ import channelListen from "./../../../../lib/channel-listen/index.js";
 import { profileFor, chatOptions } from "./../../../../lib/agent-profile/index.js";
 import { createChannelHistoryReader } from "./../../../../lib/channel-history/reader.js";
 import { applyInteraction } from "./../../../../lib/channel-interactions/index.js";
-import { createDedupe } from "./../../../../channels/inbound/dedupe.js";
+import { createDedupe } from "./../../../../lib/channel-consumer/dedupe.js";
 const { createChannelListener } = channelListen;
 
 /** Entrypoint phase: inject the delivered channel message into the turn. */
@@ -173,7 +173,14 @@ export function attach(core, config = {}) {
             });
           }
         };
+        // Bind the delivered sessionId to a live core session before opening
+        // the turn. The channel service computes the sessionId; the consumer
+        // only maps it to a store id, so a conversation keeps its history.
+        const sessionId = typeof config.resolveSession === "function"
+          ? await config.resolveSession(message)
+          : null;
         const result = await core.agent.chat(Object.assign({
+          sessionId,
           entryNode: "builtin.channel-listen",
           channelMessage: message,
           messages: message.messages,

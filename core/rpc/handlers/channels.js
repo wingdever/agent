@@ -1,12 +1,15 @@
 "use strict";
 
-// UI-facing channel lifecycle commands. The manager owns all runtime state;
-// these handlers project its roster, forward start/stop, and edit only the
-// agent binding in user/channels.json.
+// UI-facing read-only view of the channel services this core consumes.
+// Instance config (id/type/servicePort) comes from channel-service's
+// channels.json; agent bindings come from user/channel-bindings.json; runtime
+// connection state comes from core.channelServices.
 
 import fs from "fs";
 import path from "path";
 import { PROJECT_ROOT } from "./../../../lib/paths/index.js";
+import { discoverConsumerTargets, serviceConfigFile, serviceRepoRoot } from "./../../../lib/channel-service/mode.js";
+import { bindingOf, readBindings, writeBindings } from "./../../../lib/channel-consumer/bindings.js";
 
 const anyId = { oneOf: [{ type: "string" }, { type: "number" }] };
 const noParams = { type: "object", properties: {}, additionalProperties: false };
@@ -22,93 +25,103 @@ const setAgentParams = {
     id: anyId,
     agent: { oneOf: [{ type: "string" }, { type: "null" }] },
   },
-  required: ["id"],
+  required: ["id", "agent"],
   additionalProperties: false,
 };
-
-function service(core) {
-  const channels = core.capabilities && core.capabilities.channels;
-  if (!channels || typeof channels.list !== "function") {
-    throw new Error("channel manager is not available");
-  }
-  return channels;
-}
 
 export default function defineChannelCommands(
   rpc,
   {
-    channelsFile = path.join(PROJECT_ROOT, "user", "channels.json"),
+    configFile = serviceConfigFile(),
+    bindingsFile = path.join(PROJECT_ROOT, "user", "channel-bindings.json"),
     agentsDir = path.join(PROJECT_ROOT, "agents"),
   } = {}
 ) {
-  function readJson(file, fallback) {
-    try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) { return fallback; }
-  }
+  // One row per instance discovered from the service config. Connection state
+  // comes from the live listener; the agent binding is a config fact from the
+  // local bindings file. A configured instance with no live service still
+  // shows up so the UI never silently hides it.
+  function consumerRows(core) {
+    const discovered = discoverConsumerTargets({ configFile });
+    const bindings = readBindings(bindingsFile);
+    const services = core && core.channelServices instanceof Map ? core.channelServices : new Map();
 
-  // The runtime snapshot has no profile field; the binding is a config fact,
-  // so it is attached here for both list responses and pushed snapshots.
-  function serviceFor(core, instanceId) {
-    if (!core) return null;
-    if (core.channelServices instanceof Map) {
-      const entry = core.channelServices.get(String(instanceId));
-      if (entry) return entry;
-    }
-    const svc = core.channelService;
-    if (!svc) return null;
-    if (svc.listeners && Array.isArray(svc.listeners)) {
-      const listener = svc.listeners.find((item) => String(item.instanceId) === String(instanceId));
-      if (listener) return { ...svc, listener };
-    }
-    return svc;
-  }
+    const ids = new Set();
+    discovered.forEach((target) => ids.add(target.id));
+    services.forEach((_entry, id) => ids.add(String(id)));
 
-  function withBindings(rows, core) {
-    const config = readJson(channelsFile, { channels: [] });
-    const bindings = new Map();
-    (config.channels || []).forEach((row) => {
-      if (row && row.id != null) bindings.set(String(row.id), row.agent || null);
-    });
-    return rows.map((row) => {
-      const base = Object.assign({}, row, {
-        agent: bindings.get(String(row.instanceId)) || null,
-      });
-      const svc = serviceFor(core, row.instanceId);
-      if (!svc) return base;
-      const listener = svc.listener || null;
-      const state = listener
-        ? {
-            messages: listener.state,
-            interactions: listener.interactionListener ? listener.interactionListener.state : "disabled",
-          }
-        : null;
-      return Object.assign(base, {
-        service: {
-          endpoint: svc.endpoint,
-          features: svc.features || [],
-          external: true,
-          messages: state ? state.messages : "unknown",
-          interactions: state ? state.interactions : "unknown",
-        },
-      });
+    return [...ids].map((id) => {
+      const target = discovered.find((item) => item.id === id);
+      const entry = services.get(id);
+      const listener = entry && entry.listener;
+      return {
+        instanceId: id,
+        type: (target && target.type) || "channel",
+        endpoint: (entry && entry.endpoint) || (target && target.endpoint) || null,
+        available: entry ? entry.available !== false : false,
+        reason: (entry && entry.reason) || null,
+        features: (entry && entry.features) || [],
+        tokenPresent: Boolean(entry && entry.tokenPresent),
+        messages: listener ? listener.state : "unknown",
+        interactions: listener && listener.interactionListener
+          ? listener.interactionListener.state
+          : "disabled",
+        mode: bindingOf(id, bindings).mode,
+        agent: bindingOf(id, bindings).agent,
+        connected: bindingOf(id, bindings).connected,
+      };
     });
   }
 
   rpc.define({
     name: "channel.list",
     params: noParams,
-    handler: (core) => withBindings(service(core).list(), core),
+    handler: (core) => consumerRows(core),
   });
 
+  // Read-only info for the channel sidebar header: where the service repo is
+  // and how many discovered instances are currently reachable.
   rpc.define({
-    name: "channel.start",
-    params: byId,
-    handler: (core, value) => service(core).start(String(value.id), { by: "user" }),
+    name: "channel.serviceInfo",
+    params: noParams,
+    handler: (core) => {
+      const repoPath = serviceRepoRoot();
+      const services = core && core.channelServices instanceof Map ? core.channelServices : new Map();
+      const instances = consumerRows(core);
+      let configFound = false;
+      try { configFound = fs.existsSync(configFile); } catch (_) { /* unreadable */ }
+      return {
+        repoPath,
+        configFile,
+        configFound,
+        instanceCount: instances.length,
+        connectedCount: instances.filter((row) => row.available === true).length,
+      };
+    },
   });
 
+  // Connect (or re-connect) one instance on user request. The launcher only
+  // attaches services that were up at startup; this is how a service brought
+  // up later, or one the user disconnected, gets attached without restarting.
   rpc.define({
-    name: "channel.stop",
+    name: "channel.reconnect",
     params: byId,
-    handler: (core, value) => service(core).stop(String(value.id)),
+    handler: (core, value) => {
+      const manager = core && core.channelConnections;
+      if (!manager) throw new Error("channel connections are not available");
+      return manager.reconnect(String(value.id));
+    },
+  });
+
+  // User-initiated disconnect: detach the listener and remember the choice.
+  rpc.define({
+    name: "channel.disconnect",
+    params: byId,
+    handler: (core, value) => {
+      const manager = core && core.channelConnections;
+      if (!manager) throw new Error("channel connections are not available");
+      return manager.disconnect(String(value.id));
+    },
   });
 
   rpc.define({
@@ -123,41 +136,41 @@ export default function defineChannelCommands(
       if (agent && !fs.existsSync(path.join(agentsDir, agent, "config.json"))) {
         throw new Error(`unknown agent "${agent}"`);
       }
-      const config = readJson(channelsFile, { channels: [] });
-      const row = (config.channels || []).find((entry) => entry && String(entry.id) === id);
-      if (!row) throw new Error(`unknown channel "${id}"`);
-      row.agent = agent;
-      fs.mkdirSync(path.dirname(channelsFile), { recursive: true });
-      fs.writeFileSync(channelsFile, JSON.stringify(config, null, 2));
-      const channels = service(core);
-      if (typeof channels.emit === "function") channels.emit();
-      return withBindings(channels.list(), core).find((entry) => String(entry.instanceId) === id) || null;
+      // Only bind instances that actually exist in the service config.
+      const known = discoverConsumerTargets({ configFile }).some((target) => target.id === id);
+      if (!known) throw new Error(`unknown channel "${id}"`);
+      const bindings = readBindings(bindingsFile);
+      const previous = bindingOf(id, bindings);
+      if (agent) bindings[id] = { mode: previous.mode, agent };
+      else delete bindings[id];
+      writeBindings(bindings, bindingsFile);
+      return consumerRows(core).find((entry) => entry.instanceId === id) || null;
     },
   });
 
-  // The stream stays open until the transport cancels it. The manager sends a
-  // full roster snapshot on subscribe and after every status change, so a
-  // client can replace its state wholesale and needs no separate status call.
+  // Switch an instance between agent mode (run turns) and manual mode (show
+  // messages in the UI for a human to answer). Keeps the agent binding.
+  const setModeParams = {
+    type: "object",
+    properties: {
+      id: anyId,
+      mode: { enum: ["agent", "manual"] },
+    },
+    required: ["id", "mode"],
+    additionalProperties: false,
+  };
   rpc.define({
-    name: "channel.subscribe",
-    streaming: true,
-    params: noParams,
-    handler: (core, value, { onEvent, onCancel }) => new Promise((resolve) => {
-      const channels = service(core);
-      let off = () => {};
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        off();
-        resolve(null);
-      };
-      onCancel(finish);
-      off = channels.subscribe((roster) => {
-        if (done) return;
-        onEvent({ type: "snapshot", channels: withBindings(roster, core) });
-      });
-      if (done) off();
-    }),
+    name: "channel.setMode",
+    params: setModeParams,
+    handler: (core, value) => {
+      const id = String(value.id);
+      const known = discoverConsumerTargets({ configFile }).some((target) => target.id === id);
+      if (!known) throw new Error(`unknown channel "${id}"`);
+      const bindings = readBindings(bindingsFile);
+      const previous = bindingOf(id, bindings);
+      bindings[id] = { mode: value.mode, agent: previous.agent };
+      writeBindings(bindings, bindingsFile);
+      return consumerRows(core).find((entry) => entry.instanceId === id) || null;
+    },
   });
 }

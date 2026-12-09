@@ -19,15 +19,15 @@ function fixture() {
   fs.writeFileSync(path.join(assetsDir, "main", "config.json"), JSON.stringify({}));
   fs.mkdirSync(baseDir, { recursive: true });
   fs.writeFileSync(path.join(baseDir, "config.json"), JSON.stringify({ identity: "base identity", tools: ["bash"] }));
-  const channelsFile = path.join(dir, "user", "channels.json");
+  const bindingsFile = path.join(dir, "user", "channel-bindings.json");
   return {
     dir,
     mainDir,
     agentsDir,
-    channelsFile,
+    bindingsFile,
     rpc() {
       const rpc = new RpcRegistry({});
-      defineAgentCommands(rpc, { mainDir, agentsDir, assetsDir, baseDir, baseAssetsDir, channelsFile });
+      defineAgentCommands(rpc, { mainDir, agentsDir, assetsDir, baseDir, baseAssetsDir, bindingsFile });
       return rpc;
     },
   };
@@ -207,8 +207,8 @@ test("a profile bound to a channel cannot be deleted", async () => {
   try {
     const rpc = fx.rpc();
     await rpc.handle("agent.upsert", { payload: { id: "helper", name: "助手" } });
-    fs.mkdirSync(path.dirname(fx.channelsFile), { recursive: true });
-    fs.writeFileSync(fx.channelsFile, JSON.stringify({ channels: [{ id: "bot", agent: "helper" }] }));
+    fs.mkdirSync(path.dirname(fx.bindingsFile), { recursive: true });
+    fs.writeFileSync(fx.bindingsFile, JSON.stringify({ bot: "helper" }));
     await assert.rejects(rpc.handle("agent.delete", { id: "helper" }), /bound to channel bot/);
   } finally {
     fs.rmSync(fx.dir, { recursive: true, force: true });

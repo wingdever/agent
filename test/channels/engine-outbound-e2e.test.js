@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import nodeGraph from "../../core/loops/node-graph.js";
-import { createChannelCallback } from "../../channels/callback.js";
+import { createFakeService } from "./fake-service.js";
 import { loadAgentProfile } from "../../lib/agent-profile/index.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,12 +21,8 @@ test("a turn with qq-bot's loops sends the model answer through /proactive", asy
   const channelSendHook = profile.loops.find((h) => h.target === "channel-send");
   assert.ok(channelSendHook, "agent loops contain the channel-send hook");
 
-  // Real callback service.
-  const sent = [];
-  const service = createChannelCallback({
-    lookupChannel: () => ({ type: "qq", instanceId: "alice-qq", async project(m, e) { sent.push(e); } }),
-    log: () => {},
-  });
+  // Fake channel service on the /proactive surface.
+  const service = createFakeService();
   const addr = await service.listen();
 
   try {
@@ -45,8 +41,8 @@ test("a turn with qq-bot's loops sends the model answer through /proactive", asy
     for (const fn of engine.hooks["model-call"].after) {
       await fn(ctx.step.response, ctx);
     }
-    assert.equal(sent.length, 1, "channel-send hook reached the QQ send");
-    assert.equal(sent[0].content, "引擎里发出的回复");
+    assert.equal(service.sent.length, 1, "channel-send hook reached the QQ send");
+    assert.equal(service.sent[0].text, "引擎里发出的回复");
   } finally {
     await service.close();
   }

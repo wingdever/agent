@@ -26,11 +26,13 @@ function fixture() {
   fs.writeFileSync(path.join(assetsDir, "main", "config.json"), JSON.stringify({}));
   fs.mkdirSync(baseDir, { recursive: true });
   fs.writeFileSync(path.join(baseDir, "config.json"), JSON.stringify({ identity: "base" }));
-  const channelsFile = path.join(dir, "user", "channels.json");
-  fs.mkdirSync(path.dirname(channelsFile), { recursive: true });
-  fs.writeFileSync(channelsFile, JSON.stringify({ channels: [{ id: "ch-1", type: "feishu", agent: null }] }));
-  const rows = [{ instanceId: "ch-1", type: "feishu", running: false }];
-  const manager = { list: () => rows, emit: () => {} };
+  const configFile = path.join(dir, "channels.json");
+  const bindingsFile = path.join(dir, "user", "channel-bindings.json");
+  fs.writeFileSync(configFile, JSON.stringify({
+    channels: [{ id: "ch-1", type: "feishu", enabled: true, options: { servicePort: 18766 } }],
+  }));
+  fs.mkdirSync(path.dirname(bindingsFile), { recursive: true });
+  fs.writeFileSync(bindingsFile, JSON.stringify({}));
   const settings = {};
   const permissions = {};
   const config = {
@@ -56,8 +58,8 @@ function fixture() {
     tasksOf: () => tasks,
     listWorkers: () => [{ id: "w1", status: "idle" }],
   };
-  const core = { config, capabilities: { channels: manager }, router, routerService };
-  return { dir, agentsDir, assetsDir, baseDir, baseAssetsDir, channelsFile, core, tasks };
+  const core = { config, router, routerService };
+  return { dir, agentsDir, assetsDir, baseDir, baseAssetsDir, configFile, bindingsFile, core, tasks };
 }
 
 function build(fx) {
@@ -68,9 +70,9 @@ function build(fx) {
     assetsDir: fx.assetsDir,
     baseDir: fx.baseDir,
     baseAssetsDir: fx.baseAssetsDir,
-    channelsFile: fx.channelsFile,
+    bindingsFile: fx.bindingsFile,
   });
-  defineChannelCommands(rpc, { channelsFile: fx.channelsFile, agentsDir: fx.agentsDir });
+  defineChannelCommands(rpc, { configFile: fx.configFile, bindingsFile: fx.bindingsFile, agentsDir: fx.agentsDir });
   defineConfigCommands(rpc);
   defineRouterCommands(rpc);
   const control = new ControlPlane({ core: fx.core, rpc });
@@ -97,8 +99,8 @@ test("main Agent runs profile, channel, model, permissions and Task through one 
 
     const bound = await run("channel.setAgent", { id: "ch-1", agent: "g4-helper" });
     assert.equal(bound.agent, "g4-helper");
-    const channelFile = JSON.parse(fs.readFileSync(fx.channelsFile, "utf8"));
-    assert.equal(channelFile.channels[0].agent, "g4-helper");
+    const bindings = JSON.parse(fs.readFileSync(fx.bindingsFile, "utf8"));
+    assert.deepEqual(bindings["ch-1"], { mode: "agent", agent: "g4-helper" });
 
     await run("agent.upsert", { payload: { id: "g4-helper", name: "G4 Helper", model: "model-b" } });
     assert.equal((await control.invoke("agent.get", { id: "g4-helper" }, { actor: main })).model, "model-b");

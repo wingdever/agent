@@ -22,8 +22,8 @@ function fixture() {
   fs.writeFileSync(path.join(assetsDir, "main", "config.json"), JSON.stringify({}));
   fs.mkdirSync(baseDir, { recursive: true });
   fs.writeFileSync(path.join(baseDir, "config.json"), JSON.stringify({ identity: "base" }));
-  const channelsFile = path.join(dir, "user", "channels.json");
-  return { dir, agentsDir, assetsDir, baseDir, baseAssetsDir, channelsFile };
+  const bindingsFile = path.join(dir, "user", "channel-bindings.json");
+  return { dir, agentsDir, assetsDir, baseDir, baseAssetsDir, bindingsFile };
 }
 
 test("main Agent creates a profile; UI deletes it through the same contract", async () => {
@@ -36,7 +36,7 @@ test("main Agent creates a profile; UI deletes it through the same contract", as
       assetsDir: fx.assetsDir,
       baseDir: fx.baseDir,
       baseAssetsDir: fx.baseAssetsDir,
-      channelsFile: fx.channelsFile,
+      bindingsFile: fx.bindingsFile,
     });
     const control = new ControlPlane({ core: { config: {} }, rpc });
     const main = actorForAgent({ kind: "normal", sessionId: "s1", profileId: "main" });

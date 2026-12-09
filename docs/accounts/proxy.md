@@ -2,7 +2,7 @@
 
 > 本文件是设计规划，不含实现代码。
 > 现状：M1.5 已落地契约（`proxies/contract.js`）、注册表、`fake` 驱动与断言；M3 已落地 `lark` 的 `cli` 与 `oauth` 两条路线（31 条断言）、`accounts/auth` 的 `oauthRefresh` 策略，以及首授权引导 `scripts/oauth-consent.js`（10 条断言）。
-> 配套：共享基础见 `accounts.md`，机器人账号见 `channel.md`。
+> 配套：共享基础见 `accounts.md`，机器人账号的旧设计见 `docs/history/channel-slot-design.md`。
 
 ## 1 定义
 

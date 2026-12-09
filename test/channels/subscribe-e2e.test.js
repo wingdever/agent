@@ -3,12 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { createChannelCallback } from "../../channels/callback.js";
+import { createFakeService } from "./fake-service.js";
 import { createChannelListener, stopAllListeners } from "../../lib/channel-listen/index.js";
-
-function fakeChannel() {
-  return { type: "qq", instanceId: "qq-bot", async project() {} };
-}
 
 async function waitFor(predicate, timeoutMs = 500) {
   const deadline = Date.now() + timeoutMs;
@@ -21,7 +17,7 @@ async function waitFor(predicate, timeoutMs = 500) {
 
 test("listener receives published messages through the real HTTP stream", async () => {
   stopAllListeners();
-  const service = createChannelCallback({ lookupChannel: () => fakeChannel(), log: () => {} });
+  const service = createFakeService();
   const addr = await service.listen();
   const seen = [];
   const listener = createChannelListener({
@@ -45,7 +41,7 @@ test("listener receives published messages through the real HTTP stream", async 
 
 test("instanceId filter keeps another bot's messages out", async () => {
   stopAllListeners();
-  const service = createChannelCallback({ lookupChannel: () => fakeChannel(), log: () => {} });
+  const service = createFakeService();
   const addr = await service.listen();
   const seenA = [];
   const listener = createChannelListener({
@@ -64,14 +60,13 @@ test("instanceId filter keeps another bot's messages out", async () => {
   stopAllListeners();
 });
 
-test("reconnecting listener replays pending messages from getPending", async () => {
+test("reconnecting listener replays pending messages from the service", async () => {
   stopAllListeners();
   const pending = [
     { eventId: "p1", instanceId: "qq-bot", conversationKey: "G", messages: [{ role: "user", content: "queued" }] },
   ];
-  const service = createChannelCallback({
-    lookupChannel: () => fakeChannel(), getPending: () => pending.slice(), log: () => {},
-  });
+  const service = createFakeService();
+  service.setPending(pending);
   const addr = await service.listen();
   const seen = [];
   const listener = createChannelListener({
@@ -88,7 +83,7 @@ test("reconnecting listener replays pending messages from getPending", async () 
 
 test("closing the service removes subscribers", async () => {
   stopAllListeners();
-  const service = createChannelCallback({ lookupChannel: () => fakeChannel(), log: () => {} });
+  const service = createFakeService();
   const addr = await service.listen();
   const listener = createChannelListener({
     endpoint: addr.url, instanceId: "qq-bot", onMessage: () => {}, schedule: () => {},

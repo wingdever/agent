@@ -8,6 +8,7 @@
 import fs from "fs";
 import path from "path";
 import { PROJECT_ROOT } from "./../../../lib/paths/index.js";
+import { boundTo } from "./../../../lib/channel-consumer/bindings.js";
 import {
   MAIN_PROFILE_ID,
   TOOL_MODES,
@@ -206,7 +207,7 @@ export default function defineAgentCommands(
     assetsDir = path.join(PROJECT_ROOT, "assets", "agents"),
     baseDir = path.join(PROJECT_ROOT, "agent"),
     baseAssetsDir = path.join(PROJECT_ROOT, "assets", "agent"),
-    channelsFile = path.join(PROJECT_ROOT, "user", "channels.json"),
+    bindingsFile = path.join(PROJECT_ROOT, "user", "channel-bindings.json"),
   } = {}
 ) {
   const dirOf = (id) => path.join(agentsDir, id);
@@ -230,10 +231,8 @@ export default function defineAgentCommands(
 
   function boundChannels(id) {
     try {
-      const parsed = JSON.parse(fs.readFileSync(channelsFile, "utf8"));
-      return (parsed.channels || [])
-        .filter((channel) => channel && channel.agent === id)
-        .map((channel) => channel.id);
+      const parsed = JSON.parse(fs.readFileSync(bindingsFile, "utf8"));
+      return boundTo(id, parsed);
     } catch (_) {
       return [];
     }

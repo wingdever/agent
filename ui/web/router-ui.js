@@ -12,6 +12,8 @@
     var titleEl = document.getElementById("routePageTitle");
     var holderEl = document.getElementById("routeHolder");
     var holderBtn = document.getElementById("routeHolderBtn");
+    var boundSessionEl = document.getElementById("routeBoundSession");
+    var bindSessionBtn = document.getElementById("routeBindSessionBtn");
     var noticeEl = document.getElementById("routePauseNotice");
     var bridgePanelEl = document.getElementById("routeBridgePanel");
     var bridgeListEl = document.getElementById("routeBridgeList");
@@ -342,6 +344,11 @@
       titleEl.textContent = area.title || "路由";
       holderEl.textContent = "router_holder: " + area.router_holder;
       holderBtn.textContent = area.router_holder === "human" ? "交还 agent" : "接管";
+      if (boundSessionEl) {
+        var bound = area.governance_session_id;
+        boundSessionEl.textContent = "绑定会话: " + (bound == null ? "—" : "#" + bound);
+      }
+      if (bindSessionBtn) bindSessionBtn.disabled = App.currentSessionId == null;
       noticeEl.hidden = area.router_holder !== "human";
     }
 
@@ -544,6 +551,22 @@
       });
     });
 
+    // Binding is explicit: entering the view must not silently rebind the
+    // governance session (that command requires explicit confirmation).
+    if (bindSessionBtn) {
+      bindSessionBtn.addEventListener("click", function () {
+        if (App.currentSessionId == null) {
+          window.alert("没有当前会话，无法绑定");
+          return;
+        }
+        call("router.bind_session", { session_id: App.currentSessionId }).then(function () {
+          return refresh();
+        }).catch(function (err) {
+          window.alert("绑定会话失败：" + (err && err.message || err));
+        });
+      });
+    }
+
     if (chatOpenBtn) {
       chatOpenBtn.addEventListener("click", function () {
         var workerId = chatWorkerEl && chatWorkerEl.value;
@@ -626,11 +649,8 @@
     App.routerUI = {
       onViewChange: function (name) {
         if (name !== "router") { stopPolling(); stopStream(); return; }
-        // The one interaction area binds to the session the human is looking
-        // at, so agent-held reports return to the right governance session.
-        if (App.currentSessionId != null) {
-          call("router.bind_session", { session_id: App.currentSessionId }).catch(function () {});
-        }
+        // Governance session binding is an explicit action (the "绑定当前会话"
+        // button), never a side effect of opening the view.
         refresh();
         if (!state.timer) state.timer = setInterval(refreshTasksOnly, 3000);
         if (!state.stream) {

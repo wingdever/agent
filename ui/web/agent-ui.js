@@ -2,8 +2,8 @@
 
 // agents-page: persistent agent profiles ("智能"). A profile is configuration
 // only; the runtime agent stays session-scoped. Channel instances bind a
-// profile id in user/channels.json and the sink passes its persona / model /
-// effort / tool whitelist into each turn.
+// profile id in user/channel-bindings.json and each turn uses that profile's
+// persona / model / effort / tool whitelist.
 
 (function () {
   var App = (window.App = window.App || {});

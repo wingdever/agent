@@ -36,8 +36,8 @@ A2A 是有状态的请求-响应协议，不能只做成一个无状态 HTTP 转
 | QQBot | A2A |
 |---|---|
 | `services/channel-run/cli.js` / channel service | `services/a2a-run/cli.js` / A2A service |
-| `user/channels.json` 实例配置 | `user/a2a.json` 实例配置 |
-| `channels.json` 的 `agent` 绑定 | `a2a.json` 的 `agent` 绑定 |
+| channel-service 仓库根的 `channels.json` 实例配置 | `user/a2a.json` 实例配置 |
+| `user/channel-bindings.json` 的 agent 绑定 | `a2a.json` 的 `agent` 绑定 |
 | 平台连接、token、消息库 | A2A HTTP、`A2A_TOKEN`、Task 库 |
 | `channel-listen` 拉消息后跑 turn | `a2a-listen` 拉 Task 后跑 turn |
 | `channel-send` / `/proactive` 回复平台 | `/tasks/:id/result` 回传 A2A 服务 |

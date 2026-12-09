@@ -26,7 +26,7 @@ const RULES_FILE = path.join(__dirname, "runtime-edges.json");
 const OUT_FILE = path.join(ROOT, "ui", "web", "graph-data.json");
 
 // Scan roots relative to ROOT. Anything reachable from these is a graph node.
-const SCAN_ROOTS = ["launcher.js", "lib", "core", "tools", "ui", "providers", "accounts", "channels", "proxies", "scripts"];
+const SCAN_ROOTS = ["launcher.js", "lib", "core", "tools", "ui", "providers", "accounts", "proxies", "scripts"];
 
 // Excluded paths (relative to ROOT, forward slashes). Generator output and
 // third-party vendor bundles are not part of the project's dependency graph.
