@@ -69,6 +69,7 @@ export function attach(core, config = {}) {
 
   // SQLite WAL allows core to open the channel service's file read-only across
   // processes. No HTTP history endpoint needed.
+  const ownsReader = !config.historyReader;
   const reader = config.historyReader
     ? config.historyReader
     : createChannelHistoryReader({
@@ -267,7 +268,7 @@ export function attach(core, config = {}) {
 
   if (listener.interactionListener === undefined) listener.interactionListener = null;
   listener.enableInteractions = startInteractions;
-  listener.closeHistory = () => { if (reader) reader.close(); };
+  listener.closeHistory = () => { if (ownsReader && reader) reader.close(); };
   listener.stop = ((original) => () => {
     original();
     if (interactionListener) interactionListener.stop();

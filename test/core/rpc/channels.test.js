@@ -25,11 +25,35 @@ function setup({ channels = [], bindings = {}, agents = [] } = {}) {
   return { core, rpc, dir, configFile, bindingsFile };
 }
 
-const fly = { id: "bot", type: "qq", enabled: true, options: { servicePort: 18766 } };
+const fly = {
+  id: "bot",
+  platform: {
+    basic: { type: "qq", enabled: true },
+    credentials: {},
+    options: {},
+  },
+  consumer: { basic: { enabled: true, servicePort: 18766 } },
+};
 
 test("channel.list is empty when no instances are configured", async () => {
   const { rpc } = setup();
   assert.deepEqual(await rpc.handle("channel.list", {}), []);
+});
+
+test("channel.list marks storage-only instances without a service endpoint", async () => {
+  const ingest = {
+    id: "ingest",
+    platform: { basic: { type: "qq", enabled: true }, credentials: {}, options: {} },
+    consumer: { basic: { enabled: false, servicePort: 18766 } },
+  };
+  const { rpc } = setup({ channels: [ingest] });
+  const rows = await rpc.handle("channel.list", {});
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].instanceId, "ingest");
+  assert.equal(rows[0].reason, "storage-only");
+  assert.equal(rows[0].mode, "storage");
+  assert.equal(rows[0].endpoint, null);
+  assert.equal(rows[0].historyAvailable, false);
 });
 
 test("channel.list projects service instances with servicePort endpoints", async () => {

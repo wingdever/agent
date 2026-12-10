@@ -1,14 +1,16 @@
 "use strict";
 
 // UI-facing read-only view of the channel services this core consumes.
-// Instance config (id/type/servicePort) comes from channel-service's
+// Instance config (id/platform.basic/consumer.basic.servicePort) comes from channel-service's
 // channels.json; agent bindings come from user/channel-bindings.json; runtime
 // connection state comes from core.channelServices.
 
 import fs from "fs";
 import path from "path";
 import { PROJECT_ROOT } from "./../../../lib/paths/index.js";
-import { discoverConsumerTargets, serviceConfigFile, serviceRepoRoot } from "./../../../lib/channel-service/mode.js";
+import {
+  discoverConsumerTargets, discoverHistoryTargets, serviceConfigFile, serviceRepoRoot,
+} from "./../../../lib/channel-service/mode.js";
 import { bindingOf, readBindings, writeBindings } from "./../../../lib/channel-consumer/bindings.js";
 
 const anyId = { oneOf: [{ type: "string" }, { type: "number" }] };
@@ -43,17 +45,38 @@ export default function defineChannelCommands(
   // shows up so the UI never silently hides it.
   function consumerRows(core) {
     const discovered = discoverConsumerTargets({ configFile });
+    const history = discoverHistoryTargets({ configFile });
     const bindings = readBindings(bindingsFile);
     const services = core && core.channelServices instanceof Map ? core.channelServices : new Map();
 
     const ids = new Set();
     discovered.forEach((target) => ids.add(target.id));
+    history.forEach((target) => ids.add(target.id));
     services.forEach((_entry, id) => ids.add(String(id)));
 
     return [...ids].map((id) => {
       const target = discovered.find((item) => item.id === id);
+      const storage = history.find((item) => item.id === id);
       const entry = services.get(id);
       const listener = entry && entry.listener;
+      const historyAvailable = Boolean(core && core.channelHistoryManager && core.channelHistoryManager.available(id));
+      if (!target && !entry) {
+        return {
+          instanceId: id,
+          type: storage ? storage.type : "channel",
+          endpoint: null,
+          available: false,
+          reason: "storage-only",
+          features: [],
+          tokenPresent: false,
+          messages: "disabled",
+          interactions: "disabled",
+          mode: "storage",
+          agent: null,
+          connected: false,
+          historyAvailable,
+        };
+      }
       return {
         instanceId: id,
         type: (target && target.type) || "channel",
@@ -69,6 +92,7 @@ export default function defineChannelCommands(
         mode: bindingOf(id, bindings).mode,
         agent: bindingOf(id, bindings).agent,
         connected: bindingOf(id, bindings).connected,
+        historyAvailable,
       };
     });
   }

@@ -63,6 +63,7 @@
     }
 
     function statusLabel(row) {
+      if (row.reason === "storage-only") return "仅存储";
       if (row.connected === false) return "已断开";
       if (row.available === false) return "不可用";
       return row.messages || "connected";
@@ -99,7 +100,7 @@
         if (String(row.instanceId) === String(state.selectedId)) item.classList.add("active");
         item.appendChild(el("span", "channels-list-name", row.instanceId || String(row.instanceId), "channels-list-name"));
         item.appendChild(el("span", "channels-list-status " + statusLabel(row), statusLabel(row), "channels-list-status"));
-        item.appendChild(el("span", "channels-list-mode", row.mode === "manual" ? "手动" : "自动", "channels-list-mode"));
+        item.appendChild(el("span", "channels-list-mode", row.mode === "storage" ? "仅存储" : row.mode === "manual" ? "手动" : "自动", "channels-list-mode"));
         item.addEventListener("click", function () {
           closeChat();
           state.selectedId = row.instanceId;
@@ -135,6 +136,7 @@
        ["交互流", row.interactions || "disabled"],
         ["服务能力", features],
         ["bearer token", row.tokenPresent ? "已配置" : "未配置"],
+        ["历史读取", row.historyAvailable ? "可用" : "不可用"],
       ].concat(row.available === false ? [["不可用原因", row.reason || "服务未就绪"]] : []).forEach(function (pair) {
         var line = el("div", "channels-field", null, "channels-field");
         line.appendChild(el("span", "channels-field-label", pair[0], "channels-field-label"));
@@ -167,7 +169,7 @@
         });
       });
       modeRow.appendChild(modeSelect);
-      fields.appendChild(modeRow);
+      if (row.reason !== "storage-only") fields.appendChild(modeRow);
 
       var bindRow = el("div", "channels-field", null, "channels-field");
       bindRow.appendChild(el("span", "channels-field-label", "agent 配置档", "channels-field-label"));
@@ -197,11 +199,16 @@
         });
       });
       bindRow.appendChild(select);
-      fields.appendChild(bindRow);
+      if (row.reason !== "storage-only") fields.appendChild(bindRow);
       detailEl.appendChild(fields);
 
       var actions = el("div", "channels-actions", null, "channels-actions");
-      if (row.connected === false || row.available === false) {
+      if (row.reason === "storage-only") {
+        var historyBtn = el("button", "btn", "查看历史", "channels-history-btn");
+        historyBtn.type = "button";
+        historyBtn.addEventListener("click", function () { openChat(row.instanceId, true); });
+        actions.appendChild(historyBtn);
+      } else if (row.connected === false || row.available === false) {
         var reconnectBtn = el("button", "btn btn-primary", "连接 service", "channels-reconnect-btn");
         reconnectBtn.type = "button";
         reconnectBtn.addEventListener("click", function () { reconnect(row.instanceId); });
@@ -231,9 +238,12 @@
       }
     }
 
-    function openChat(id) {
+    function openChat(id, storageOnly) {
       closeChat();
-      state.chat = { instanceId: id, conversations: [], conversationKey: null, messages: [], stream: null };
+      state.chat = {
+        instanceId: id, conversations: [], conversationKey: null,
+        messages: [], stream: null, storageOnly: Boolean(storageOnly),
+      };
       render();
       window.AgentClient.call("channel.conversations", { id: id }).then(function (rows) {
         if (!state.chat || state.chat.instanceId !== id) return;
@@ -264,7 +274,9 @@
       }).catch(function (err) {
         if (App.reportError) App.reportError("读取历史失败", err);
       });
-      // Streaming inbound messages for this manual instance.
+      // Streaming inbound messages for live instances only; a storage-only
+      // instance has no service endpoint to subscribe to.
+      if (chat.storageOnly) return;
       chat.stream = window.AgentClient.call("channel.subscribe", { id: chat.instanceId }, function (event) {
         if (!state.chat || state.chat.conversationKey !== event.message.conversationKey) return;
         // A brand-new conversation may have no senderId from history yet;
@@ -282,7 +294,7 @@
     function renderChat(row) {
       var chat = state.chat;
       var head = el("div", "channels-detail-head", null, "channels-detail-head");
-      head.appendChild(el("span", "channels-detail-title", row.instanceId + " · 对话测试", "channels-detail-title"));
+      head.appendChild(el("span", "channels-detail-title", row.instanceId + (chat.storageOnly ? " · 历史查看" : " · 对话测试"), "channels-detail-title"));
       var back = el("button", "btn btn-sm", "返回", "channels-chat-back");
       back.type = "button";
       back.addEventListener("click", function () { closeChat(); render(); });
@@ -332,7 +344,7 @@
       if (!chat.messages.length) log.appendChild(el("div", "channels-empty-hint", "点左侧会话查看历史，或等待新消息…"));
       pane.appendChild(log);
 
-      if (!chat.conversationKey) return;
+      if (!chat.conversationKey || chat.storageOnly) return;
       var form = el("form", "channels-chat-form", null, "channels-chat-form");
       var input = el("input", "channels-chat-input", null, "channels-chat-input");
       input.type = "text";

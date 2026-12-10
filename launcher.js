@@ -15,7 +15,10 @@ import { createConnectionManager } from "./lib/channel-consumer/connections.js";
 import { attach as attachChannelListen } from "./core/loops/builtins/channel-listen/run.js";
 import { attachAll as attachA2AListeners, stopAllA2AListeners } from "./core/a2a/listen.js";
 import { stopAllListeners } from "./lib/channel-listen/index.js";
-import { discoverConsumerTargets, serviceRepoRoot } from "./lib/channel-service/mode.js";
+import {
+  discoverConsumerTargets, discoverHistoryTargets, serviceRepoRoot,
+} from "./lib/channel-service/mode.js";
+import { createChannelHistoryManager } from "./lib/channel-history/manager.js";
 import { PROJECT_ROOT } from "./lib/paths/index.js";
 import { startTransport } from "./core/transport.js";
 
@@ -58,6 +61,9 @@ app.whenReady()
     console.log(`[launcher] proxies=${proxies.length}`);
     core = await createCore({ proxies, channels: null });
     core.channelServices = new Map();
+    const historyTargets = discoverHistoryTargets({ dataRoot: DATA_ROOT });
+    const historyManager = createChannelHistoryManager({ targets: historyTargets });
+    core.channelHistoryManager = historyManager;
 
     const sessions = createSessionBinder({
       store: core.store,
@@ -73,6 +79,7 @@ app.whenReady()
       targets: discoverConsumerTargets(),
       sessions,
       dataRoot: DATA_ROOT,
+      historyManager,
       attach: attachChannelListen,
       log: (line) => console.log(line),
     });
@@ -127,6 +134,7 @@ app.on("before-quit", async () => {
     }
   }
   if (core && core.channelConnections) core.channelConnections.stopAll();
+  if (core && core.channelHistoryManager) core.channelHistoryManager.closeAll();
   stopAllA2AListeners();
   stopAllListeners();
   if (server && server.close) server.close();

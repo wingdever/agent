@@ -29,7 +29,11 @@ function fixture() {
   const configFile = path.join(dir, "channels.json");
   const bindingsFile = path.join(dir, "user", "channel-bindings.json");
   fs.writeFileSync(configFile, JSON.stringify({
-    channels: [{ id: "ch-1", type: "feishu", enabled: true, options: { servicePort: 18766 } }],
+    channels: [{
+      id: "ch-1",
+      platform: { basic: { type: "feishu", enabled: true }, credentials: {}, options: {} },
+      consumer: { basic: { enabled: true, servicePort: 18766 } },
+    }],
   }));
   fs.mkdirSync(path.dirname(bindingsFile), { recursive: true });
   fs.writeFileSync(bindingsFile, JSON.stringify({}));

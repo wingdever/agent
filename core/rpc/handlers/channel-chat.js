@@ -2,7 +2,8 @@
 
 // Manual-mode channel chat: list conversations, read history, send a message,
 // and stream inbound messages to the UI without running an agent turn.
-// All calls target the instance's channel-service over HTTP/SSE.
+// History reads use the local read-only reader first and fall back to the
+// instance's HTTP /history; sending still targets channel-service over HTTP.
 
 import { createChannelListener } from "./../../../lib/channel-listen/index.js";
 import { sendToChannel } from "./../../../lib/channel-send/index.js";
@@ -34,6 +35,24 @@ const sendParams = {
   additionalProperties: false,
 };
 
+async function fromHistoryManager(core, id, kind, conversationKey) {
+  const manager = core && core.channelHistoryManager;
+  if (!manager || !manager.available(id)) return null;
+  try {
+    const rows = kind === "conversations"
+      ? await manager.conversations(id)
+      : await manager.rows(id, conversationKey);
+    return Array.isArray(rows) ? rows : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function endpointFor(core, id) {
+  const entry = core && core.channelServices && core.channelServices.get(String(id));
+  return entry && entry.endpoint ? String(entry.endpoint).replace(/\/+$/, "") : null;
+}
+
 function targetFor(core, id) {
   const key = String(id);
   const entry = core && core.channelServices && core.channelServices.get(key);
@@ -51,9 +70,19 @@ export default function defineChannelChatCommands(rpc) {
     name: "channel.conversations",
     params: byId,
     handler: async (core, value) => {
-      const target = targetFor(core, value.id);
-      const url = `${target.endpoint}/conversations?instanceId=${encodeURIComponent(String(value.id))}`;
-      const res = await fetch(url, { headers: target.headers });
+      const id = String(value.id);
+      const direct = await fromHistoryManager(core, id, "conversations");
+      if (direct && direct.length) return direct;
+      const endpoint = endpointFor(core, id);
+      if (!endpoint) {
+        const manager = core && core.channelHistoryManager;
+        if (manager && manager.available(id)) return direct || [];
+        throw new Error(`channel "${id}" is not connected`);
+      }
+      const token = consumerToken();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const url = `${endpoint}/conversations?instanceId=${encodeURIComponent(id)}`;
+      const res = await fetch(url, { headers });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) throw new Error(body.error || `http ${res.status}`);
       return body.rows || [];
@@ -64,10 +93,20 @@ export default function defineChannelChatCommands(rpc) {
     name: "channel.history",
     params: historyParams,
     handler: async (core, value) => {
-      const target = targetFor(core, value.id);
-      const url = `${target.endpoint}/history?instanceId=${encodeURIComponent(String(value.id))}`
+      const id = String(value.id);
+      const direct = await fromHistoryManager(core, id, "history", value.conversationKey);
+      if (direct && direct.length) return direct;
+      const endpoint = endpointFor(core, id);
+      if (!endpoint) {
+        const manager = core && core.channelHistoryManager;
+        if (manager && manager.available(id)) return direct || [];
+        throw new Error(`channel "${id}" is not connected`);
+      }
+      const token = consumerToken();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const url = `${endpoint}/history?instanceId=${encodeURIComponent(id)}`
         + `&conversationKey=${encodeURIComponent(value.conversationKey)}`;
-      const res = await fetch(url, { headers: target.headers });
+      const res = await fetch(url, { headers });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) throw new Error(body.error || `http ${res.status}`);
       return body.rows || [];
