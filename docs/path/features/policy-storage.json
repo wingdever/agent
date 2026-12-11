@@ -40,7 +40,7 @@
       "name": "DSH-style context compaction (/compact)",
       "description": "Manual /compact condenses older history into one checkpoint message; automatic pressure compaction runs before each model request at 80% of the window, pruning oversized tool results first.",
       "status": "pass",
-      "evidence": "core/compaction.js (thresholds, checkpoint framing, boundary selection, overflow detection); core/index.js compactSession()/_maybeCompactStep()/_runCompaction()/_pruneToolResults(); docs/context-compact.md; README.md 'Context compaction'; docs/roadmap.md done.",
+      "evidence": "core/compaction.js (thresholds, checkpoint framing, boundary selection, overflow detection); core/index.js compactSession()/_maybeCompactStep()/_runCompaction()/_pruneToolResults(); docs/context-compact.md; README.md 'Context compaction'; ledger/roadmap.md done.",
       "testedAt": "2026-11-05"
     },
     {
@@ -64,7 +64,7 @@
       "name": "Chinese/English auto-translation",
       "description": "Chinese user input is translated to English before reaching the model; English assistant answers are translated to Chinese for display only. Translations are never persisted, with independent input/output failure policies and timeouts.",
       "status": "pass",
-      "evidence": "core/translation.js resolveTranslateConfig()/shouldTranslateUser()/shouldTranslateAssistant()/translateText(); core/index.js translation start/done/error events in chat(); docs/translate.md; docs/roadmap.md 'auto-translate MVP (done)'.",
+      "evidence": "core/translation.js resolveTranslateConfig()/shouldTranslateUser()/shouldTranslateAssistant()/translateText(); core/index.js translation start/done/error events in chat(); docs/translate.md; ledger/roadmap.md 'auto-translate MVP (done)'.",
       "testedAt": "2026-11-05"
     },
     {

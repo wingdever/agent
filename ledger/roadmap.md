@@ -81,6 +81,7 @@ flowchart LR
     end
     subgraph M76["M7.6 remote-control（移动远程控制）"]
         direction TB
+        m76k["Kotlin 本地客户端（先实现）"]
         m76a["Flutter Android 客户端"]
         m76b["配对 / 认证 / 多服务器"]
         m76c["会话 / 流式事件 / 审批"]
@@ -388,13 +389,19 @@ colony 作为容器嵌套包含 agent（含其 subagent 委派能力）/ agent-t
 
 定位：这是主线里的**移动控制面**，不是新 Agent、不是新 transport，也不替代 channels 的 IM 入口。它直接连自有 HTTP/WebSocket RPC，复用现有 session/stream 事件和 session snapshot；只做客户端与配对/认证，不复制一套 agent runtime。
 
-前置依赖：M7.5 的容器化/服务化提供稳定的部署形态与令牌入口；M1 的 session 恢复提供断线后的会话基线；M3 channels 的 transport/事件接口作为复用面。
+移动端包含两类客户端，分别落在不同仓库，实现顺序如下：
 
-#### Flutter Android 客户端
+- Kotlin 本地客户端：落在 mobile-agent 仓库，在设备上运行 core 的子集，云端只提供模型 API，不连接远程 Agent 服务；先实现。
+- Flutter 远程控制客户端：落在独立仓库 flutter-agent，连接自有 Agent 服务做控制面，即下述方案；后实现。
+
+前置依赖：M7.5 的容器化/服务化提供稳定的部署形态与令牌入口；M1 的 session 恢复提供断线后的会话基线；M3 channels 的 transport/事件接口作为复用面。flutter-agent 在 mobile-agent 实现完成后启动，并等待 M7.5 提供令牌入口。
+
+#### Flutter Android 客户端（flutter-agent 仓库）
 
 - 目标：Flutter 单代码库出 Android 客户端，先单服务器直连，再多服务器地址簿；会话列表、消息流、发送与中断、审批/提问、附件上传、断线重连、后台推送。
 - 分期：RC0 骨架 + 配对/令牌与安全存储；RC1 会话列表、消息流、发送与中断；RC2 审批、提问、附件上传；RC3 后台推送、多服务器切换、断线重连；RC4 交互与跨端一致性打磨。
 - 边界：不引入新的工具权限层级；远程控制仍走服务端权限 gate，token 只代表「能连」，不代表「能执行任意工具」。
+- 约定：会话、消息、审批与事件走 agent-specs 的 v1 事实约定；配对、认证、多服务器地址簿等控制面约定由 agent-specs 的 v2 建议目标承载，标注建议采用，待 agent 实现 M7.5 后转正。
 
 ### M8 distributed-agents（群众合作）
 

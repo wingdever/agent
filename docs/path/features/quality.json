@@ -16,7 +16,7 @@
       "name": "Session save / resume",
       "description": "Planned: save and resume sessions across restarts.",
       "status": "pending",
-      "evidence": "docs/roadmap.md '## session-save' (no code under core/ or tools/ implements it).",
+      "evidence": "ledger/roadmap.md '## session-save' (no code under core/ or tools/ implements it).",
       "testedAt": null
     },
     {
@@ -24,7 +24,7 @@
       "name": "Skill system",
       "description": "Planned: a skill layer; a skills table exists in schema but no runtime implementation.",
       "status": "pending",
-      "evidence": "docs/roadmap.md '## skill'; core/storage/schema.js defines skills / tool_skills tables but no skill loader exists.",
+      "evidence": "ledger/roadmap.md '## skill'; core/storage/schema.js defines skills / tool_skills tables but no skill loader exists.",
       "testedAt": null
     },
     {
@@ -32,7 +32,7 @@
       "name": "Plugin system",
       "description": "Planned: pluggable plugin architecture beyond the directory-based tool registry.",
       "status": "pending",
-      "evidence": "docs/roadmap.md '## plugin-system'; no plugin directory or loader in core/.",
+      "evidence": "ledger/roadmap.md '## plugin-system'; no plugin directory or loader in core/.",
       "testedAt": null
     },
     {
@@ -40,7 +40,7 @@
       "name": "Subagents",
       "description": "Planned: sub-agent execution; UI reserves sub-agent-tree/agent-trace-node nodes but no runtime exists.",
       "status": "pending",
-      "evidence": "docs/roadmap.md '## subagents'; ui.md lists sub-agent-tree / agent-trace-node layout nodes only.",
+      "evidence": "ledger/roadmap.md '## subagents'; ui.md lists sub-agent-tree / agent-trace-node layout nodes only.",
       "testedAt": null
     }
   ]

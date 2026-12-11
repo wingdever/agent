@@ -94,7 +94,7 @@
       "name": "Provider / model configuration",
       "description": "Model providers, base URLs, API keys and model lists come from user/providers.json (not hardcoded); settings.json selects the active provider/model and supplies the default when none is given.",
       "status": "pass",
-      "evidence": "core/index.js readProvidersFile()/resolveProvider()/resolveDefaultFromProviders()/resolveProvider in chat(); user/providers.json; docs/roadmap.md 'model-provide' done via config.",
+      "evidence": "core/index.js readProvidersFile()/resolveProvider()/resolveDefaultFromProviders()/resolveProvider in chat(); user/providers.json; ledger/roadmap.md 'model-provide' done via config.",
       "testedAt": "2026-11-05"
     },
     {
@@ -262,7 +262,7 @@
       "name": "Standalone shell tool",
       "description": "Planned: a dedicated shell feature distinct from the existing bash tool.",
       "status": "pending",
-      "evidence": "docs/roadmap.md '## shell'; tools/shell/ currently hosts bash + bash-persistent, with no separate shell tool.",
+      "evidence": "ledger/roadmap.md '## shell'; tools/shell/ currently hosts bash + bash-persistent, with no separate shell tool.",
       "testedAt": null
     },
     {
@@ -470,7 +470,7 @@
       "name": "DSH-style context compaction (/compact)",
       "description": "Manual /compact condenses older history into one checkpoint message; automatic pressure compaction runs before each model request at 80% of the window, pruning oversized tool results first.",
       "status": "pass",
-      "evidence": "core/compaction.js (thresholds, checkpoint framing, boundary selection, overflow detection); core/index.js compactSession()/_maybeCompactStep()/_runCompaction()/_pruneToolResults(); docs/context-compact.md; README.md 'Context compaction'; docs/roadmap.md done.",
+      "evidence": "core/compaction.js (thresholds, checkpoint framing, boundary selection, overflow detection); core/index.js compactSession()/_maybeCompactStep()/_runCompaction()/_pruneToolResults(); docs/context-compact.md; README.md 'Context compaction'; ledger/roadmap.md done.",
       "testedAt": "2026-11-05"
     },
     {
@@ -494,7 +494,7 @@
       "name": "Chinese/English auto-translation",
       "description": "Chinese user input is translated to English before reaching the model; English assistant answers are translated to Chinese for display only. Translations are never persisted, with independent input/output failure policies and timeouts.",
       "status": "pass",
-      "evidence": "core/translation.js resolveTranslateConfig()/shouldTranslateUser()/shouldTranslateAssistant()/translateText(); core/index.js translation start/done/error events in chat(); docs/translate.md; docs/roadmap.md 'auto-translate MVP (done)'.",
+      "evidence": "core/translation.js resolveTranslateConfig()/shouldTranslateUser()/shouldTranslateAssistant()/translateText(); core/index.js translation start/done/error events in chat(); docs/translate.md; ledger/roadmap.md 'auto-translate MVP (done)'.",
       "testedAt": "2026-11-05"
     },
     {
@@ -566,7 +566,7 @@
       "name": "Session save / resume",
       "description": "Planned: save and resume sessions across restarts.",
       "status": "pending",
-      "evidence": "docs/roadmap.md '## session-save' (no code under core/ or tools/ implements it).",
+      "evidence": "ledger/roadmap.md '## session-save' (no code under core/ or tools/ implements it).",
       "testedAt": null
     },
     {
@@ -574,7 +574,7 @@
       "name": "Skill system",
       "description": "Planned: a skill layer; a skills table exists in schema but no runtime implementation.",
       "status": "pending",
-      "evidence": "docs/roadmap.md '## skill'; core/storage/schema.js defines skills / tool_skills tables but no skill loader exists.",
+      "evidence": "ledger/roadmap.md '## skill'; core/storage/schema.js defines skills / tool_skills tables but no skill loader exists.",
       "testedAt": null
     },
     {
@@ -582,7 +582,7 @@
       "name": "Plugin system",
       "description": "Planned: pluggable plugin architecture beyond the directory-based tool registry.",
       "status": "pending",
-      "evidence": "docs/roadmap.md '## plugin-system'; no plugin directory or loader in core/.",
+      "evidence": "ledger/roadmap.md '## plugin-system'; no plugin directory or loader in core/.",
       "testedAt": null
     },
     {
@@ -590,7 +590,7 @@
       "name": "Subagents",
       "description": "Planned: sub-agent execution; UI reserves sub-agent-tree/agent-trace-node nodes but no runtime exists.",
       "status": "pending",
-      "evidence": "docs/roadmap.md '## subagents'; ui.md lists sub-agent-tree / agent-trace-node layout nodes only.",
+      "evidence": "ledger/roadmap.md '## subagents'; ui.md lists sub-agent-tree / agent-trace-node layout nodes only.",
       "testedAt": null
     }
   ]

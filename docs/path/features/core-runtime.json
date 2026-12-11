@@ -56,7 +56,7 @@
       "name": "Provider / model configuration",
       "description": "Model providers, base URLs, API keys and model lists come from user/providers.json (not hardcoded); settings.json selects the active provider/model and supplies the default when none is given.",
       "status": "pass",
-      "evidence": "core/index.js readProvidersFile()/resolveProvider()/resolveDefaultFromProviders()/resolveProvider in chat(); user/providers.json; docs/roadmap.md 'model-provide' done via config.",
+      "evidence": "core/index.js readProvidersFile()/resolveProvider()/resolveDefaultFromProviders()/resolveProvider in chat(); user/providers.json; ledger/roadmap.md 'model-provide' done via config.",
       "testedAt": "2026-11-05"
     },
     {

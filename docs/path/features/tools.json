@@ -152,7 +152,7 @@
       "name": "Standalone shell tool",
       "description": "Planned: a dedicated shell feature distinct from the existing bash tool.",
       "status": "pending",
-      "evidence": "docs/roadmap.md '## shell'; tools/shell/ currently hosts bash + bash-persistent, with no separate shell tool.",
+      "evidence": "ledger/roadmap.md '## shell'; tools/shell/ currently hosts bash + bash-persistent, with no separate shell tool.",
       "testedAt": null
     },
     {

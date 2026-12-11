@@ -143,7 +143,7 @@ interface SkillProviderControl {
 | 500 | `user-agents` | `<agentsHome>/skills` |
 | 600 | `bundled` | `bundledSkillDir` = 项目根 `<root>/skills`（`BUNDLED_SKILL_RANK = 600`，当前为空） |
 
-常量在 `dsh-skill-filesystem/lib/index.js:20-24` 与 `dsh-skill/lib/index.js:23`。`projectRoot` 是含 `.git` 的最近祖先，找不到时用 cwd。运行时 `register()` 贡献的 skill 用 `RUNTIME_RANK = 250`（`dsh-skill/lib/index.js:21`）。本项目按 `docs/roadmap.md:155` 复用 `~/.agents/skills/<name>/SKILL.md` 的 `name` / `description` frontmatter 格式，根目录表按本项目配置收敛，rank 相对顺序保持一致。
+常量在 `dsh-skill-filesystem/lib/index.js:20-24` 与 `dsh-skill/lib/index.js:23`。`projectRoot` 是含 `.git` 的最近祖先，找不到时用 cwd。运行时 `register()` 贡献的 skill 用 `RUNTIME_RANK = 250`（`dsh-skill/lib/index.js:21`）。本项目按 `ledger/roadmap.md:155` 复用 `~/.agents/skills/<name>/SKILL.md` 的 `name` / `description` frontmatter 格式，根目录表按本项目配置收敛，rank 相对顺序保持一致。
 
 ### 3.2 SKILL.md 格式
 

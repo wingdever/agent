@@ -4,7 +4,7 @@
 
 本文只回答一件事：**同一个仓库如何被多个 agent / 多人 / 多条分支并行开发，以及并行前必须冻结什么。**
 
-它不回答 **M8 distributed-agents**（跨主机部署、对等发现、网络化协作的 agent 运行时）。后者是产品架构，见 [`roadmap.md`](roadmap.md) 的 M8；本文是开发协作方式，不是运行时拓扑。
+它不回答 **M8 distributed-agents**（跨主机部署、对等发现、网络化协作的 agent 运行时）。后者是产品架构，见 [`roadmap.md`](../../ledger/roadmap.md) 的 M8；本文是开发协作方式，不是运行时拓扑。
 
 前提没有变：这是开发期项目，数据库和旧会话可以丢，不为了“兼容旧数据”引入迁移框架。但**开发可以并行，不等于共享契约可以各自改**。
 
@@ -36,7 +36,7 @@
 | `ui/web/features.js` + 各功能页自身文件 | 注册表声明视图/title/script/init/boot；缺少的 script 由 `app.js` 按注册顺序加载；页面文件自注册 mount/header，`App.registerView` 合并 | 新视图加文件 + 注册项，不改 `app.js` 装配顺序；左栏按钮仍在 `index.html` |
 | `package.json` / `pnpm-lock.yaml` | 依赖与脚本 | 各任务各加各的依赖 |
 | `docs/path/features/<domain>.json` | 按域拆的能力清单源文件；`feature_list.json` 由 `npm run features` 生成 | 各域只改自己的文件；聚合索引由脚本重建 |
-| `docs/path/roadmap.md` | 里程碑与主线顺序 | 各任务各改各的里程碑 |
+| `ledger/roadmap.md` | 里程碑与主线顺序 | 各任务各改各的里程碑 |
 
 结论：**不能因为这个仓库有不少 registry 就直接开 8–10 路。** 先做 §6 的 Wave 0，把共享写区压到可合并的量级。
 

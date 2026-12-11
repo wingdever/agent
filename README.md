@@ -6,7 +6,7 @@
 ![license](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![loop](https://img.shields.io/badge/loop-node--graph-informational)
 
-[快速开始](#快速开始) · [现在能做什么](#现在能做什么) · [架构](#架构) · [配置](#配置) · [文档](#文档) · [Roadmap](docs/path/roadmap.md)
+[快速开始](#快速开始) · [现在能做什么](#现在能做什么) · [架构](#架构) · [配置](#配置) · [文档](#文档) · [Roadmap](ledger/roadmap.md)
 
 ## 为什么做这个
 
@@ -164,7 +164,7 @@ loops.json           # 该 Profile 的 hooks
 - [Lane 与写区](docs/path/owners.md)
 - [契约状态](docs/path/contracts.md)
 - [任务包模板](docs/path/tasks/TEMPLATE.md)
-- [Roadmap](docs/path/roadmap.md)
+- [Roadmap](ledger/roadmap.md)
 
 ## Roadmap
 
