@@ -8,13 +8,16 @@
 // conversation history that is persisted or replayed.
 //
 // Provider defaults target bilibili's Index-Translate (OpenAI-compatible,
-// no API key). Everything can be overridden from user/settings.json:
+// no API key). Credentials come from the first provider in
+// user/t9n-providers.json (snake_case, aligned with llm/asr provider files):
+//
+//   [{ "name": "free-t9n", "base_url": "https://.../v1",
+//      "api_key": "", "model": "translate-model" }]
+//
+// Feature switches and timeouts stay in user/settings.json under "translate":
 //
 //   "translate": {
 //     "enabled": true,
-//     "baseUrl": "https://index-translate.bilibili.com/v1",
-//     "model": "Index-Translate-35B-A3B",
-//     "apiKey": "",
 //     "params": { "temperature": 0, "chat_template_kwargs": { "enable_thinking": false } },
 //     "timeoutMs": 30000
 //   }
@@ -24,11 +27,15 @@
 export const LANGUAGE_POLICY = "Always answer in English.";
 
 import { postChatCompletions, trackCapture } from "./network/index.js";
+import { readProviders } from "./config/index.js";
+import bilibiliAdapter from "./../providers/t9n/bilibili.js";
 
 const DEFAULT_CONFIG = {
   enabled: true,
-  baseUrl: "https://index-translate.bilibili.com/v1",
-  model: "Index-Translate-35B-A3B",
+  // Defaults come from the t9n adapter (single source of truth); built-in
+  // use falls back to these only when no t9n provider is configured.
+  baseUrl: bilibiliAdapter.baseUrl,
+  model: bilibiliAdapter.model,
   apiKey: "",
   params: {
     temperature: 0,
@@ -68,12 +75,23 @@ function resolveConfig(settings) {
   const raw = settings && typeof settings.translate === "object" && settings.translate
     ? settings.translate
     : {};
+  // Translation provider credentials come from t9n-providers.json (snake_case),
+  // aligned with llm/asr provider files. settings.translate keeps only the
+  // feature switches and timeouts; its camelCase baseUrl/model/apiKey are
+  // honored as a fallback when no t9n provider is configured.
+  const t9n = readProviders("t9n");
+  const provider = t9n.find((p) => p && p.model) || null;
   const params = Object.assign(
     {},
     DEFAULT_CONFIG.params,
     raw.params && typeof raw.params === "object" ? raw.params : {}
   );
-  const config = Object.assign({}, DEFAULT_CONFIG, raw, { params });
+  const fromProvider = provider ? {
+    baseUrl: provider.base_url,
+    model: provider.model,
+    apiKey: provider.api_key,
+  } : {};
+  const config = Object.assign({}, DEFAULT_CONFIG, raw, fromProvider, { params });
   config.enabled = raw.enabled !== false;
   config.baseUrl = String(config.baseUrl || DEFAULT_CONFIG.baseUrl);
   config.model = String(config.model || DEFAULT_CONFIG.model);

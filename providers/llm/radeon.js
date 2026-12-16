@@ -1,28 +1,12 @@
 "use strict";
-import { fileURLToPath as __fileURLToPath } from "node:url";
-import { dirname as __pathDirname } from "node:path";
-import path from "path";
-import fs from "fs";
-const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
+import { findProvider } from "./../../core/config/index.js";
 
-// Radeon (AMD developer) provider 适配器。
-// 该 provider 暴露 OpenAI 兼容的 /models 接口，模型列表在 data[] 中。
-// fetch() 自行发 GET /models 并落盘原始响应；adapt() 提取并映射为现有 providers.json schema。
+// Radeon (AMD developer) LLM provider adapter (discovery style).
+// Exposes an OpenAI-compatible /models endpoint (data[]). fetch() GETs /models
+// and returns the raw response; adapt() maps it to the providers.json schema.
 //
-// schema（与 user/providers.json 一致）：
+// schema (user/providers.json):
 //   provider: { name, base_url, api_key?, description?, models: [{ name, fee, effort?: { supported_levels, default_level } }] }
-
-const PROVIDERS_FILE = path.join(__dirname, "..", "user", "providers.json");
-
-function readExistingProvider(name) {
-  try {
-    const arr = JSON.parse(fs.readFileSync(PROVIDERS_FILE, "utf8"));
-    if (!Array.isArray(arr)) return null;
-    return arr.find((p) => p.name === name) || null;
-  } catch (_) {
-    return null;
-  }
-}
 
 // 通用：GET {baseUrl}/models，返回落盘结构；失败也返回（error:true）。
 async function fetchModels({ baseUrl, apiKey }) {
@@ -83,7 +67,7 @@ const __provider = {
 
   async fetch() {
     // base_url / api_key 优先用现有 providers.json 里的配置（用户已在 UI 填过）
-    const existing = readExistingProvider("radeon");
+    const existing = findProvider("radeon");
     const baseUrl = (existing && existing.base_url) || this.baseUrl;
     const apiKey = (existing && existing.api_key) || process.env[this.apiKeyEnv] || "";
     this.baseUrl = baseUrl;

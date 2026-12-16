@@ -20,6 +20,8 @@ const SETTINGS_FILE = path.join(USER_DIR, "settings.json");
 const MCP_FILE = path.join(USER_DIR, "mcp.json");
 const LSP_FILE = path.join(USER_DIR, "lsp.json");
 const PROVIDERS_FILE = path.join(USER_DIR, "providers.json");
+const ASR_PROVIDERS_FILE = path.join(USER_DIR, "asr-providers.json");
+const T9N_PROVIDERS_FILE = path.join(USER_DIR, "t9n-providers.json");
 const PERMISSIONS_FILE = path.join(USER_DIR, "permissions.json");
 const BASH_POLICY_FILE = path.join(USER_DIR, "bash-policy.json");
 const FS_POLICY_FILE = path.join(USER_DIR, "fs-policy.json");
@@ -107,14 +109,30 @@ function normalizeProvider(p) {
   return out;
 }
 
-function readProviders() {
-  const raw = readJSON(PROVIDERS_FILE, []);
-  if (!Array.isArray(raw)) return [];
-  return raw.map(normalizeProvider);
+// Provider config is split by purpose: llm (providers.json, kept for the
+// existing model-discovery scripts and user data), asr, and t9n. The type
+// argument selects the file; unknown types fall back to llm.
+const PROVIDER_FILES = {
+  llm: PROVIDERS_FILE,
+  asr: ASR_PROVIDERS_FILE,
+  t9n: T9N_PROVIDERS_FILE,
+};
+
+function providersFile(type) {
+  return PROVIDER_FILES[type] || PROVIDERS_FILE;
 }
 
-function writeProviders(list) {
-  return writeJSON(PROVIDERS_FILE, Array.isArray(list) ? list : []);
+function readProviders(type = "llm") {
+  const raw = readJSON(providersFile(type), []);
+  if (!Array.isArray(raw)) return [];
+  if (type === "llm") return raw.map(normalizeProvider);
+  // asr/t9n providers use snake_case fields (name/base_url/api_key/model) and
+  // are returned as-is; only basic shape is enforced.
+  return raw.filter((p) => p && typeof p === "object" && typeof p.name === "string");
+}
+
+function writeProviders(list, type = "llm") {
+  return writeJSON(providersFile(type), Array.isArray(list) ? list : []);
 }
 
 function findProvider(name) {
@@ -411,6 +429,8 @@ const __exports = {
   MCP_FILE,
   LSP_FILE,
   PROVIDERS_FILE,
+  ASR_PROVIDERS_FILE,
+  T9N_PROVIDERS_FILE,
   PERMISSIONS_FILE,
   BASH_POLICY_FILE,
   FS_POLICY_FILE,
@@ -455,5 +475,5 @@ const __exports = {
   findWorker,
   createWorkerInstance,
 };
-export { USER_DIR, SETTINGS_FILE, MCP_FILE, LSP_FILE, PROVIDERS_FILE, PERMISSIONS_FILE, BASH_POLICY_FILE, FS_POLICY_FILE, ROUTER_FILE, ROUTER_WORKERS_DIR, DEFAULT_WORKER_TYPES_DIR, WORKER_DATA_DIR, readBridgeToken, readJSON, writeJSON, readSettings, writeSettings, readMcp, writeMcp, readLsp, writeLsp, readProviders, writeProviders, findProvider, enabledModels, resolveProvider, resolveTarget, resolveDefaultFromProviders, resolveContextWindow, reasoningParamFor, readPermissionFile, writePermissionFile, permissionsSnapshot, readPermissionsRaw, writePermissionsRaw, readBashPolicyRaw, writeBashPolicyRaw, readFsPolicyRaw, writeFsPolicyRaw, readRouterRaw, writeRouterState, readWorkerTypeTemplate, readWorkersRaw, findWorker, createWorkerInstance };
+export { USER_DIR, SETTINGS_FILE, MCP_FILE, LSP_FILE, PROVIDERS_FILE, ASR_PROVIDERS_FILE, T9N_PROVIDERS_FILE, PERMISSIONS_FILE, BASH_POLICY_FILE, FS_POLICY_FILE, ROUTER_FILE, ROUTER_WORKERS_DIR, DEFAULT_WORKER_TYPES_DIR, WORKER_DATA_DIR, readBridgeToken, readJSON, writeJSON, readSettings, writeSettings, readMcp, writeMcp, readLsp, writeLsp, readProviders, writeProviders, findProvider, enabledModels, resolveProvider, resolveTarget, resolveDefaultFromProviders, resolveContextWindow, reasoningParamFor, readPermissionFile, writePermissionFile, permissionsSnapshot, readPermissionsRaw, writePermissionsRaw, readBashPolicyRaw, writeBashPolicyRaw, readFsPolicyRaw, writeFsPolicyRaw, readRouterRaw, writeRouterState, readWorkerTypeTemplate, readWorkersRaw, findWorker, createWorkerInstance };
 export default __exports;

@@ -1,28 +1,12 @@
 "use strict";
-import { fileURLToPath as __fileURLToPath } from "node:url";
-import { dirname as __pathDirname } from "node:path";
-import path from "path";
-import fs from "fs";
-const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
+import { findProvider } from "./../../core/config/index.js";
 
-// 讯飞云 MaaS (xf-yun) provider 适配器。
-// OpenAI 兼容接口，base_url 含 /v2 路径段；/models 返回标准 data[]；
-// 模型会读取 reasoning_effort（实测响应 reasoning_content 中回显 thinking_effort high），故 reasoning_param 用 reasoning_effort。
+// iFlytek MaaS (xf-yun) LLM provider adapter (discovery style).
+// OpenAI-compatible; base_url includes the /v2 segment; /models returns data[].
+// Models echo thinking_effort in reasoning_content, so reasoning_param is reasoning_effort.
 //
-// schema（与 user/providers.json 一致）：
+// schema (user/providers.json):
 //   provider: { name, base_url, api_key?, description?, reasoning_param, models: [{ name, fee, effort?: {...} }] }
-
-const PROVIDERS_FILE = path.join(__dirname, "..", "user", "providers.json");
-
-function readExistingProvider(name) {
-  try {
-    const arr = JSON.parse(fs.readFileSync(PROVIDERS_FILE, "utf8"));
-    if (!Array.isArray(arr)) return null;
-    return arr.find((p) => p.name === name) || null;
-  } catch (_) {
-    return null;
-  }
-}
 
 async function fetchModels({ baseUrl, apiKey }) {
   const url = baseUrl.replace(/\/$/, "") + "/models";
@@ -74,7 +58,7 @@ const __provider = {
   effortDefault: "medium",
 
   async fetch() {
-    const existing = readExistingProvider("xf-yun");
+    const existing = findProvider("xf-yun");
     const baseUrl = (existing && existing.base_url) || this.baseUrl;
     const apiKey = (existing && existing.api_key) || process.env[this.apiKeyEnv] || "";
     this.baseUrl = baseUrl;

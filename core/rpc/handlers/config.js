@@ -12,8 +12,16 @@ export default function defineConfigCommands(rpc) {
   };
   const payloadArray = {
     type: "object",
-    properties: { payload: { type: "array" } },
+    properties: {
+      payload: { type: "array" },
+      type: { type: "string", enum: ["llm", "asr", "t9n"] },
+    },
     required: ["payload"],
+    additionalProperties: false,
+  };
+  const providerType = {
+    type: "object",
+    properties: { type: { type: "string", enum: ["llm", "asr", "t9n"] } },
     additionalProperties: false,
   };
   const noParams = { type: "object", properties: {}, additionalProperties: false };
@@ -32,14 +40,14 @@ export default function defineConfigCommands(rpc) {
 
   rpc.define({
     name: "config.providers.get",
-    params: noParams,
-    handler: (core) => core.config.readProviders(),
+    params: providerType,
+    handler: (core, params) => core.config.readProviders(params.type || "llm"),
   });
 
   rpc.define({
     name: "config.providers.upsert",
     params: payloadArray,
-    handler: (core, params) => core.config.writeProviders(params.payload),
+    handler: (core, params) => core.config.writeProviders(params.payload, params.type || "llm"),
   });
 
   rpc.define({

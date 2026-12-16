@@ -1,29 +1,13 @@
 "use strict";
-import { fileURLToPath as __fileURLToPath } from "node:url";
-import { dirname as __pathDirname } from "node:path";
-import path from "path";
-import fs from "fs";
-const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
+import { findProvider } from "./../../core/config/index.js";
 
-// DeepSeek provider 适配器。
-// DeepSeek 暴露 OpenAI 兼容的 /models 接口（data[]），其中仅含 id/object/owned_by 等基础字段，
-// 推理等级（supported_levels/default_level）不在 /models 响应里，故 adapt 只映射 name + fee，
-// effort 仍由 UI「编辑模型」按厂商文档手动维护（或后续从其它端点补充）。
+// DeepSeek LLM provider adapter (discovery style).
+// DeepSeek exposes an OpenAI-compatible /models endpoint (data[]) with only
+// basic fields (id/object/owned_by); reasoning levels are not in the response,
+// so adapt maps name + fee only and reasoning levels stay UI-maintained.
 //
-// schema（与 user/providers.json 一致）：
+// schema (user/providers.json):
 //   provider: { name, base_url, api_key?, description?, models: [{ name, fee, effort?: { supported_levels, default_level } }] }
-
-const PROVIDERS_FILE = path.join(__dirname, "..", "user", "providers.json");
-
-function readExistingProvider(name) {
-  try {
-    const arr = JSON.parse(fs.readFileSync(PROVIDERS_FILE, "utf8"));
-    if (!Array.isArray(arr)) return null;
-    return arr.find((p) => p.name === name) || null;
-  } catch (_) {
-    return null;
-  }
-}
 
 async function fetchModels({ baseUrl, apiKey }) {
   const url = baseUrl.replace(/\/$/, "") + "/models";
@@ -71,7 +55,7 @@ const __provider = {
   effortDefault: "high",
 
   async fetch() {
-    const existing = readExistingProvider("deepseek");
+    const existing = findProvider("deepseek");
     const baseUrl = (existing && existing.base_url) || this.baseUrl;
     const apiKey = (existing && existing.api_key) || process.env[this.apiKeyEnv] || "";
     this.baseUrl = baseUrl;
