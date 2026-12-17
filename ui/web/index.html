@@ -22,7 +22,7 @@
 <div class="shell" data-name="shell">
   <div class="shell-main" data-name="shell-main">
 
-    <!-- activity-bar: 唯一导航，13 个页面入口按三组分隔 -->
+    <!-- activity-bar: 唯一导航，14 个页面入口按三组分隔 -->
     <nav class="activity-bar" data-name="activity-bar">
       <div class="activity-group" data-name="activity-group">
         <button class="activity-btn active" data-view="chat" data-name="chat-view-btn" title="聊天"><span class="nav-emoji">💬</span><span class="nav-label">聊天</span></button>
@@ -38,6 +38,7 @@
       <div class="activity-group" data-name="activity-group">
         <button class="activity-btn" data-view="router" data-name="route-view-btn" title="路由"><span class="nav-emoji">🚦</span><span class="nav-label">路由</span></button>
         <button class="activity-btn" data-view="channels" data-name="channels-view-btn" title="通道"><span class="nav-emoji">🔌</span><span class="nav-label">通道</span></button>
+        <button class="activity-btn" id="androidBtn" data-view="android" data-name="android-btn" title="设备"><span class="nav-emoji">📱</span><span class="nav-label">设备</span></button>
         <button class="activity-btn" id="permissionsBtn" data-view="permissions" data-name="permissions-btn" title="权限"><span class="nav-emoji">🔐</span><span class="nav-label">权限</span></button>
         <button class="activity-btn" id="settingsBtn" data-view="settings" data-name="settings-btn" title="设置"><span class="nav-emoji">⚙️</span><span class="nav-label">设置</span></button>
       </div>
@@ -219,6 +220,17 @@
           <div class="agents-list" id="agentsList" data-name="agents-list"></div>
           <div class="agents-editor" id="agentsEditor" data-name="agents-editor"></div>
         </div>
+      </div>
+
+      <!-- android-page: device-link 设备互联页——连接控制 + 状态 + Provider / UI 树 / 文件三面板 -->
+      <div class="android-page" id="androidPage" data-view="android" data-name="android-page" hidden>
+        <div class="android-toolbar" data-name="android-toolbar">
+          <span class="android-page-title" data-name="android-page-title">Android 设备</span>
+          <button class="android-connect-btn" id="androidConnect" data-name="android-connect">连接 USB</button>
+          <button class="android-disconnect-btn" id="androidDisconnect" data-name="android-disconnect" hidden>断开</button>
+          <button class="android-refresh-btn" id="androidRefresh" data-name="android-refresh" title="重新拉取设备数据">刷新</button>
+        </div>
+        <div class="android-body" id="androidBody" data-name="android-body"></div>
       </div>
     </div>
   </main>

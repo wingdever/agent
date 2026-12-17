@@ -29,6 +29,7 @@
   - [3.7 terminal-page（右栏运行期交互）](#37-terminal-page右栏运行期交互)
   - [3.8 channels-page（运行期交互）](#38-channels-page运行期交互)
   - [3.9 agents-page（运行期交互）](#39-agents-page运行期交互)
+  - [3.10 android-page（设备互联交互）](#310-android-page设备互联交互)
 - [4. 布局关系](#4-布局关系)
 - [5. 元素样式](#5-元素样式)
 - [6. 前端文件构成与调用关系（M0 拆分）](#6-前端文件构成与调用关系m0-拆分)
@@ -45,7 +46,7 @@
 | **window-titlebar** | 自绘标题栏（Electron frame:false）：深灰 35px、居中标题 Agent、右侧最小化/最大化或还原/关闭；按钮经 preload 的 windowControls 调 BrowserWindow 方法 |
 | **shell** | 整体界面外壳：位于标题栏下方，纵向为 .shell-main（工作区）+ 全局 chat-footer（状态条） |
 | **shell-main** | 主工作区：横向排列 activity-bar / thread-sidebar / chat-viewport / context-panel |
-| **activity-bar** | 48px 图标栏，唯一导航；13 个页面入口按三组分隔，选中项左侧高亮条，hover tooltip 显示页名 |
+| **activity-bar** | 48px 图标栏，唯一导航；14 个页面入口按三组分隔，选中项左侧高亮条，hover tooltip 显示页名 |
 | **activity-group*** | 图标栏分组，组间细分隔线 |
 | **activity-btn** | 图标栏按钮；SVG 图标（.nav-icon，源 assets/svg/&lt;view&gt;.svg，经 scripts/build-icons.js 生成 ui/web/icons.js）默认显示，缺图标回退 emoji（.nav-emoji） |
 | **toast-host** | 轻量提示条容器（右上角，操作失败 / 已删除等非阻断反馈） |
@@ -173,6 +174,14 @@
 | **channels-error** | 启停失败错误条，保留后端原文（字段名与环境变量名） |
 | **channels-action-btn** | 启停按钮，只在详情区；按状态切换启动/停止，操作前二次确认 |
 | **channels-agent-select** | 通道详情里的 agent 下拉：主智能（默认）或 agents/ 里的某个代理 |
+| **android-view-btn** | 配置组的设备入口（设备）：打开 android-page，经 device.* 桥接命令操作已连接的 Android 设备 |
+| **android-page** | 设备主视图页：连接控制 + 状态 + 三个功能面板（Provider / UI 树 / 文件），数据经 `device.call` 转发到手机 |
+| **android-toolbar** | 设备页工具条：连接 / 断开 / 刷新按钮 |
+| **android-connect-btn** / **android-disconnect-btn** | 建链（先 adb forward 再握手）/ 断链；按连接状态互斥显示 |
+| **android-status-section** | 连接状态区：连接与否、对端平台与协议、可用命令 |
+| **android-providers-section** | Provider 面板：列出设备 llm provider，提供 upsert 编辑与 sync 同步 |
+| **android-ui-section** | UI 树面板：树形展示 `device.ui.tree` 的节点，点击节点执行语义操作（click/输入等）并显示操作后新树 |
+| **android-files-section** | 文件面板：`device.fs.list/read/write`，浏览设备 workspace、查看与编辑文件 |
 | **agents-view-btn** | 编排组的智能入口（智能）：打开 agents-page |
 | **agents-page** | 智能配置档页：左列表 + 右编辑区（配置 / 提示词 / 流程图三 tab），读写走 agent.* 与 loops.* RPC |
 | **agents-list** | 左侧配置档列表（agents-list-item*）与新建按钮；宽度 176px，名称与 id 超长省略 |
@@ -879,6 +888,18 @@ composer 的 model-selector / effort-selector 变更 -> agent.get({}) + agent.up
 agents-delete-btn(click) -> uiConfirm -> agent.delete({id}) -> 只针对其它档；被通道绑定时后端拒绝
 配置档只在新的平台会话生效；已有会话继续使用 session.prompt 中已存的 system prompt
 
+### 3.10 android-page（设备互联交互）
+
+进入 android-page -> device.status 读取连接状态；未连接时只显示占位与「连接 USB」按钮，已连接时并行拉取 device.info、device.config.providers.get、device.fs.list 与 device.ui.tree
+android-connect-btn(click) -> device.connect（先建 adb forward 再握手）-> 成功后重取全部数据；失败时 toast 显示后端错误并回到未连接态
+android-disconnect-btn(click) -> device.disconnect -> 回到未连接态
+android-refresh-btn(click) -> 重取状态与已连接时的全部数据
+所有设备命令经 device.call(fn, params) 桥接转发到手机，不进 core.rpc 命令面
+
+Provider 面板：列出设备 llm provider（name/base_url/是否配置 key）；upsert 按 name 写入/更新，sync 选 merge（api_key 空保留设备值）或 replace 整份覆盖，操作后重取列表
+UI 树面板：树形渲染 device.ui.tree 的节点（type/text/desc/flags/bounds）；点节点展开操作菜单（click/longPress/setText/scroll/toggle/focus/select），调 device.ui.act({nodeId, action, value}) 后用响应的 ui 更新整棵树
+文件面板：device.fs.list({path}) 列目录、device.fs.read({path}) 看内容、device.fs.write({path, content}) 保存；路径相对设备 workspace 根，越界由后端拒绝
+
 ## 4. 布局关系
 
 shell
@@ -891,7 +912,7 @@ shell-main
 
 activity-bar
    children: activity-group（会话 / 编排 / 配置）
-   arrange: vertical, 13 icon buttons, active indicator on the left
+   arrange: vertical, 14 icon buttons, active indicator on the left
    note: 唯一导航；侧栏折叠时 activity-bar 不动
 
 thread-sidebar

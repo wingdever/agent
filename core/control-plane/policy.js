@@ -377,6 +377,12 @@ export const COMMAND_POLICIES = {
   "control.describe": read("control.describe", { summary: "读取一条管理命令的 schema 与风险", expose: { ui: true, agent: true, remote: true } }),
   "control.history": read("control.history", { summary: "读取管理审计记录", expose: { ui: true, agent: true, remote: true } }),
   "control.confirm": uiOnly("control.confirm", { summary: "确认并执行一条待确认命令", scopes: ["control.write"], confirmation: "none", audit: { mode: "none" } }),
+
+  // ---- device-link bridge (UI drives the independent device-link surface) ----
+  "device.call": read("device.call", { summary: "转发一条 device-link 命令到设备", expose: { ui: true, agent: false, remote: false } }),
+  "device.status": read("device.status", { summary: "读取 USB 设备连接状态", expose: { ui: true, agent: false, remote: false } }),
+  "device.connect": uiOnly("device.connect", { summary: "建立 USB 设备链路并握手", scopes: ["device.write"] }),
+  "device.disconnect": uiOnly("device.disconnect", { summary: "断开 USB 设备链路", scopes: ["device.write"] }),
 };
 
 export function policyFor(name) {

@@ -12,6 +12,7 @@ window.AppFeatures = {
     { name: "chat", title: "聊天", sessionHeader: true },
     { name: "router", title: "路由", script: "router-ui.js" },
     { name: "channels", title: "通道", script: "channel-ui.js" },
+    { name: "android", title: "设备", script: "android-ui.js" },
     { name: "agents", title: "智能", script: "agent-ui.js" },
     { name: "flow", title: "流程", script: "flow-canvas.js" },
     { name: "models", title: "模型", script: "models.js" },

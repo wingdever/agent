@@ -45,6 +45,10 @@ import { createSnapshotService } from "./snapshots/index.js";
 import { createRpc } from "./rpc/index.js";
 import { mountGoal } from "./goal/index.js";
 import { Lifecycle } from "./lifecycle.js";
+import {
+  createDeviceLinkRouter, createProviderHandlers, createDeviceLinkManager, createAdbLinkFactory, createFsHandlers,
+} from "./device-link/index.js";
+import { readProviders, writeProviders } from "./config/index.js";
 
 const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
 
@@ -134,11 +138,30 @@ async function createCore(overrides = {}) {
     snapshots: null,
     controlPlane: null,
     rpc: null,
+    // device-link is an independent command surface (agent-specs v2). At this
+    // stage only the router with injected provider handlers is mounted; the
+    // USB link/session is attached when the transport is composed.
+    deviceLink: null,
     // Single process shutdown entry. The launcher writes pause snapshots first,
     // then calls dispose; services are cleaned in reverse construction order.
     dispose: null,
   };
   agent.setCore(core);
+  // device-link manager owns the optional USB session. Its inbound router is
+  // composed from the config source of truth (provider I/O injected); no
+  // device-link module imports config internals. Outbound commands cross the
+  // USB link to the phone via the session.
+  core.deviceLink = createDeviceLinkManager({
+    router: createDeviceLinkRouter({
+      protocolVersion: "1",
+      handlers: {
+        ...createProviderHandlers({ readProviders, writeProviders }),
+        ...createFsHandlers({ root: PROJECT_ROOT }),
+      },
+    }),
+    protocolVersion: "1",
+    linkFactory: createAdbLinkFactory(),
+  });
   core.dispose = () => lifecycle.dispose();
 
   // --- extension composition ---

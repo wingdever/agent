@@ -582,6 +582,7 @@ fixture 任务评测框架、SWE-bench / GAIA / AgentBench / WebArena / OSWorld 
 - edit-undo：agent 文件改动的检查点/回退（写入类工具批量前打文件快照，回退走工具 + UI 入口；见 Cline checkpoints / OpenHands selective undo / Gemini /restore）。
 - trajectory-standard：轨迹/经验格式标准化 —— 把会话归一化成可被 subagent / self-evolution / 调研消费的经验格式（基于 `harness-trace/` 雏形；见 Letta trajectory 包，refs/letta.md）。
 - computer use / voice agents / browser agents：远期交互 / 执行形态 —— 操作桌面 GUI、语音对话（ASR→LLM→TTS）、浏览器代理；超出当前主线，随需排期。
+- adb-wrap（adb 通道封装）：把 adb 原生能力（pull / push / shell / forward / exec-out）封装成 agent 工具走权限门，作为 device-link 之外的设备侧高速通道。device-link 的 base64 分片适合少量文件；批量传输（如把手机指定目录下全部图片下载到本地）走 `adb exec-out tar`，实测约 38.8 MB/s，远高于分片经 JSON 的吞吐。封装后由 agent 决定按场景选通道，不替换 device-link。
 
 ## 已实现能力
 
