@@ -1,0 +1,28 @@
+{
+  "name": "phone_clipboard",
+  "requires": [
+    "device.phone"
+  ],
+  "description": "Put text on the phone's clipboard so the user can paste it there (a link, a code, an address). It cannot read the clipboard.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "The text to copy, up to 4000 characters."
+      }
+    },
+    "required": [
+      "text"
+    ]
+  },
+  "mode": "write",
+  "group": "device",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "prompt": "{{tools}} use the phone connected over device-link (USB). Each needs the user to have turned on that capability on the phone (Cloud › ADB › Phone access); if a call says it is off or not permitted, tell the user where to turn it on instead of retrying. Calendar and location are the user's private data: use them only for what the user asked.",
+  "promptSection": "phone_access",
+  "timeoutMs": 30000,
+  "concurrencySafe": true,
+  "result": "text"
+}

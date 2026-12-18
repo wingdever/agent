@@ -1,0 +1,20 @@
+{
+  "name": "phone_location",
+  "requires": [
+    "device.phone"
+  ],
+  "description": "Get the phone's current location (latitude, longitude, accuracy). Most accurate while the app is open on the phone; otherwise the last fix the phone kept.",
+  "parameters": {
+    "type": "object",
+    "properties": {}
+  },
+  "mode": "read",
+  "group": "device",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "prompt": "{{tools}} use the phone connected over device-link (USB). Each needs the user to have turned on that capability on the phone (Cloud › ADB › Phone access); if a call says it is off or not permitted, tell the user where to turn it on instead of retrying. Calendar and location are the user's private data: use them only for what the user asked.",
+  "promptSection": "phone_access",
+  "timeoutMs": 30000,
+  "concurrencySafe": true,
+  "result": "text"
+}

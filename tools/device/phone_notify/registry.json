@@ -1,0 +1,32 @@
+{
+  "name": "phone_notify",
+  "requires": [
+    "device.phone"
+  ],
+  "description": "Post a notification on the user's phone, e.g. to say a long task is done or to send a reminder they will see away from the computer.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "description": "Short title; defaults to the app name."
+      },
+      "text": {
+        "type": "string",
+        "description": "The message, up to 4000 characters."
+      }
+    },
+    "required": [
+      "text"
+    ]
+  },
+  "mode": "write",
+  "group": "device",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "prompt": "{{tools}} use the phone connected over device-link (USB). Each needs the user to have turned on that capability on the phone (Cloud › ADB › Phone access); if a call says it is off or not permitted, tell the user where to turn it on instead of retrying. Calendar and location are the user's private data: use them only for what the user asked.",
+  "promptSection": "phone_access",
+  "timeoutMs": 30000,
+  "concurrencySafe": true,
+  "result": "text"
+}

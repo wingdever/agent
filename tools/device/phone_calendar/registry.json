@@ -1,0 +1,33 @@
+{
+  "name": "phone_calendar",
+  "requires": [
+    "device.phone"
+  ],
+  "description": "List events from the phone's calendar in a date range, earliest first.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "from": {
+        "type": "string",
+        "description": "Start date or date-time (ISO 8601, e.g. 2026-12-20 or 2026-12-20T09:00); defaults to now."
+      },
+      "days": {
+        "type": "integer",
+        "description": "How many days from the start, 1–92; default 7."
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Maximum events, 1–200; default 50."
+      }
+    }
+  },
+  "mode": "read",
+  "group": "device",
+  "entry": "run.js",
+  "defaultVisible": true,
+  "prompt": "{{tools}} use the phone connected over device-link (USB). Each needs the user to have turned on that capability on the phone (Cloud › ADB › Phone access); if a call says it is off or not permitted, tell the user where to turn it on instead of retrying. Calendar and location are the user's private data: use them only for what the user asked.",
+  "promptSection": "phone_access",
+  "timeoutMs": 30000,
+  "concurrencySafe": true,
+  "result": "text"
+}

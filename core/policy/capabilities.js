@@ -229,6 +229,25 @@ function deviceUiGrant({ runtime = {} }) {
   });
 }
 
+// Phone capabilities over device-link (agent-specs docs/v2/device-link/commands.md
+// «手机能力»). Only the four device.phone commands are exposed; each is also
+// behind its own switch on the phone, which only the phone's user can turn on.
+function devicePhoneGrant({ runtime = {} }) {
+  const link = runtime.deviceLink;
+  if (!link || typeof link.call !== "function") return null;
+  async function call(fn, params) {
+    if (!link.status().connected) await link.connect();
+    return link.call(fn, params);
+  }
+  return Object.freeze({
+    status: () => link.status(),
+    notify: (params) => call("device.phone.notify", params),
+    setClipboard: (params) => call("device.phone.clipboard.set", params),
+    location: () => call("device.phone.location", {}),
+    calendar: (params) => call("device.phone.calendar", params),
+  });
+}
+
 function slotChannelGrant({ runtime = {} }) {
   const channels = runtime.capabilities && runtime.capabilities.channels;
   if (!channels) return null;
@@ -262,6 +281,7 @@ const TOOL_GRANT_ADAPTERS = {
     "click", "navigate", "press", "screenshot", "snapshot", "tabs", "type",
   ]),
   "device.ui": deviceUiGrant,
+  "device.phone": devicePhoneGrant,
   "lsp.query": ({ runtime = {} }) => sourceGrant("lsp.query", runtime.lsp, ["query"]),
   "a2a.call": ({ runtime = {} }) => sourceGrant("a2a.call", runtime.a2a && runtime.a2a.client, ["call"]),
   "router.dispatch": ({ runtime = {} }) => sourceGrant("router.dispatch", runtime, [
