@@ -1331,6 +1331,7 @@ select, textarea, input { font-family: inherit; }
 .android-tree { border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px; max-height: 420px; overflow: auto; }
 .android-tree-row { padding: 3px 6px; cursor: pointer; border-radius: 4px; }
 .android-tree-row:hover { background: #eff6ff; }
+.android-tree-row.is-dim { opacity: .5; }
 .android-node-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .android-node-actions button { padding: 3px 8px; border: 1px solid #d1d5db; background: #fff; border-radius: 4px; cursor: pointer; font-size: 12px; }
 .android-file-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }

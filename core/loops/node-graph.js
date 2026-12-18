@@ -130,6 +130,7 @@ class NodeGraphEngine {
         team: core.team,
         schedule: core.schedule,
         a2a: core.a2a,
+        deviceLink: core.deviceLink,
         store: core.store,
         goals: core.goals,
         mcp: core.mcp,

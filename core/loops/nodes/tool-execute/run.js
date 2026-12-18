@@ -165,6 +165,7 @@ export default async function run(input, ctx) {
       schedule: services.schedule,
       a2a: services.a2a,
       browser: services.browser,
+      deviceLink: services.deviceLink,
       startJob,
       emit: ctx.emit,
       ...delegation,

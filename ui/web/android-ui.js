@@ -107,44 +107,77 @@
     } catch (e) { toast("同步失败：" + errText(e)); }
   }
 
+  // UI tree (agent-specs docs/v2/device-link/ui-tree.md): screen = what is
+  // shown, named nodes = structure, actions = what each node accepts.
+  var ACTION_LABELS = {
+    click: "点击", setText: "输入文本", toggle: "切换", select: "选择",
+    scroll: "滚动", reveal: "滚入视口", back: "返回",
+  };
+
+  function actionLabel(action) {
+    if (action.indexOf("nav:") === 0) return "前往 " + action.slice(4);
+    return ACTION_LABELS[action] || action;
+  }
+
   function renderTreeNode(node, depth) {
     if (!node) return null;
-    var flags = node.flags || {};
-    var label = (node.type || "node") + (node.text ? " · " + node.text : "") +
-      (node.desc ? " [" + node.desc + "]" : "") +
-      (flags.clickable ? " (可点击)" : "");
-    var row = el("div", { className: "android-tree-row" }, label);
+    var parts = [node.name || node.id];
+    if (node.type) parts.push("<" + node.type + ">");
+    if (node.text) parts.push(node.text.length > 80 ? node.text.slice(0, 80) + "…" : node.text);
+    if (node.desc) parts.push("[" + node.desc + "]");
+    if (node.actions && node.actions.length) parts.push("⟶ " + node.actions.join(" "));
+    if (node.protected) parts.push("(受保护)");
+    if (node.secret) parts.push("(机密)");
+    var row = el("div", {
+      className: "android-tree-row" + (node.covered || node.offscreen ? " is-dim" : ""),
+      title: node.id,
+    }, parts.join(" "));
     row.style.paddingLeft = (depth * 14) + "px";
     row.addEventListener("click", function () { showNodeActions(node); });
     var children = (node.children || []).map(function (c) { return renderTreeNode(c, depth + 1); });
     return el("div", {}, [row, children]);
   }
 
+  // Only the actions the device lists for this node; nothing else is offered.
   function showNodeActions(node) {
     S.selectedNode = node;
-    var actions = [
-      ["click", "点击"], ["longPress", "长按"], ["setText", "输入文本"],
-      ["scroll", "滚动"], ["toggle", "切换"], ["focus", "聚焦"],
-    ];
-    var bar = el("div", { className: "android-node-actions" }, actions.map(function (a) {
-      return el("button", {
-        dataset: { action: a[0] },
-        onclick: function () { doAct(node, a[0]); },
-      }, a[1]);
-    }));
+    var actions = node.actions || [];
     var host = document.getElementById("androidNodeActions");
-    if (host) { host.innerHTML = ""; host.appendChild(bar); }
+    if (!host) return;
+    host.innerHTML = "";
+    host.appendChild(el("span", { className: "android-status-line" }, node.id));
+    if (!actions.length) {
+      host.appendChild(el("span", { className: "android-status-line" },
+        node.protected ? "受保护，不可操作" : node.covered ? "被上层覆盖" : "只读"));
+      return;
+    }
+    actions.forEach(function (a) {
+      host.appendChild(el("button", { dataset: { action: a }, onclick: function () { doAct(node.id, a, node); } }, actionLabel(a)));
+    });
   }
 
-  async function doAct(node, action) {
+  async function doAct(nodeId, action, node) {
     var value = null;
-    if (action === "setText") value = window.prompt("输入文本", node.text || "");
-    else if (action === "scroll") value = window.prompt("方向（up/down/left/right）", "down");
+    if (action === "setText") value = window.prompt("输入文本", (node && node.text) || "");
+    else if (action === "scroll") value = window.prompt("方向（up/down）", "down");
+    else if (action === "select") value = window.prompt("选项值", "");
+    if (value === null && (action === "setText" || action === "select")) return;
     try {
-      var res = await callDevice("device.ui.act", { nodeId: node.id, action: action, value: value });
-      if (res && res.ui) S.ui = { ui: res.ui, enabled: true };
-      toast("操作成功"); render();
+      var res = await callDevice("device.ui.act", { nodeId: nodeId, action: action, value: value });
+      if (res && res.ui) S.ui = { screen: res.screen, ui: res.ui, enabled: true };
+      toast(res && res.settled === false ? "已执行，界面仍在变化" : "操作成功"); render();
     } catch (e) { toast("操作失败：" + errText(e)); }
+  }
+
+  function renderScreenBar(screen) {
+    if (!screen) return null;
+    var info = [screen.page, screen.title, screen.busy ? "进行中" : "",
+      "层：" + (screen.layers || []).join(" › "), screen.truncated ? "已裁剪" : ""]
+      .filter(Boolean).join(" · ");
+    var buttons = (screen.actions || []).map(function (a) {
+      return el("button", { dataset: { action: a }, onclick: function () { doAct("screen", a); } }, actionLabel(a));
+    });
+    return el("div", { className: "android-node-actions" }, [el("span", { className: "android-status-line" }, info), buttons]);
   }
 
   function renderUiPanel() {
@@ -153,6 +186,7 @@
     var tree = enabled && root && root.id ? renderTreeNode(root, 0) :
       el("div", { className: "android-status-line" }, enabled ? "未取到 UI 树" : "设备侧未开启 UI 树读取");
     return el("div", { className: "android-panel-body" }, [
+      renderScreenBar(S.ui && S.ui.screen),
       el("div", { id: "androidNodeActions", className: "android-node-actions" }),
       el("div", { className: "android-tree" }, [tree]),
     ]);

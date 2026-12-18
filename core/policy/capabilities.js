@@ -211,6 +211,24 @@ function controlGrant({ services, agent, runtime = {}, tag }) {
   });
 }
 
+// Phone UI over device-link (agent-specs docs/v2/device-link/ui-tree.md).
+// Only the two UI commands are exposed, never the generic device.call, so a UI
+// tool cannot reach the phone's files or provider config. The first call
+// connects; the phone's device-link switch is the user's authorization.
+function deviceUiGrant({ runtime = {} }) {
+  const link = runtime.deviceLink;
+  if (!link || typeof link.call !== "function") return null;
+  async function ready() {
+    if (!link.status().connected) await link.connect();
+  }
+  return Object.freeze({
+    status: () => link.status(),
+    tree: async (params = {}) => { await ready(); return link.call("device.ui.tree", params); },
+    act: async (params) => { await ready(); return link.call("device.ui.act", params); },
+    text: async (params) => { await ready(); return link.call("device.ui.text", params); },
+  });
+}
+
 function slotChannelGrant({ runtime = {} }) {
   const channels = runtime.capabilities && runtime.capabilities.channels;
   if (!channels) return null;
@@ -243,6 +261,7 @@ const TOOL_GRANT_ADAPTERS = {
   "browser.control": ({ runtime = {} }) => sourceGrant("browser.control", runtime.browser, [
     "click", "navigate", "press", "screenshot", "snapshot", "tabs", "type",
   ]),
+  "device.ui": deviceUiGrant,
   "lsp.query": ({ runtime = {} }) => sourceGrant("lsp.query", runtime.lsp, ["query"]),
   "a2a.call": ({ runtime = {} }) => sourceGrant("a2a.call", runtime.a2a && runtime.a2a.client, ["call"]),
   "router.dispatch": ({ runtime = {} }) => sourceGrant("router.dispatch", runtime, [

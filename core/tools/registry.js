@@ -29,7 +29,7 @@ const GRANT_TAG = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 // mode 描述写特性（权限判定用），group 描述能力分组（UI 分类用），两者互不依赖。
 const MODES = new Set(["read", "write", "both"]);
 const GROUPS = new Set([
-  "fs", "shell", "terminal", "code", "web", "browser", "job", "agent", "team", "schedule",
+  "fs", "shell", "terminal", "code", "web", "browser", "device", "job", "agent", "team", "schedule",
   "goal", "interaction", "deliverable", "channel", "skill", "mcp", "utility", "control",
 ]);
 

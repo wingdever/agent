@@ -162,6 +162,8 @@ async function createCore(overrides = {}) {
     protocolVersion: "1",
     linkFactory: createAdbLinkFactory(),
   });
+  // An open device-link socket would keep the process alive after dispose.
+  lifecycle.add("deviceLink", () => core.deviceLink.disconnect());
   core.dispose = () => lifecycle.dispose();
 
   // --- extension composition ---
