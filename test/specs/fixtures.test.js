@@ -15,7 +15,17 @@ import { classifyContentType, validateFetchUrl } from "../../tools/web/lib/polic
 const here = path.dirname(fileURLToPath(import.meta.url));
 const specsDir = process.env.AGENT_SPECS_DIR || path.resolve(here, "../../../agent-specs");
 
+// tools.definition: the shape both sides must declare alike (descriptions are free).
+const strip = (v) => Array.isArray(v) ? v.map(strip) : v && typeof v === "object"
+  ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "description").map(([k, x]) => [k, strip(x)])) : v;
+function toolDefinition(name) {
+  const group = name.split("_")[0];
+  const r = JSON.parse(fs.readFileSync(path.resolve(here, `../../tools/${group}/${name}/registry.json`), "utf8"));
+  return { name: r.name, mode: r.mode, group: r.group, requires: r.requires ?? [], parameters: strip(r.parameters) };
+}
+
 const OPS = {
+  "tools.definition": (input) => toolDefinition(input),
   "web.formatSearch": (input) => formatSearchOutput(input),
   "web.mergeSearch": (input) => mergeSearchResults(input.queries, input.results, input.maxResults),
   "web.parseQueries": (input) => parseSearchArgs(input),
@@ -27,16 +37,17 @@ const OPS = {
   "web.classifyContentType": (input) => classifyContentType(input) ?? null,
 };
 
-const file = path.join(specsDir, "fixtures/v1/tools/web.json");
-const doc = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
-
-test("agent-specs web tool vectors", { skip: doc ? false : "agent-specs not found at " + specsDir + " (set AGENT_SPECS_DIR)" }, async (t) => {
-  for (const c of doc.cases) {
-    await t.test(c.op + ": " + c.name, () => {
-      const op = OPS[c.op];
-      assert.ok(op, "unknown op " + c.op);
-      if ("error" in c) assert.throws(() => op(c.input), (e) => e.message === c.error);
-      else assert.deepStrictEqual(op(c.input), c.output);
-    });
-  }
-});
+for (const rel of ["fixtures/v1/tools/web.json", "fixtures/v1/tools/definitions.json"]) {
+  const file = path.join(specsDir, rel);
+  const doc = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+  test("agent-specs " + rel, { skip: doc ? false : "agent-specs not found at " + specsDir + " (set AGENT_SPECS_DIR)" }, async (t) => {
+    for (const c of doc.cases) {
+      await t.test(c.op + ": " + c.name, () => {
+        const op = OPS[c.op];
+        assert.ok(op, "unknown op " + c.op);
+        if ("error" in c) assert.throws(() => op(c.input), (e) => e.message === c.error);
+        else assert.deepStrictEqual(op(c.input), c.output);
+      });
+    }
+  });
+}
