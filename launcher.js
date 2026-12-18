@@ -7,6 +7,7 @@
 // Channels run as independent services. This process only consumes their
 // HTTP/SSE surface: it never builds a driver or opens a platform connection.
 import path from "path";
+import { randomBytes } from "crypto";
 import { app, BrowserWindow } from "electron";
 import { createCore } from "./core/index.js";
 import { createProxies } from "./proxies/registry.js";
@@ -25,6 +26,11 @@ import { startTransport } from "./core/transport.js";
 const AGENT_UI = process.env.AGENT_UI || "electron";
 const TRANSPORT = process.env.AGENT_TRANSPORT || "http";
 const LOOP_ENGINE = "node-graph";
+// Secret for the app's own window. Pages from any website can reach loopback,
+// so the HTTP transport admits browser callers only with a token; without a
+// configured AGENT_API_TOKEN a fresh one is minted per launch and handed to
+// the window through preload (never via env, so child processes don't see it).
+const UI_TOKEN = process.env.AGENT_API_TOKEN || randomBytes(32).toString("hex");
 // Consumer-side state (sessions, dedupe, read-only history) lives in the
 // channel-service repo data root, beside the service's own runtime files.
 const DATA_ROOT = process.env.CHANNEL_SERVICE_DATA_DIR
@@ -101,16 +107,16 @@ app.whenReady()
     } catch (e) {
       console.error("[launcher] pause restore failed:", (e && e.message) || e);
     }
-    server = await startTransport(TRANSPORT, core);
+    server = await startTransport(TRANSPORT, core, { uiToken: UI_TOKEN });
     ui = await loadUI(AGENT_UI);
     return server;
   })
   .then((s) => {
     server = s || null;
     console.log(`[launcher] transport=${TRANSPORT} ready, ui=${AGENT_UI}, loopEngine=${LOOP_ENGINE}`);
-    ui.createWindow();
+    ui.createWindow({ uiToken: UI_TOKEN });
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) ui.createWindow();
+      if (BrowserWindow.getAllWindows().length === 0) ui.createWindow({ uiToken: UI_TOKEN });
     });
   })
   .catch((e) => {

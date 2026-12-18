@@ -16,6 +16,13 @@ const transport = transportArg
   ? transportArg.slice("--agent-transport=".length)
   : (process.env.AGENT_TRANSPORT || "http");
 
+// HTTP mode: the per-launch UI token the transport requires from pages.
+const uiTokenArg = process.argv.find((arg) => arg.startsWith("--agent-ui-token="));
+const uiToken = uiTokenArg ? uiTokenArg.slice("--agent-ui-token=".length) : "";
+if (transport !== "ipc" && uiToken) {
+  contextBridge.exposeInMainWorld("agentHttpAuth", { token: uiToken });
+}
+
 if (transport === "ipc") {
   contextBridge.exposeInMainWorld("agentBridge", {
     // 原生文件夹选择对话框（主进程处理），返回所选目录绝对路径或 null

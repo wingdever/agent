@@ -48,7 +48,8 @@ if (process.env.WAYLAND_DISPLAY && !process.env.AGENT_OZONE) {
   app.commandLine.appendSwitch("ozone-platform", process.env.AGENT_OZONE);
 }
 
-function createWindow() {
+function createWindow(options = {}) {
+  const uiToken = String(options.uiToken || "");
   const win = new BrowserWindow({
     width: 900,
     height: 680,
@@ -56,7 +57,7 @@ function createWindow() {
     frame: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
-      additionalArguments: [`--agent-transport=${TRANSPORT}`],
+      additionalArguments: [`--agent-transport=${TRANSPORT}`, `--agent-ui-token=${uiToken}`],
       contextIsolation: true,
       nodeIntegration: false,
     },

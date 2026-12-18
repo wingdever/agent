@@ -1,6 +1,9 @@
 // 浏览器/Electron 通用客户端：默认 HTTP(SSE)，若 preload 提供了 ipc 桥则优先用 ipc
 (function () {
   var BASE = window.AGENT_API_BASE || "http://127.0.0.1:18765";
+  // The HTTP transport admits pages only with a token (see core/transports/http.js);
+  // the Electron preload hands the per-launch one over.
+  var UI_TOKEN = (window.agentHttpAuth && window.agentHttpAuth.token) || "";
 
   function httpClient() {
     var controllers = {};
@@ -19,7 +22,9 @@
         controllers[callId] = controller;
         var promise = fetch(BASE + "/api/call", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: UI_TOKEN
+            ? { "Content-Type": "application/json", "X-Agent-Token": UI_TOKEN }
+            : { "Content-Type": "application/json" },
           body: JSON.stringify({ fn: fn, params: params || {}, callId: callId }),
           signal: controller.signal,
         }).then(function (res) {
@@ -122,6 +127,7 @@
 
   window.AgentClient = Object.assign({}, base, {
     baseUrl: window.agentBridge ? null : BASE,
+    authToken: window.agentBridge ? null : UI_TOKEN,
     call: callWithControlConfirm,
     controlCatalog: function (options) {
       return callWithControlConfirm("control.catalog", options || {}, function () {});

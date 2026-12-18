@@ -48,11 +48,20 @@ function readPermissions(filePath = PERMISSIONS_FILE) {
     else logInvalid('default "' + raw.default + '" is not one of allow/ask/deny (using ask)');
   }
 
-  const tools = new Map();
-  if (raw.tools !== undefined && !Array.isArray(raw.tools)) {
-    logInvalid("tools must be an array (ignored)");
+  // `tools` comes in two shapes: the object map agent-specs v1 defines
+  // ({name: level}) and the entry array the settings UI writes
+  // ([{name, permission}]). Both are read; anything else is ignored.
+  let entries = [];
+  if (Array.isArray(raw.tools)) {
+    entries = raw.tools;
+  } else if (raw.tools && typeof raw.tools === "object") {
+    entries = Object.entries(raw.tools).map(([name, permission]) => ({ name, permission }));
+  } else if (raw.tools !== undefined) {
+    logInvalid("tools must be an object or an array (ignored)");
   }
-  for (const entry of Array.isArray(raw.tools) ? raw.tools : []) {
+
+  const tools = new Map();
+  for (const entry of entries) {
     if (!entry || typeof entry !== "object" || typeof entry.name !== "string" || !entry.name.trim()) {
       logInvalid("ignoring tool entry without a name");
       continue;

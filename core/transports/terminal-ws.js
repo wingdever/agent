@@ -50,6 +50,7 @@ function parseTerminalUrl(rawUrl) {
   return {
     sessionId,
     terminalId,
+    token: url.searchParams.get("token") || "",
     cols: parseInteger(url.searchParams.get("cols"), 120, 2, MAX_COLS),
     rows: parseInteger(url.searchParams.get("rows"), 30, 2, MAX_ROWS),
   };
@@ -214,6 +215,18 @@ function attachTerminalWebSocket(server, core, options = {}) {
       socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;
+    }
+    // Browsers apply no CORS to WebSockets, so this endpoint must authenticate
+    // on its own. The page cannot set headers on a WebSocket; it sends the UI
+    // token as the `token` query parameter. A terminal is a UI-only surface.
+    if (options.authorize) {
+      const auth = options.authorize(req, parsed.token);
+      if (!auth.actor || auth.actor.kind !== "ui") {
+        const status = auth.status === 403 ? "403 Forbidden" : "401 Unauthorized";
+        socket.write("HTTP/1.1 " + status + "\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       logger.info?.(`[terminal-ws] attach ${parsed.terminalId} to session ${parsed.sessionId}`);

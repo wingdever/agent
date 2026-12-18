@@ -60,7 +60,8 @@
       return proto + host + "/terminal?sessionId=" + encodeURIComponent(state.sessionId) +
         "&terminalId=" + encodeURIComponent(id) +
         "&cols=" + encodeURIComponent(cols) +
-        "&rows=" + encodeURIComponent(rows);
+        "&rows=" + encodeURIComponent(rows) +
+        (window.AgentClient.authToken ? "&token=" + encodeURIComponent(window.AgentClient.authToken) : "");
     }
 
     function call(fn, params) {

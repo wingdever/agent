@@ -1,5 +1,6 @@
 "use strict";
 import http from "http";
+import { timingSafeEqual } from "crypto";
 import { attachTerminalWebSocket } from "./terminal-ws.js";
 import { serviceActor, SERVICE_SCOPES } from "../control-plane/index.js";
 
@@ -11,7 +12,44 @@ function isLoopbackAddress(address) {
 }
 
 function sameSecret(provided, expected) {
-  return typeof provided === "string" && provided.length === expected.length && provided === expected;
+  if (typeof provided !== "string" || !expected) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// Browsers attach Origin (and Sec-Fetch-Site) to cross-origin fetches, to
+// same-origin POSTs and to every WebSocket handshake. A request carrying either
+// header came from a page, and a page on any website can reach 127.0.0.1, so
+// being on loopback proves nothing for it: it must present a token. Requests
+// without them (node clients, curl, the ACP bridge) keep loopback trust.
+function isBrowserRequest(req) {
+  return Boolean(req.headers.origin || req.headers["sec-fetch-site"]);
+}
+
+// Decide who a request is. `uiProvided` is the UI token the caller presented
+// (header for HTTP, query parameter for WebSocket). Returns
+// { actor } on success or { status, error } on failure.
+function createAuthorizer({ token, serviceToken, uiToken }) {
+  return function authorize(req, uiProvided) {
+    const serviceProvided = String(req.headers["x-agent-service-token"] || "");
+    if (serviceProvided) {
+      // A request that presents a service header is never downgraded to UI;
+      // a bad service token is a failed authentication, not an anonymous call.
+      if (serviceToken && sameSecret(serviceProvided, serviceToken)) return { actor: LOCAL_SERVICE_ACTOR };
+      return { status: 401, error: "unauthorized service token" };
+    }
+    if (token) {
+      if (sameSecret(uiProvided, token)) return { actor: LOCAL_HTTP_ACTOR };
+      return { status: 401, error: "unauthorized" };
+    }
+    if (isBrowserRequest(req)) {
+      if (uiToken && sameSecret(uiProvided, uiToken)) return { actor: LOCAL_HTTP_ACTOR };
+      return { status: 401, error: "browser callers require the UI token" };
+    }
+    if (isLoopbackAddress(req.socket.remoteAddress)) return { actor: LOCAL_HTTP_ACTOR };
+    return { status: 403, error: "remote callers require AGENT_API_TOKEN" };
+  };
 }
 
 // HTTP transport: REST + SSE. It knows only the RPC registry's streaming flag;
@@ -21,37 +59,39 @@ function createHttpTransport(options = {}) {
   const host = options.host || "127.0.0.1";
   const token = options.token === undefined ? (process.env.AGENT_API_TOKEN || "") : String(options.token || "");
   const serviceToken = options.serviceToken === undefined ? (process.env.AGENT_SERVICE_TOKEN || "") : String(options.serviceToken || "");
+  // Per-launch secret handed to the app's own window; lets that page through
+  // the browser-origin gate when no AGENT_API_TOKEN is configured.
+  const uiToken = String(options.uiToken || "");
+  const authorize = createAuthorizer({ token, serviceToken, uiToken });
   return {
     name: "http",
     start(core) {
       return new Promise((resolve, reject) => {
         const server = http.createServer((req, res) => {
-          const origin = req.headers.origin || "*";
-          res.setHeader("Access-Control-Allow-Origin", origin);
+          // Preflight carries no credentials; answering it grants nothing,
+          // because the real request is still authorized below.
+          const origin = req.headers.origin;
+          if (origin) {
+            res.setHeader("Access-Control-Allow-Origin", origin);
+            res.setHeader("Vary", "Origin");
+          }
           res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
           res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Agent-Token");
           if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
 
           // Two actor classes share this surface:
-          //   - UI/owner: Authorization or X-Agent-Token, loopback when no UI
-          //     token is configured;
+          //   - UI/owner: Authorization or X-Agent-Token; loopback non-browser
+          //     callers are trusted when no UI token is configured;
           //   - service: X-Agent-Service-Token only, limited to host.* commands.
-          // A request that presents a service header is never downgraded to UI;
-          // a bad service token is a failed authentication, not an anonymous
-          // local call.
           const uiProvided = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "") || String(req.headers["x-agent-token"] || "");
-          const serviceProvided = String(req.headers["x-agent-service-token"] || "");
-          const serviceOk = Boolean(serviceToken) && sameSecret(serviceProvided, serviceToken);
-          if (serviceProvided && !serviceOk) {
-            res.writeHead(401, { "Content-Type": "application/json" });
-            return res.end(JSON.stringify({ error: "unauthorized service token" }));
+          const auth = authorize(req, uiProvided);
+          if (!auth.actor) {
+            // Never let an unauthenticated page read the reason.
+            res.removeHeader("Access-Control-Allow-Origin");
+            res.writeHead(auth.status, { "Content-Type": "application/json" });
+            return res.end(JSON.stringify({ error: auth.error }));
           }
-          const uiOk = token ? sameSecret(uiProvided, token) : isLoopbackAddress(req.socket.remoteAddress);
-          if (!serviceOk && !uiOk) {
-            res.writeHead(token ? 401 : 403, { "Content-Type": "application/json" });
-            return res.end(JSON.stringify({ error: token ? "unauthorized" : "remote callers require AGENT_API_TOKEN" }));
-          }
-          const actor = serviceOk ? LOCAL_SERVICE_ACTOR : LOCAL_HTTP_ACTOR;
+          const actor = auth.actor;
 
           if (req.method === "POST" && req.url === "/api/call") {
             let body = "";
@@ -98,7 +138,7 @@ function createHttpTransport(options = {}) {
         server.on("error", reject);
         server.listen(port, host, () => {
           console.log("[http] listening on http://" + host + ":" + port);
-          attachTerminalWebSocket(server, core);
+          attachTerminalWebSocket(server, core, { authorize });
           resolve(server);
         });
       });
@@ -106,6 +146,6 @@ function createHttpTransport(options = {}) {
   };
 }
 
-const __exports = { createHttpTransport };
-export { createHttpTransport };
+const __exports = { createHttpTransport, createAuthorizer };
+export { createHttpTransport, createAuthorizer };
 export default __exports;

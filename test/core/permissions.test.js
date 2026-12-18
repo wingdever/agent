@@ -22,3 +22,26 @@ test("invalid profile overrides fail closed to ask and accept the array form", (
   assert.equal(permissionFor(merged, "read"), "ask");
   assert.equal(permissionFor(merged, "edit"), "deny", "the deployment default still applies");
 });
+
+test("readPermissions accepts the spec object form and the UI array form", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { readPermissions } = await import("../../core/policy/permissions.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "perm-"));
+  try {
+    const objectFile = path.join(dir, "object.json");
+    fs.writeFileSync(objectFile, JSON.stringify({ default: "allow", tools: { bash: "ask", write: "deny", edit: "bogus" } }));
+    const fromObject = readPermissions(objectFile);
+    assert.equal(permissionFor(fromObject, "bash"), "ask", "per-tool levels in the object form are honoured");
+    assert.equal(permissionFor(fromObject, "write"), "deny");
+    assert.equal(permissionFor(fromObject, "edit"), "ask", "invalid levels fail closed");
+    assert.equal(permissionFor(fromObject, "read"), "allow", "unlisted tools use the default");
+
+    const arrayFile = path.join(dir, "array.json");
+    fs.writeFileSync(arrayFile, JSON.stringify({ default: "ask", tools: [{ name: "bash", permission: "deny" }] }));
+    assert.equal(permissionFor(readPermissions(arrayFile), "bash"), "deny");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -64,7 +64,7 @@ test("terminal websocket URL parsing requires session and terminal ids", () => {
   assert.equal(parseTerminalUrl("/terminal?sessionId=1"), null);
   assert.deepEqual(
     parseTerminalUrl("/terminal?sessionId=1&terminalId=term_x&cols=90&rows=25"),
-    { sessionId: "1", terminalId: "term_x", cols: 90, rows: 25 },
+    { sessionId: "1", terminalId: "term_x", token: "", cols: 90, rows: 25 },
   );
 });
 
@@ -146,6 +146,31 @@ test("reconnect restores the rendered screen after control was taken", async () 
     if (ws1) ws1.close();
     if (ws2) ws2.close();
     service.disposeAll();
+    await closeServer(server);
+  }
+});
+
+test("terminal websocket rejects pages without the UI token", async () => {
+  const { createAuthorizer } = await import("../../../core/transports/http.js");
+  const authorize = createAuthorizer({ token: "", serviceToken: "", uiToken: "launch-secret" });
+  const server = http.createServer();
+  const core = { logger: quietLogger(), terminals: { getInteractive() { throw new Error("terminal not found"); } } };
+  attachTerminalWebSocket(server, core, { authorize, logger: quietLogger() });
+  const port = await listen(server);
+  const base = "ws://127.0.0.1:" + port + "/terminal?sessionId=1&terminalId=t1";
+  function handshake(url, headers) {
+    return new Promise((resolve) => {
+      const ws = new WebSocket(url, { headers });
+      ws.on("unexpected-response", (_req, res) => { resolve(res.statusCode); ws.terminate(); });
+      ws.on("open", () => { resolve(101); ws.terminate(); });
+      ws.on("error", () => {});
+    });
+  }
+  try {
+    assert.equal(await handshake(base, { Origin: "https://evil.example" }), 401);
+    assert.equal(await handshake(base + "&token=wrong", { Origin: "https://evil.example" }), 401);
+    assert.equal(await handshake(base + "&token=launch-secret", { Origin: "null" }), 101);
+  } finally {
     await closeServer(server);
   }
 });
