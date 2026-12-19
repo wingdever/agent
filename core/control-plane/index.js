@@ -16,6 +16,7 @@ import crypto from "crypto";
 import { validateSchema } from "./../schema.js";
 import { policyFor } from "./policy.js";
 import { redact } from "./redact.js";
+import { rpcError } from "../rpc/errors.js";
 
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 
@@ -168,7 +169,7 @@ export class ControlPlane {
       throw new Error("control command not exposed to this actor: " + command.name);
     }
     if (!this.scopeCovered(command, actor)) {
-      throw new Error("control scope denied for " + command.name + " (requires " + command.scopes.join(", ") + ")");
+      throw rpcError("permission_denied", "control scope denied for " + command.name + " (requires " + command.scopes.join(", ") + ")");
     }
     return true;
   }
@@ -181,7 +182,7 @@ export class ControlPlane {
     const value = params == null ? {} : params;
 
     const violations = validateSchema(command.params, value, { noun: "params" });
-    if (violations.length > 0) throw new Error("invalid params: " + violations.join("; "));
+    if (violations.length > 0) throw rpcError("invalid_params", "invalid params: " + violations.join("; "));
 
     try {
       this.authorize(command, actor);

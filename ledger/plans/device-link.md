@@ -19,11 +19,11 @@ agent 端实现设备互联。本规划只管 agent 侧代码落地与验证；�
 
 - 骨架：`core/device-link/` 子域含命令路由、长度前缀分帧、`callId` 并发、手动 `hello` 握手、`device.info`、连接管理器。
 - provider 配置：`device.config.providers.get/upsert/sync`，对接 agent provider registry。
-- 文件：`device.fs.*`（list/read/write/remove + readChunk/writeChunk 二进制分片）带 `root` 参数切换 app/dedicated/managed/db 四根（与 mobile-agent 文件组织对齐）；`device.storage.status`/`activate` 查询与切换目录集合；桌面侧文件面板四个位置切换，支持下载/上传，`db` 只读（见 `agent-specs/docs/v2/device-link/files.md`）。
+- 文件：`device.fs.*`（list/read/write/remove + readChunk/writeChunk 二进制分片）带 `root` 参数切换 app/dedicated/managed/db 四根（与 mobile-agent 文件组织对齐）；`device.storage.status`/`activate` 查询与切换目录集合；桌面侧文件面板四个位置切换，支持下载/上传，`db` 只读（见 `agent-specs/docs/v1/device-link/files.md`）。
 - UI：`device.ui.tree`/`act` 透传到手机读其 H5 DOM 并操作。桌面侧自身 UI 树采集（AT-SPI）暂缓——当前环境无 AT-SPI 栈，且场景不需要读桌面界面。
 - UI 与桥接：活动栏设备页经 `device.call`/`device.status`/`device.connect`/`device.disconnect` 读取与控制。
 - 模型工具：`tools/device/` 包的 `phone_ui_view`（读）与 `phone_ui_act`（写）。经 `device.ui` 授权（`core/policy/capabilities.js`）只开放 `device.ui.tree`/`act` 两条命令，不开放通用 `device.call`；首次调用自动连接。渲染只给可操作节点完整 id，其余按名字缩进，重复项保留键。工具对会话可见须由智能体 profile 选中（主 profile 为 `selected` 模式时需把两者加入其 `tools`）。`core.dispose()` 断开 device-link，避免残留 socket 让进程不退出。已用真实模型验证：view → act（`nav[agents]`）→ 正确列出手机智能体。
-- 手机能力工具：`phone_notify`、`phone_clipboard`（写）与 `phone_location`、`phone_calendar`（读），同在 `tools/device/`。经 `device.phone` 授权只开放四条 `device.phone.*` 命令（agent-specs v2 `device-link/commands.md`「手机能力」）；每项在手机上另有开关，默认关闭、只能由手机用户打开，关闭时手机回失败响应，工具原样转述。日历按本机时区显示。已在真机验证：开关关闭时被拒，打开通知与剪贴板后发通知、写剪贴板成功。
+- 手机能力工具：`phone_notify`、`phone_clipboard`（写）与 `phone_location`、`phone_calendar`（读），同在 `tools/device/`。经 `device.phone` 授权只开放四条 `device.phone.*` 命令（agent-specs v1 `device-link/commands.md`「手机能力」）；每项在手机上另有开关，默认关闭、只能由手机用户打开，关闭时手机回失败响应，工具原样转述。日历按本机时区显示。已在真机验证：开关关闭时被拒，打开通知与剪贴板后发通知、写剪贴板成功。
 
 ## 约束
 

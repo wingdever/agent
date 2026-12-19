@@ -2,7 +2,7 @@
 
 // device.fs.* handlers for the agent side. Paths are relative to an injected
 // root (the agent project root), with traversal and outside-root resolution
-// rejected. Binary files use base64 chunk commands; see docs/v2/device-link/files.md.
+// rejected. Binary files use base64 chunk commands; see docs/v1/device-link/files.md.
 
 import fs from "fs";
 import path from "path";

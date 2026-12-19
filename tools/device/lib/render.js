@@ -1,6 +1,6 @@
 "use strict";
 
-// Render a device-link UI tree (agent-specs docs/v2/device-link/ui-tree.md) as
+// Render a device-link UI tree (agent-specs docs/v1/device-link/ui-tree.md) as
 // compact text for a model. Structure is shown by indentation with each node's
 // own name; nodes that accept actions carry their full id in [brackets], since
 // that id is what phone_ui_act takes, and so do nodes whose text was shortened

@@ -44,7 +44,16 @@ export default function defineStorageCommands(rpc) {
     },
     additionalProperties: false,
   });
-  write("session.create", "session.create");
+  // A session belongs to a workspace: say so in the schema (invalid_params)
+  // instead of letting the NOT NULL column fail inside the store.
+  write("session.create", "session.create", {
+    type: "object",
+    properties: {
+      payload: { type: "object", properties: { workspace_id: anyId }, required: ["workspace_id"] },
+    },
+    required: ["payload"],
+    additionalProperties: false,
+  });
   write("session.update", "session.update");
   write("session.delete", "session.delete");
   write("session.restore", "session.restore");

@@ -382,6 +382,22 @@ export const COMMAND_POLICIES = {
   "device.call": read("device.call", { summary: "转发一条 device-link 命令到设备", expose: { ui: true, agent: false, remote: false } }),
   "device.status": read("device.status", { summary: "读取 USB 设备连接状态", expose: { ui: true, agent: false, remote: false } }),
   "device.connect": uiOnly("device.connect", { summary: "建立 USB 设备链路并握手", scopes: ["device.write"] }),
+
+  // ---- remote access (agent-specs docs/v2/remote/auth.md) ----
+  "remote.status": read("remote.status", { summary: "Read remote access state: listener, host key, pairing window, devices", expose: { ui: true, agent: false, remote: false } }),
+  "remote.setEnabled": uiOnly("remote.setEnabled", { summary: "Turn remote access on or off", scopes: ["remote.write"] }),
+  "remote.pairing.start": uiOnly("remote.pairing.start", { summary: "Open a pairing window and return the QR content", scopes: ["remote.write"] }),
+  "remote.pairing.pending": read("remote.pairing.pending", { summary: "List pairing requests waiting for the owner", expose: { ui: true, agent: false, remote: false } }),
+  "remote.pairing.answer": uiOnly("remote.pairing.answer", { summary: "Allow or refuse a pairing request", scopes: ["remote.write"] }),
+  "remote.devices": read("remote.devices", { summary: "List paired devices", expose: { ui: true, agent: false, remote: false } }),
+  "remote.revoke": write("remote.revoke", {
+    summary: "Remove a paired device",
+    kind: "destructive",
+    scopes: ["remote.write"],
+    confirmation: "none",
+    expose: { ui: true, agent: false, remote: false },
+    audit: { mode: "full" },
+  }),
   "device.disconnect": uiOnly("device.disconnect", { summary: "断开 USB 设备链路", scopes: ["device.write"] }),
 };
 

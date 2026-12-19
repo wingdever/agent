@@ -446,15 +446,18 @@ storage 存储
 事件经 `emit({ type, ... })` 发送，`type` 一律小写连字符：
 
 ```
-approval-request   ask-user-question   compaction    core          done
-error              inbox-claimed       inbox-inserted  model-http-status  plan-mode
-plan-review        result              session       skill         step-start
-system-prompt      tool_call           tool_result   translation   turn-end
-usage              user-job-request    user-job-update
+approval-request    ask-user-question   compaction          done                error
+inbox               model-http-status   plan-mode           plan-review         progress
+reasoning           report              result              step-start          system-prompt
+token               tool_call           tool_result         translation         turn-end
+usage               user-job-request    user-job-update
 ```
 
 - 请求 / 响应语义：`*-request` 表示挂起等待，`*-update` 表示状态刷新。
 - 工具相关保留既有下划线形态 `tool_call` / `tool_result`，其余用连字符。
+- 与 mobile-agent 共有的事件（形状见 agent-specs `docs/v1/rpc/events.md`）：`token`、`reasoning`、`system-prompt`、`step-start`、`tool_call`、`tool_result`、`turn-end`、`approval-request`、`result`、`error`；全部事件的名单在 agent-specs `fixtures/v1/impl/agent.json`，增删事件时同步改它。
+- `error` 事件与非流式 HTTP 的失败响应为 `{error, code}`；`code` 取 `core/rpc/errors.js` 的 `RPC_ERROR_CODES`（`unknown_command`、`invalid_params`、`permission_denied`、`not_found`、`cancelled`、`internal`），抛错时用 `rpcError(code, message)`，未标注的一律报 `internal`。客户端先用 `control.catalog` 查有哪些命令和参数，再用一端独有的功能。
+- 远程访问（手机经网络控制本机）按 agent-specs `docs/v2/remote/auth.md`：独立 HTTPS 监听、客户端证书公钥在 `user/remote/authorized_keys` 即授权、`remote.*` 配对命令；落点见 `docs/runtime/remote-access.md`。
 
 ### 3.5 数据
 

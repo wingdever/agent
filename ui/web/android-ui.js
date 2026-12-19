@@ -107,7 +107,7 @@
     } catch (e) { toast("同步失败：" + errText(e)); }
   }
 
-  // UI tree (agent-specs docs/v2/device-link/ui-tree.md): screen = what is
+  // UI tree (agent-specs docs/v1/device-link/ui-tree.md): screen = what is
   // shown, named nodes = structure, actions = what each node accepts.
   var ACTION_LABELS = {
     click: "点击", setText: "输入文本", toggle: "切换", select: "选择",

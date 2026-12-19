@@ -2,6 +2,7 @@
 
 import { validateSchema } from "./../schema.js";
 import { policyFor } from "./../control-plane/index.js";
+import { rpcError } from "./errors.js";
 
 const EMPTY_PARAMS = { type: "object", properties: {}, additionalProperties: false };
 const DEFAULT_EXPOSE = { ui: true, agent: false, remote: false, service: false };
@@ -53,7 +54,7 @@ class RpcRegistry {
 
   get(name) {
     const command = this.commands.get(name);
-    if (!command) throw new Error("unknown command: " + name);
+    if (!command) throw rpcError("unknown_command", "unknown command: " + name);
     return command;
   }
 
@@ -72,7 +73,7 @@ class RpcRegistry {
     const value = params == null ? {} : params;
     const violations = validateSchema(command.params, value, { noun: "params" });
     if (violations.length > 0) {
-      throw new Error("invalid params: " + violations.join("; "));
+      throw rpcError("invalid_params", "invalid params: " + violations.join("; "));
     }
     const { onEvent = () => {}, onCancel = () => {}, actor = null } = options;
     return await command.handler(this.core, value, { onEvent, onCancel, actor });

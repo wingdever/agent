@@ -211,7 +211,7 @@ function controlGrant({ services, agent, runtime = {}, tag }) {
   });
 }
 
-// Phone UI over device-link (agent-specs docs/v2/device-link/ui-tree.md).
+// Phone UI over device-link (agent-specs docs/v1/device-link/ui-tree.md).
 // Only the two UI commands are exposed, never the generic device.call, so a UI
 // tool cannot reach the phone's files or provider config. The first call
 // connects; the phone's device-link switch is the user's authorization.
@@ -229,7 +229,7 @@ function deviceUiGrant({ runtime = {} }) {
   });
 }
 
-// Phone capabilities over device-link (agent-specs docs/v2/device-link/commands.md
+// Phone capabilities over device-link (agent-specs docs/v1/device-link/commands.md
 // «手机能力»). Only the four device.phone commands are exposed; each is also
 // behind its own switch on the phone, which only the phone's user can turn on.
 function devicePhoneGrant({ runtime = {} }) {

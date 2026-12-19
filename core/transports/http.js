@@ -3,6 +3,7 @@ import http from "http";
 import { timingSafeEqual } from "crypto";
 import { attachTerminalWebSocket } from "./terminal-ws.js";
 import { serviceActor, SERVICE_SCOPES } from "../control-plane/index.js";
+import { errorCode } from "../rpc/errors.js";
 
 const LOCAL_HTTP_ACTOR = Object.freeze({ kind: "ui", id: "local-http", scopes: ["*"] });
 const LOCAL_SERVICE_ACTOR = Object.freeze(serviceActor({ id: "local-service", scopes: SERVICE_SCOPES }));
@@ -52,6 +53,49 @@ function createAuthorizer({ token, serviceToken, uiToken }) {
   };
 }
 
+// POST /api/call for an already-authorized actor: plain JSON for ordinary
+// commands, SSE for streaming ones. Shared by the local HTTP listener and the
+// remote (mutual TLS) listener, which differ only in how they find the actor.
+function serveApiCall(core, req, res, actor) {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", async () => {
+    let payload;
+    try { payload = JSON.parse(body || "{}"); } catch (_) { res.writeHead(400); return res.end("bad json"); }
+    const fn = payload.fn;
+    const params = payload.params || {};
+    const callId = payload.callId || "";
+    const onEvent = (e) => {
+      if (res.writableEnded || res.destroyed) return;
+      res.write("data: " + JSON.stringify(Object.assign({ callId }, e)) + "\n\n");
+    };
+    const onCancel = (fn2) => {
+      if (!res.writableEnded && !res.destroyed) res.once("close", fn2);
+    };
+
+    if (core.rpc.isStreaming(fn)) {
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+      try {
+        const result = await core.rpc.handle(fn, params, { onEvent, onCancel, actor });
+        res.write("data: " + JSON.stringify({ callId, type: "result", result: result ?? null }) + "\n\n");
+      } catch (err) {
+        res.write("data: " + JSON.stringify({ callId, type: "error", error: String(err.message || err), code: errorCode(err) }) + "\n\n");
+      }
+      res.write("data: [DONE]\n\n");
+      return res.end();
+    }
+
+    try {
+      const result = await core.rpc.handle(fn, params, { onEvent, actor });
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify(result ?? null));
+    } catch (err) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ error: String(err.message || err), code: errorCode(err) }));
+    }
+  });
+}
+
 // HTTP transport: REST + SSE. It knows only the RPC registry's streaming flag;
 // it never special-cases domain command names.
 function createHttpTransport(options = {}) {
@@ -93,46 +137,7 @@ function createHttpTransport(options = {}) {
           }
           const actor = auth.actor;
 
-          if (req.method === "POST" && req.url === "/api/call") {
-            let body = "";
-            req.on("data", (c) => (body += c));
-            req.on("end", async () => {
-              let payload;
-              try { payload = JSON.parse(body || "{}"); } catch (_) { res.writeHead(400); return res.end("bad json"); }
-              const fn = payload.fn;
-              const params = payload.params || {};
-              const callId = payload.callId || "";
-              const onEvent = (e) => {
-                if (res.writableEnded || res.destroyed) return;
-                res.write("data: " + JSON.stringify(Object.assign({ callId }, e)) + "\n\n");
-              };
-              const onCancel = (fn2) => {
-                if (!res.writableEnded && !res.destroyed) res.once("close", fn2);
-              };
-
-              if (core.rpc.isStreaming(fn)) {
-                res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
-                try {
-                  const result = await core.rpc.handle(fn, params, { onEvent, onCancel, actor });
-                  res.write("data: " + JSON.stringify({ callId, type: "result", result: result ?? null }) + "\n\n");
-                } catch (err) {
-                  res.write("data: " + JSON.stringify({ callId, type: "error", error: String(err.message || err) }) + "\n\n");
-                }
-                res.write("data: [DONE]\n\n");
-                return res.end();
-              }
-
-              try {
-                const result = await core.rpc.handle(fn, params, { onEvent, actor });
-                res.writeHead(200, { "Content-Type": "application/json" });
-                return res.end(JSON.stringify(result ?? null));
-              } catch (err) {
-                res.writeHead(400, { "Content-Type": "application/json" });
-                return res.end(JSON.stringify({ error: String(err.message || err) }));
-              }
-            });
-            return;
-          }
+          if (req.method === "POST" && req.url === "/api/call") return serveApiCall(core, req, res, actor);
           res.writeHead(404); res.end("not found");
         });
         server.on("error", reject);
@@ -146,6 +151,6 @@ function createHttpTransport(options = {}) {
   };
 }
 
-const __exports = { createHttpTransport, createAuthorizer };
-export { createHttpTransport, createAuthorizer };
+const __exports = { createHttpTransport, createAuthorizer, serveApiCall };
+export { createHttpTransport, createAuthorizer, serveApiCall };
 export default __exports;

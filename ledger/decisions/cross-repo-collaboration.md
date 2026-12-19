@@ -16,4 +16,4 @@ agent 与 channel-service、mobile-agent、agent-specs 分仓开发。需要共�
 
 ## 后果与边界
 
-新增跨仓能力时先定义接口与数据形状。跨生态约定由 agent-specs 维护；单一实现的需求留在各仓库。
+新增跨仓能力时先定义接口与数据形状。跨生态约定由 agent-specs 维护；单一实现的需求留在各仓库。agent 对外暴露的 RPC 命令、事件与工具名单记在 agent-specs `fixtures/v1/impl/agent.json`，增删或改名时同步改它；mobile-agent 有同类能力时沿用 agent 的名字与形状。

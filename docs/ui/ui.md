@@ -177,6 +177,7 @@
 | **android-view-btn** | 配置组的设备入口（设备）：打开 android-page，经 device.* 桥接命令操作已连接的 Android 设备 |
 | **android-page** | 设备主视图页：连接控制 + 状态 + 三个功能面板（Provider / UI 树 / 文件），数据经 `device.call` 转发到手机 |
 | **android-toolbar** | 设备页工具条：连接 / 断开 / 刷新按钮 |
+| **remote-access** | 设备页顶部的「手机远程访问」块（`remote-ui.js`）：开关、本机地址与主机指纹、「添加手机」二维码（配对码与倒计时）、已配对手机列表（名称、指纹、添加与最近连接时间、移除） |
 | **android-connect-btn** / **android-disconnect-btn** | 建链（先 adb forward 再握手）/ 断链；按连接状态互斥显示 |
 | **android-status-section** | 连接状态区：连接与否、对端平台与协议、可用命令 |
 | **android-providers-section** | Provider 面板：列出设备 llm provider，提供 upsert 编辑与 sync 同步 |
@@ -899,6 +900,13 @@ android-refresh-btn(click) -> 重取状态与已连接时的全部数据
 Provider 面板：列出设备 llm provider（name/base_url/是否配置 key）；upsert 按 name 写入/更新，sync 选 merge（api_key 空保留设备值）或 replace 整份覆盖，操作后重取列表
 UI 树面板：树形渲染 device.ui.tree 的节点（type/text/desc/flags/bounds）；点节点展开操作菜单（click/longPress/setText/scroll/toggle/focus/select），调 device.ui.act({nodeId, action, value}) 后用响应的 ui 更新整棵树
 文件面板：device.fs.list({path}) 列目录、device.fs.read({path}) 看内容、device.fs.write({path, content}) 保存；路径相对设备 workspace 根，越界由后端拒绝
+
+remote-access（手机经网络远程使用本机 agent，见 docs/runtime/remote-access.md）：
+进入设备页 -> remote.status 读取开关、地址、主机指纹、配对窗口、待批请求与已配对设备
+remote-toggle(change) -> remote.setEnabled({payload:{enabled}})：当场起停远程监听并写入 settings.remote.enabled
+remote-add-phone(click) -> remote.pairing.start -> 用 vendor/qrcode.js 把返回的 {v, url, host, code, expires_at} 画成二维码，旁边显示配对码与倒计时；新设备配对成功后二维码自动收起并 toast；「收起」只关面板（窗口到期自失效）
+remote-revoke(click) -> 确认弹窗 -> remote.revoke({payload:{fingerprint}})
+开关打开时每 3 秒轮询 remote.status（不限当前视图）：有待批请求即弹「允许设备连接？」（设备名与指纹），允许 / 拒绝 -> remote.pairing.answer({payload:{fingerprint, allow}})
 
 ## 4. 布局关系
 

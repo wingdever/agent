@@ -2,7 +2,7 @@
 
 // Independent command surface for device-link. It does not touch core.rpc and
 // does not import any core subdomain: handlers are injected by the composition
-// root. Envelope shapes follow agent-specs docs/v2/device-link/envelope.md.
+// root. Envelope shapes follow agent-specs docs/v1/device-link/envelope.md.
 
 function createDeviceLinkRouter({ protocolVersion = "1", handlers = {} } = {}) {
   const table = new Map(Object.entries(handlers));

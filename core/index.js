@@ -42,13 +42,14 @@ import { A2AService } from "./a2a/index.js";
 import { BrowserService } from "./browser/index.js";
 import { createFlowService } from "./flow/index.js";
 import { createSnapshotService } from "./snapshots/index.js";
+import { RemoteAccess } from "./remote/index.js";
 import { createRpc } from "./rpc/index.js";
 import { mountGoal } from "./goal/index.js";
 import { Lifecycle } from "./lifecycle.js";
 import {
   createDeviceLinkRouter, createProviderHandlers, createDeviceLinkManager, createAdbLinkFactory, createFsHandlers,
 } from "./device-link/index.js";
-import { readProviders, writeProviders } from "./config/index.js";
+import { readProviders, writeProviders, USER_DIR } from "./config/index.js";
 
 const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
 
@@ -243,6 +244,9 @@ async function createCore(overrides = {}) {
   // A2A is an edge adapter over the same agent runtime. It owns no timers or
   // background workers; the HTTP server entry starts it explicitly.
   core.a2a = new A2AService({ store, agent: core.agent, interactions, logger: console });
+  // Remote access keys and pairing; the listener is started by the entry
+  // (launcher) only when settings.remote.enabled is on.
+  core.remote = new RemoteAccess({ dir: path.join(USER_DIR, "remote") });
   return core;
 }
 

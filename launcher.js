@@ -22,6 +22,8 @@ import {
 import { createChannelHistoryManager } from "./lib/channel-history/manager.js";
 import { PROJECT_ROOT } from "./lib/paths/index.js";
 import { startTransport } from "./core/transport.js";
+import { createRemoteTransport } from "./core/transports/remote.js";
+import { readSettings } from "./core/config/index.js";
 
 const AGENT_UI = process.env.AGENT_UI || "electron";
 const TRANSPORT = process.env.AGENT_TRANSPORT || "http";
@@ -108,6 +110,22 @@ app.whenReady()
       console.error("[launcher] pause restore failed:", (e && e.message) || e);
     }
     server = await startTransport(TRANSPORT, core, { uiToken: UI_TOKEN });
+    // Remote access over the network (agent-specs docs/v2/remote/auth.md):
+    // off by default; a failure here must not stop the local app.
+    // The listener is owned by core.remote so the UI can turn it on and off.
+    const remoteSettings = readSettings().remote || {};
+    const remotePort = process.env.AGENT_REMOTE_PORT || remoteSettings.port;
+    core.remote.setListener(() => createRemoteTransport({
+      port: remotePort === undefined ? undefined : Number(remotePort),
+      host: remoteSettings.host,
+    }).start(core));
+    if (remoteSettings.enabled === true || process.env.AGENT_REMOTE_PORT) {
+      try {
+        await core.remote.startListener();
+      } catch (e) {
+        console.error("[launcher] remote access failed to start:", (e && e.message) || e);
+      }
+    }
     ui = await loadUI(AGENT_UI);
     return server;
   })
@@ -144,6 +162,7 @@ app.on("before-quit", async () => {
   stopAllA2AListeners();
   stopAllListeners();
   if (server && server.close) server.close();
+  if (core && core.remote) core.remote.stopListener().catch(() => {});
   // Core owns service cleanup in reverse construction order. The launcher only
   // stops inbound listeners, writes snapshots, and closes the transport.
   if (core && typeof core.dispose === "function") {

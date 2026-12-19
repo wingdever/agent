@@ -232,6 +232,7 @@
     if (App.routerUI && App.routerUI.onViewChange) App.routerUI.onViewChange(name);
     if (App.agentsUI && App.agentsUI.onViewChange) App.agentsUI.onViewChange(name);
     if (App.androidUI && App.androidUI.onViewChange) App.androidUI.onViewChange(name);
+    if (App.remoteUI && App.remoteUI.onViewChange) App.remoteUI.onViewChange(name);
     App.scheduleHeaderEval(); // 表头内容随视图变化，重新评估紧凑态
     if (App.refreshViewLayout) App.refreshViewLayout(name);
   };

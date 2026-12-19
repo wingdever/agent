@@ -28,6 +28,7 @@ UI / HTTP / Agent tool
 - main Agent：`actorForAgent({ kind, sessionId, profileId })` 只在 `kind !== "subagent"` 且 `profileId === "main"` 时给 main scopes。
 - 子 Agent 默认空 scopes；调用控制面命令会在 handler 前被拒绝。
 - 命令的 `scopes` 必须被 actor scopes 完全覆盖，且 `expose[actor.kind] === true`。
+- 已配对的远程设备：`{ kind:"ui", id:"remote:<指纹>", scopes:["*"] }`，由远程监听按客户端证书派生，见 `remote-access.md`。
 - actor 由传输层或 session 派生，不从工具参数或 RPC params 读取。
 
 ## 3. 确认协议
@@ -57,6 +58,6 @@ UI / HTTP / Agent tool
 - UI 已接入通用确认：`ui/web/api.js` 收到 `confirmation_required` 后弹一次确认并调用 `control.confirm`。
 - 新增「控制面」页：`ui/web/control-ui.js` 从 `control.catalog` 渲染域/命令/schema，可直接执行任意可见命令；现有业务表单尚未全部改为由 catalog 动态生成。
 - G4 文本闭环的契约层已跑通：建 Profile、绑通道、改模型、写权限、建定时、派 Task、读 Task、读报告。真实 UI 全链路和实际 worker 报告生成仍未验收。
-- `/api/call` 已有传输门禁：未配置 UI token 时只接受 loopback，配置 `AGENT_API_TOKEN` 后必须携带 Bearer 或 `X-Agent-Token`；配置 `AGENT_SERVICE_TOKEN` 后，`X-Agent-Service-Token` 映射为 service actor，只可见 `host.*`。远程 scoped token 仍未开放。
+- `/api/call` 已有传输门禁：未配置 UI token 时只接受 loopback，配置 `AGENT_API_TOKEN` 后必须携带 Bearer 或 `X-Agent-Token`；配置 `AGENT_SERVICE_TOKEN` 后，`X-Agent-Service-Token` 映射为 service actor，只可见 `host.*`。远程访问不走令牌：独立的 HTTPS 监听按客户端证书公钥认证（`remote-access.md`）；远程 scoped token 仍未开放。
 - `exec.agent` 仍暴露完整 Agent 实例及 `shared` 服务，`requires` 不是完整权限边界。
 - 全量 `npm run verify` 当前为 748 tests / 745 pass / 3 skipped / 0 fail；架构扫描 15 条规则 clean。
