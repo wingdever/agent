@@ -6,5 +6,5 @@
 
 ## 未决问题
 
-- M7.6 的 Flutter 远程控制客户端尚未开工；Kotlin 本地客户端在 mobile-agent 仓库。
+- M7.6 的移动控制面由 mobile-agent 实现，配对与会话交给电脑运行已通，远程审批、断线重连与多服务器待做；不建 Flutter 客户端。
 - 断点恢复与 subagent 完整能力仍在路线图中。

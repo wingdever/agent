@@ -81,8 +81,7 @@ flowchart LR
     end
     subgraph M76["M7.6 remote-control（移动远程控制）"]
         direction TB
-        m76k["Kotlin 本地客户端（先实现）"]
-        m76a["Flutter Android 客户端"]
+        m76k["mobile-agent Android 客户端"]
         m76b["配对 / 认证 / 多服务器"]
         m76c["会话 / 流式事件 / 审批"]
     end
@@ -389,17 +388,14 @@ colony 作为容器嵌套包含 agent（含其 subagent 委派能力）/ agent-t
 
 定位：这是主线里的**移动控制面**，不是新 Agent、不是新 transport，也不替代 channels 的 IM 入口。它直接连自有 HTTP/WebSocket RPC，复用现有 session/stream 事件和 session snapshot；只做客户端与配对/认证，不复制一套 agent runtime。
 
-移动端包含两类客户端，分别落在不同仓库，实现顺序如下：
+移动端只有一个客户端：mobile-agent 仓库的 Kotlin Android 应用，同时是本地运行时（设备上运行 core 的子集）、远程控制面与 device-link 设备端。不另建 Flutter 客户端：AI 辅助编码下按平台写原生客户端成本足够低，跨端框架不再划算；需要 iOS 时按 agent-specs 约定另写原生客户端。
 
-- Kotlin 本地客户端：落在 mobile-agent 仓库，在设备上运行 core 的子集，云端只提供模型 API，不连接远程 Agent 服务；先实现。
-- Flutter 远程控制客户端：落在独立仓库 flutter-agent，连接自有 Agent 服务做控制面，即下述方案；后实现。
+前置依赖：配对与认证走 agent-specs v2 `docs/v2/remote/auth.md`（ssh 式公私钥、双向 TLS、扫码配对，两端已实现），不再等 M7.5 的令牌入口；M1 的 session 恢复提供断线后的会话基线；M3 channels 的 transport/事件接口作为复用面。
 
-前置依赖：M7.5 的容器化/服务化提供稳定的部署形态与令牌入口；M1 的 session 恢复提供断线后的会话基线；M3 channels 的 transport/事件接口作为复用面。flutter-agent 在 mobile-agent 实现完成后启动，并等待 M7.5 提供令牌入口。
+#### Android 客户端（mobile-agent 仓库）
 
-#### Flutter Android 客户端（flutter-agent 仓库）
-
-- 目标：Flutter 单代码库出 Android 客户端，先单服务器直连，再多服务器地址簿；会话列表、消息流、发送与中断、审批/提问、附件上传、断线重连、后台推送。
-- 分期：RC0 骨架 + 配对/令牌与安全存储；RC1 会话列表、消息流、发送与中断；RC2 审批、提问、附件上传；RC3 后台推送、多服务器切换、断线重连；RC4 交互与跨端一致性打磨。
+- 目标：先单服务器直连，再多服务器地址簿；会话列表、消息流、发送与中断、审批/提问、附件上传、断线重连、后台推送。
+- 已有：配对（扫码 / 手动）、双向 TLS 固定主机指纹、会话交给电脑运行。待做：局域网真机扫码联调、远程审批与提问、附件上传、断线重连、多服务器地址簿、后台推送。
 - 边界：不引入新的工具权限层级；远程控制仍走服务端权限 gate，token 只代表「能连」，不代表「能执行任意工具」。
 - 约定：会话、消息、审批与事件走 agent-specs 的 v1 事实约定；配对、认证、多服务器地址簿等控制面约定由 agent-specs 的 v2 建议目标承载，标注建议采用，待 agent 实现 M7.5 后转正。
 
@@ -635,7 +631,7 @@ fixture 任务评测框架、SWE-bench / GAIA / AgentBench / WebArena / OSWorld 
 | 消息排队 / 中断 / 编辑重发 | Cline / Goose / Codex（instant_interrupt） | 消息排队 / 中断 / 编辑重发 |
 | 会话 fork / 检查点回退 | Codex /fork / Pi 会话树 / OpenCode --fork / Goose fork / OpenHands selective undo / Gemini /restore | 会话 fork（Pi 会话树是完整形态） |
 | 文件改动检查点/回退（edit-undo） | Cline checkpoints / OpenHands selective undo / Gemini /restore | 文件改动检查点 / 回退 |
-| 多渠道入口（IM/移动） | OpenClaw（Telegram/Discord/Slack/WhatsApp）/ Hermes（同） | M3 channels（可插拔 IM 客户端）+ M7.6 remote-control（Flutter Android 控制面） |
+| 多渠道入口（IM/移动） | OpenClaw（Telegram/Discord/Slack/WhatsApp）/ Hermes（同） | M3 channels（可插拔 IM 客户端）+ M7.6 remote-control（mobile-agent Android 控制面） |
 | 轨迹/经验格式标准化 | Letta（trajectory 包）/ DSH（session-query） | 轨迹 / 经验格式标准化 |
 | agent 间通信 / 交接协议 | OpenAI SDK handoff=工具+input_filter / OpenClaw team RFC / Claude Code 跨会话消息 / Codex worktree / CrewAI context+guardrail | 交接=动作（工具调用）、输入过滤 + 依赖声明 + 校验门；跨会话消息为先行形态 |
 | **自我进化 / 学习闭环** | Hermes（自动建技能+后台反思+GEPA 生态）、Pi（自己写扩展）、Claude Code（auto memory）、Letta（sleep-time） | 自我进化 / 学习闭环 |

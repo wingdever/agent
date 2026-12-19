@@ -170,7 +170,7 @@ loops.json           # 该 Profile 的 hooks
 
 主线按“最小可用 → 工具 → 工作流 → 角色 → 自治 → 团队 → 集群 → 服务化 → 移动远程控制 → 分布式 → 多用户 → 评测 → 健壮性”推进。
 
-当前主线包含 **M7.6 remote-control**：Flutter Android 远程控制客户端，作为现有 Agent 的移动控制面，直接复用 session/stream 事件，不复制 runtime。
+当前主线包含 **M7.6 remote-control**：mobile-agent Android 客户端，作为现有 Agent 的移动控制面，直接复用 session/stream 事件，不复制 runtime。
 
 ## Contributing
 
