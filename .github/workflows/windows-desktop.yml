@@ -1,0 +1,48 @@
+name: Windows desktop build
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-desktop:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test SQLite storage adapter
+        env:
+          AGENT_STORAGE: sqlite
+        run: node --test "test/core/storage/*.test.js"
+
+      - name: Build portable Windows app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: pnpm run dist:win
+
+      - name: Upload Windows zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: Agent-windows-x64
+          path: dist/Agent-*-win-x64.zip
+          if-no-files-found: error
+          retention-days: 14

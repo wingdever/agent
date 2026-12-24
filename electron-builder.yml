@@ -1,0 +1,40 @@
+appId: com.wing.agent
+productName: Agent
+artifactName: Agent-${version}-win-${arch}.${ext}
+directories:
+  output: dist
+
+# Portable zip: app files stay writable beside the exe, so config and data live
+# under resources/app/{user,data,agents}. Do not install under Program Files.
+asar: false
+# Prebuilt native modules already load under Electron; rebuilding node-pty's
+# winpty from source fails because the npm tarball lacks its helper script.
+npmRebuild: false
+
+files:
+  - package.json
+  - launcher.js
+  - a2a-server.js
+  - acp-bridge.js
+  - acp-server.js
+  - core/**/*
+  - lib/**/*
+  - tools/**/*
+  - providers/**/*
+  - proxies/**/*
+  - accounts/**/*
+  - services/**/*
+  - assets/**/*
+  - ui/**/*
+  - "!ui/electron/node_modules/**"
+  - docs/**/*
+  - "!docs/tmp/**"
+  - "!docs/text/**"
+  - "!docs/handoff.md"
+  - "!docs/tool-plan.md"
+  - scripts/**/*
+
+win:
+  target:
+    - target: zip
+      arch: [x64]

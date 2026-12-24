@@ -49,6 +49,8 @@ pnpm start
 
 `pnpm start` 启动默认 Electron UI 与 HTTP transport。首次启动会读取 `user/` 下的配置；`user/` 与 `agents/` 是本地配置，不随仓库提交。
 
+Windows 便携桌面版：`pnpm run dist:win` 生成 `dist\Agent-0.1.0-win-x64.zip`；详见 [`docs/usage/windows-desktop.md`](docs/usage/windows-desktop.md)。
+
 ### 常用命令
 
 | 命令 | 作用 |

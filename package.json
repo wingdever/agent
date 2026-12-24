@@ -9,6 +9,7 @@
   "scripts": {
     "prestart": "node scripts/build-icons.js",
     "start": "node scripts/build-icons.js && electron .",
+    "dist:win": "node scripts/build-icons.js && node scripts/graph/scan.js --allow-arch-errors && electron-builder --win --x64 --publish never",
     "test": "node --test \"test/**/*.test.js\"",
     "graph": "node scripts/graph/scan.js",
     "verify": "node scripts/verify/index.js",
@@ -27,6 +28,7 @@
     "cytoscape": "^3.35.0",
     "cytoscape-dagre": "^3.0.0",
     "electron": "44.9.3",
+    "electron-builder": "26.18.0",
     "es-module-lexer": "^3.0.5",
     "node-gyp": "^13.1.0",
     "zod": "4.6.7"

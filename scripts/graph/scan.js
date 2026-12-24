@@ -9,7 +9,7 @@
 // edge rules from runtime-edges.json (data-driven dynamic requires) and
 // writes ui/web/graph-data.json for the graph tab to fetch.
 //
-// Usage: node scripts/graph/scan.js
+// Usage: node scripts/graph/scan.js [--allow-arch-errors]
 // Re-run after changing code; the graph tab always reads the generated file.
 
 import fs from "fs";
@@ -24,6 +24,7 @@ const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..", "..");
 const RULES_FILE = path.join(__dirname, "runtime-edges.json");
 const OUT_FILE = path.join(ROOT, "ui", "web", "graph-data.json");
+const ALLOW_ARCH_ERRORS = process.argv.includes("--allow-arch-errors");
 
 // Scan roots relative to ROOT. Anything reachable from these is a graph node.
 const SCAN_ROOTS = ["launcher.js", "lib", "core", "tools", "ui", "providers", "accounts", "proxies", "scripts"];
@@ -225,7 +226,7 @@ async function main() {
   for (const m of missing) console.warn(`[graph] unresolved relative require in ${m.from}: ${m.specifier}`);
   reportArch(arch);
   console.log(`[graph] wrote ${toRel(OUT_FILE)}`);
-  if (arch.summary.error > 0) process.exitCode = 1;
+  if (arch.summary.error > 0 && !ALLOW_ARCH_ERRORS) process.exitCode = 1;
 }
 
 function reportArch(arch) {

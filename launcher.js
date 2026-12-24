@@ -8,6 +8,7 @@
 // HTTP/SSE surface: it never builds a driver or opens a platform connection.
 import path from "path";
 import { randomBytes } from "crypto";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { app, BrowserWindow } from "electron";
 import { createCore } from "./core/index.js";
 import { createProxies } from "./proxies/registry.js";
@@ -39,6 +40,9 @@ const DATA_ROOT = process.env.CHANNEL_SERVICE_DATA_DIR
   ? path.resolve(process.env.CHANNEL_SERVICE_DATA_DIR)
   : serviceRepoRoot();
 
+// Keep Chromium state (localStorage, caches) with the portable app data.
+app.setPath("userData", path.join(PROJECT_ROOT, "data", "electron"));
+
 const a2aListeners = [];
 
 // UI 子项目注册表：将来新增 UI（如 web）在此登记即可，无需改协调逻辑。
@@ -62,8 +66,21 @@ let server = null;
 let core = null;
 let ui = null;
 
+function ensureProjectCwdAndUserConfig() {
+  // Packaged builds are portable: keep relative data/ paths beside the app
+  // and seed an editable provider skeleton on first launch.
+  if (app.isPackaged) process.chdir(PROJECT_ROOT);
+  const userDir = path.join(PROJECT_ROOT, "user");
+  const providersFile = path.join(userDir, "providers.json");
+  if (!existsSync(providersFile)) {
+    mkdirSync(userDir, { recursive: true });
+    copyFileSync(path.join(PROJECT_ROOT, "assets", "user", "providers.json"), providersFile);
+  }
+}
+
 app.whenReady()
   .then(async () => {
+    ensureProjectCwdAndUserConfig();
     console.log(`[launcher] 启动 transport 层 (${TRANSPORT}) …`);
     const proxies = await createProxies();
     console.log(`[launcher] proxies=${proxies.length}`);
