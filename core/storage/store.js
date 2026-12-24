@@ -117,6 +117,7 @@ class Store {
   listSessionForks(p) { return this.repos.conversation.listSessionForks(p); }
   deleteSessionFork(p) { return this.repos.conversation.deleteSessionFork(p); }
   getForkBoundary(p) { return this.repos.conversation.getForkBoundary(p); }
+  forkSession(p) { return this.repos.conversation.forkSession(p); }
 
   // ================= compaction facade（实现见 repositories/compaction.js）=================
   startCompaction(p) { return this.repos.compaction.startCompaction(p); }

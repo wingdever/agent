@@ -19,6 +19,7 @@ const OPS = {
   "session.profile.set": (s, p) => s.setSessionProfile(p),
   "session.prompt": (s, p) => s.getSessionPrompt(p),
   "session.trajectory": (s, p) => s.getTrajectory(p),
+  "session.fork": (s, p) => s.forkSession(p),
   "session.history": (s, p) => s.getSessionHistory(p),
   "session.surface": (s, p) => s.getSurface(p),
   "session.compactions": (s, p) => s.repos.compaction.listCompactions(p),

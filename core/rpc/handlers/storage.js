@@ -59,6 +59,15 @@ export default function defineStorageCommands(rpc) {
   write("session.restore", "session.restore");
   read("session.compactions", "session.compactions", bySession);
   read("session.trajectory", "session.trajectory", bySession);
+  read("session.fork", "session.fork", {
+    type: "object",
+    properties: {
+      session_id: anyId,
+      boundary: { oneOf: [{ type: "integer" }, { type: "string" }] },
+    },
+    required: ["session_id"],
+    additionalProperties: false,
+  });
 
   // workspaces.folder_path 存的是用户给的原始值（可能是 "Downloads" 这类相对路径），
   // UI 需要能显示完整位置，因此在返回行上附加计算字段 absolute_path（不落库）：

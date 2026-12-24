@@ -362,6 +362,7 @@ export const COMMAND_POLICIES = {
   "workspace.delete": uiOnly("workspace.delete", { summary: "删除工作区", kind: "destructive", scopes: ["workspace.write"], confirmation: "explicit", audit: { mode: "full" } }),
   "session.list": agentRead("session.list", { summary: "列出会话" }),
   "session.create": uiOnly("session.create", { summary: "创建会话", scopes: ["session.write"] }),
+  "session.fork": uiOnly("session.fork", { summary: "派生会话", scopes: ["session.write"] }),
   "session.update": uiOnly("session.update", { summary: "更新会话", scopes: ["session.write"] }),
   "session.delete": uiOnly("session.delete", { summary: "删除会话", kind: "destructive", scopes: ["session.write"], confirmation: "explicit", audit: { mode: "full" } }),
   "session.restore": uiOnly("session.restore", { summary: "恢复会话", scopes: ["session.write"] }),

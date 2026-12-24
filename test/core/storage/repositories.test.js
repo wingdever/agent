@@ -318,3 +318,45 @@ test("router ops are served by the router repository and settle once", async () 
     await cleanup(h);
   }
 });
+
+test("session.fork derives a frozen child session from a history boundary", async () => {
+  const h = await harness();
+  try {
+    const ws = await h.store.run("workspace.create", { folder_path: h.dir, folder_name: "fork-test" });
+    const parent = await h.store.run("session.create", { workspace_id: ws.id, name: "parent" });
+    const conv = h.store.repos.conversation;
+    const turn1 = await conv.createTurn({ session_id: parent.id, seq: 0, status: "succeeded" });
+    const step1 = await conv.createStep({ turn_id: turn1.id, seq: 0, status: "succeeded" });
+    await conv.addMessage({ step_id: step1.id, seq: 0, role: "user", content: "q1", session_id: parent.id, source: "user" });
+    await conv.addMessage({ step_id: step1.id, seq: 1, role: "assistant", content: "a1", session_id: parent.id });
+    const turn2 = await conv.createTurn({ session_id: parent.id, seq: 1, status: "succeeded" });
+    const step2 = await conv.createStep({ turn_id: turn2.id, seq: 0, status: "succeeded" });
+    await conv.addMessage({ step_id: step2.id, seq: 0, role: "user", content: "q2", session_id: parent.id, source: "user" });
+    await conv.addMessage({ step_id: step2.id, seq: 1, role: "assistant", content: "a2", session_id: parent.id });
+
+    const child = await h.store.run("session.fork", { session_id: parent.id, boundary: "before-last-user" });
+    assert.notEqual(child.id, parent.id);
+    assert.equal(child.workspace_id, parent.workspace_id);
+    const fork = await h.store.run("sessionFork.get", { child_session_id: child.id });
+    assert.equal(fork.parent_session_id, parent.id);
+    assert.equal(fork.parent_boundary_seq, 2);
+
+    const childSurface = await h.store.run("session.surface", { session_id: child.id });
+    assert.deepEqual(childSurface.nodes.map((n) => n.message.content), ["q1", "a1"]);
+
+    // Parent keeps its old reply and later changes do not affect the child.
+    const turn3 = await conv.createTurn({ session_id: parent.id, seq: 2, status: "succeeded" });
+    const step3 = await conv.createStep({ turn_id: turn3.id, seq: 0, status: "succeeded" });
+    await conv.addMessage({ step_id: step3.id, seq: 0, role: "user", content: "q3", session_id: parent.id, source: "user" });
+    assert.deepEqual(
+      (await h.store.run("session.surface", { session_id: parent.id })).nodes.map((n) => n.message.content),
+      ["q1", "a1", "q2", "a2", "q3"],
+    );
+    assert.deepEqual(
+      (await h.store.run("session.surface", { session_id: child.id })).nodes.map((n) => n.message.content),
+      ["q1", "a1"],
+    );
+  } finally {
+    await cleanup(h);
+  }
+});

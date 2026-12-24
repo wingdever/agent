@@ -121,6 +121,44 @@ class ConversationRepository {
     return row && row.boundary != null ? Number(row.boundary) : 0;
   }
 
+  // 从历史边界派生子会话：不复制父历史，只记录继承边界。
+  // boundary 为 "before-last-user" 时取最后一条 user 之前一条消息的 surface_seq，
+  // 便于以原 user 输入重新开始本轮；数值取该 surface_seq；缺省取已完成轮次末尾。
+  async forkSession({ session_id, boundary }) {
+    const parent = await this.getSession({ id: session_id });
+    if (!parent) throw new Error("session not found: " + session_id);
+    let seq;
+    if (boundary === "before-last-user") {
+      const own = await this._ownSurfaceNodes(session_id);
+      let at = -1;
+      for (let i = own.length - 1; i >= 0; i--) {
+        if (own[i].message.role === "user") { at = i; break; }
+      }
+      seq = at <= 0 ? 0 : Number(own[at - 1].seq);
+    } else if (boundary != null && /^\d+$/.test(String(boundary))) {
+      seq = Number(boundary);
+    } else {
+      seq = await this.getForkBoundary({ session_id });
+    }
+    const child = await this.createSession({
+      workspace_id: parent.workspace_id,
+      kind: parent.kind,
+      name: parent.name,
+      description: parent.description,
+      activity: parent.activity,
+      profile_id: parent.profile_id,
+      profile_source: parent.profile_source,
+      profile_snapshot: parent.profile_snapshot,
+      profile_hash: parent.profile_hash,
+    });
+    await this.addSessionFork({
+      child_session_id: child.id,
+      parent_session_id: parent.id,
+      parent_boundary_seq: seq,
+    });
+    return child;
+  }
+
   // ---- turns ----
 
   listTurns({ session_id }) { return this.store._list("turns", { session_id }, "seq"); }
