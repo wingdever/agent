@@ -95,6 +95,30 @@
     });
   };
 
+  // 设备页两个子页（USB连接 / 远程访问）共用 android 的侧栏 pane。
+  App.mountAndroidSidebarTabs = function mountAndroidSidebarTabs(node) {
+    if (!App.sidebar || !node) return;
+    var host = App.sidebar.querySelector(".android-tabs-host");
+    if (!host) return;
+    host.textContent = "";
+    host.appendChild(node);
+  };
+
+  App.mountAndroidSidebarPage = function mountAndroidSidebarPage(name, node) {
+    if (!App.sidebar || !node) return;
+    var host = App.sidebar.querySelector('.android-sidebar-page[data-android-page="' + name + '"]');
+    if (!host) return;
+    host.textContent = "";
+    host.appendChild(node);
+  };
+
+  App.showAndroidSidebarPage = function showAndroidSidebarPage(name) {
+    if (!App.sidebar) return;
+    Array.prototype.forEach.call(App.sidebar.querySelectorAll(".android-sidebar-page"), function (node) {
+      node.hidden = node.getAttribute("data-android-page") !== name;
+    });
+  };
+
   // 右栏三个上下文页：详情 / 网页 / 终端；网页与终端不再占据主视图。
   App.showContextTab = function showContextTab(name) {
     if (!App.contextPanel) return;

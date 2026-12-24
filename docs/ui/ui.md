@@ -52,9 +52,11 @@
 | **toast-host** | 轻量提示条容器（右上角，操作失败 / 已删除等非阻断反馈） |
 | **toast*** | 单条提示（kind：info / warn / error；自动消失，点击可关） |
 | **thread-sidebar** | 左侧栏容器：按当前主视图切换 .sidebar-pane；无专属 pane 的视图自动收起 |
-| **sidebar-pane** | 每视图侧栏 pane：chat / models / tools / skills / agents / flow / permissions / channels / meta / router；由 App.mountSidebarPane(view, node) 填充 |
+| **sidebar-pane** | 每视图侧栏 pane：chat / models / tools / skills / agents / flow / permissions / channels / meta / router / android；由 App.mountSidebarPane(view, node) 填充 |
 | **router-sidebar** | 路由页侧栏：CodeBuddy bridge 面板（状态/启停/新建实例）+ worker 目录（标题/刷新/实例列表）；主区只留治理、派工、Task 与对话 |
 | **meta-sidebar-page** | 本体侧栏随子页切换：meta-control 显示管理命令目录，meta-graph 暂时留空；由 App.mountMetaSidebarPage / App.showMetaSidebarPage 管理 |
+| **android-tabs-host** | 设备页侧栏顶部的子页入口（`android-tabs`）：「USB连接」「远程访问」两个 `meta-page-btn` |
+| **android-sidebar-page** | 设备页侧栏随子页切换：wired 放 USB 连接胶囊按钮（连接 USB / 断开）、状态行与「刷新」，remote 放远程访问胶囊按钮与状态行；由 App.mountAndroidSidebarPage / App.showAndroidSidebarPage 管理 |
 | **sidebar-header** | 会话栏头部 |
 | **agent-badge** | 当前 Agent 标识 |
 | **left-collapse-button** | 折叠当前视图的侧栏；折叠状态按视图分别记忆 |
@@ -175,10 +177,13 @@
 | **channels-action-btn** | 启停按钮，只在详情区；按状态切换启动/停止，操作前二次确认 |
 | **channels-agent-select** | 通道详情里的 agent 下拉：主智能（默认）或 agents/ 里的某个代理 |
 | **android-view-btn** | 配置组的设备入口（设备）：打开 android-page，经 device.* 桥接命令操作已连接的 Android 设备 |
-| **android-page** | 设备主视图页：连接控制 + 状态 + 三个功能面板（Provider / UI 树 / 文件），数据经 `device.call` 转发到手机 |
-| **android-toolbar** | 设备页工具条：连接 / 断开 / 刷新按钮 |
-| **remote-access** | 设备页顶部的「手机远程访问」块（`remote-ui.js`）：开关、本机地址与主机指纹、「添加手机」二维码（配对码与倒计时）、已配对手机列表（名称、指纹、添加与最近连接时间、移除） |
-| **android-connect-btn** / **android-disconnect-btn** | 建链（先 adb forward 再握手）/ 断链；按连接状态互斥显示 |
+| **android-page** | 设备主视图页，侧栏分「USB连接」与「远程访问」两部分 |
+| **android-viewport** | 设备主区容器，按侧栏选择显隐 `android-subpage` |
+| **android-wired-view** | USB连接子页：概览 / Provider / UI 树 / 文件面板，设备命令经 `device.call` 转发到手机 |
+| **android-remote-view** | 远程访问子页：承载 `remote-access` |
+| **remote-access** | 远程访问子页主区（`remote-ui.js`）：开启后显示本机地址与主机指纹、「添加手机」二维码（配对码与倒计时）、已配对手机列表（名称、指纹、添加与最近连接时间、移除）；未开启时只显示一行引导 |
+| **android-connect** / **android-disconnect** / **android-refresh** | USB连接侧栏的胶囊按钮（`.think-switch` 样式）：建链（先 adb forward 再握手）/ 断链 / 重取状态与数据；连接按钮在已连接时带 `.active` 高亮并切为「断开」 |
+| **remote-toggle** | 远程访问侧栏的胶囊按钮（`.think-switch` 样式）：起停远程监听，已开启时带 `.active` 高亮 |
 | **android-status-section** | 连接状态区：连接与否、对端平台与协议、可用命令 |
 | **android-providers-section** | Provider 面板：列出设备 llm provider，提供 upsert 编辑与 sync 同步 |
 | **android-ui-section** | UI 树面板：树形展示 `device.ui.tree` 的节点，点击节点执行语义操作（click/输入等）并显示操作后新树 |
@@ -891,19 +896,24 @@ agents-delete-btn(click) -> uiConfirm -> agent.delete({id}) -> 只针对其它�
 
 ### 3.10 android-page（设备互联交互）
 
-进入 android-page -> device.status 读取连接状态；未连接时只显示占位与「连接 USB」按钮，已连接时并行拉取 device.info、device.config.providers.get、device.fs.list 与 device.ui.tree
-android-connect-btn(click) -> device.connect（先建 adb forward 再握手）-> 成功后重取全部数据；失败时 toast 显示后端错误并回到未连接态
-android-disconnect-btn(click) -> device.disconnect -> 回到未连接态
-android-refresh-btn(click) -> 重取状态与已连接时的全部数据
+侧栏 `android-tabs` 的「USB连接」「远程访问」切换 `android-viewport` 下的两个 `android-subpage`，并同步切换 `android-sidebar-page`；进入设备页默认落在「USB连接」。
+
+USB连接：
+
+进入「USB连接」-> device.status 读取连接状态；侧栏渲染连接胶囊按钮、状态行与「刷新」，未连接时主区只显示占位，已连接时并行拉取 device.info、device.config.providers.get、device.fs.list 与 device.ui.tree
+android-connect(click) -> device.connect（先建 adb forward 再握手）-> 成功后重取全部数据；失败时 toast 显示后端错误并回到未连接态
+android-disconnect(click) -> device.disconnect -> 回到未连接态
+android-refresh(click) -> 重取状态与已连接时的全部数据
 所有设备命令经 device.call(fn, params) 桥接转发到手机，不进 core.rpc 命令面
 
 Provider 面板：列出设备 llm provider（name/base_url/是否配置 key）；upsert 按 name 写入/更新，sync 选 merge（api_key 空保留设备值）或 replace 整份覆盖，操作后重取列表
 UI 树面板：树形渲染 device.ui.tree 的节点（type/text/desc/flags/bounds）；点节点展开操作菜单（click/longPress/setText/scroll/toggle/focus/select），调 device.ui.act({nodeId, action, value}) 后用响应的 ui 更新整棵树
 文件面板：device.fs.list({path}) 列目录、device.fs.read({path}) 看内容、device.fs.write({path, content}) 保存；路径相对设备 workspace 根，越界由后端拒绝
 
-remote-access（手机经网络远程使用本机 agent，见 docs/runtime/remote-access.md）：
-进入设备页 -> remote.status 读取开关、地址、主机指纹、配对窗口、待批请求与已配对设备
-remote-toggle(change) -> remote.setEnabled({payload:{enabled}})：当场起停远程监听并写入 settings.remote.enabled
+远程访问（手机经网络远程使用本机 agent，见 docs/runtime/remote-access.md）：
+
+进入「远程访问」-> remote.status 读取开关、地址、主机指纹、配对窗口、待批请求与已配对设备；侧栏渲染远程访问胶囊按钮（已开启时高亮）与状态行，主区未开启时只显示一行引导
+remote-toggle(click) -> remote.setEnabled({payload:{enabled}})：当场起停远程监听并写入 settings.remote.enabled
 remote-add-phone(click) -> remote.pairing.start -> 用 vendor/qrcode.js 把返回的 {v, url, host, code, expires_at} 画成二维码，旁边显示配对码与倒计时；新设备配对成功后二维码自动收起并 toast；「收起」只关面板（窗口到期自失效）
 remote-revoke(click) -> 确认弹窗 -> remote.revoke({payload:{fingerprint}})
 开关打开时每 3 秒轮询 remote.status（不限当前视图）：有待批请求即弹「允许设备连接？」（设备名与指纹），允许 / 拒绝 -> remote.pairing.answer({payload:{fingerprint, allow}})
@@ -924,10 +934,11 @@ activity-bar
    note: 唯一导航；侧栏折叠时 activity-bar 不动
 
 thread-sidebar
-   children: sidebar-pane*（chat / models / tools / skills / agents / flow / permissions / channels / meta / router）
+   children: sidebar-pane*（chat / models / tools / skills / agents / flow / permissions / channels / meta / router / android）
    arrange: vertical
    note: showView 按视图切换 pane；无 pane 的视图收起侧栏；折叠状态按视图分别记忆；折叠时宽度归零，activity-bar 不参与折叠
    meta-pane: meta-tabs（控制面 / 代码图）在上，下方是 meta-control（管理命令目录）与 meta-graph（暂空）
+   android-pane: android-tabs（USB连接 / 远程访问）在上，下方是 wired（连接胶囊按钮 / 状态 / 刷新）与 remote（远程访问胶囊按钮 / 状态）两个 android-sidebar-page
    row-actions: 工作区头部常显「+ 会话」，会话行常显名称；重命名 / 删除收进行内「⋯」菜单（点击「⋯」不触发选中会话，点菜单外关闭）
 
 sidebar-header

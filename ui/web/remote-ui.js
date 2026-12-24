@@ -1,7 +1,7 @@
 "use strict";
 // remote-access：手机经网络远程使用本机 agent（agent-specs docs/v2/remote/auth.md，
-// docs/runtime/remote-access.md）。设备页顶部一块：开关、本机地址与主机指纹、
-// 「添加手机」二维码、已配对手机列表；另在任何视图下弹出"允许设备连接？"。
+// docs/runtime/remote-access.md）。侧栏放开关与状态，主区放地址、主机指纹、
+// 「添加手机」二维码与已配对手机列表；另在任何视图下弹出"允许设备连接？"。
 // 依赖 window.AgentClient（api.js）、App.showModal（state.js）与 vendor/qrcode.js。
 (function () {
   function el(tag, attrs, children) {
@@ -57,22 +57,31 @@
 
   // ---- panel ----
 
-  function render() {
+  function renderSidebar() {
+    if (!window.App || !window.App.mountAndroidSidebarPage) return;
+    var st = S.status;
+    var enabled = !!(st && st.enabled);
+    var btn = el("button", {
+      className: "think-switch" + (enabled ? " active" : ""),
+      dataset: { name: "remote-toggle" },
+      onclick: function () { if (!S.busy) setEnabled(!enabled); },
+    }, "远程访问");
+    if (S.busy) btn.disabled = true;
+    var status = !st ? "读取状态失败"
+      : enabled ? "已开启 · " + (st.url || "—")
+      : "已关闭";
+    window.App.mountAndroidSidebarPage("remote", el("div", { className: "android-sidebar-content" }, [
+      btn,
+      el("div", { className: "android-sidebar-status", title: status }, status),
+    ]));
+  }
+
+  function renderMain() {
     var root = document.getElementById("remoteAccess");
     if (!root) return;
     root.innerHTML = "";
     var st = S.status;
     var enabled = !!(st && st.enabled);
-
-    var toggle = el("input", {
-      type: "checkbox", className: "remote-toggle", dataset: { name: "remote-toggle" }, checked: enabled,
-      onchange: function (e) { setEnabled(e.target.checked); },
-    });
-    if (S.busy) toggle.disabled = true;
-    root.appendChild(el("div", { className: "remote-head" }, [
-      el("span", { className: "remote-title" }, "手机远程访问"),
-      el("label", { className: "remote-switch" }, [toggle, el("span", null, enabled ? "已开启" : "已关闭")]),
-    ]));
 
     if (!st) {
       root.appendChild(el("div", { className: "remote-hint" }, "读取远程访问状态失败。"));
@@ -95,10 +104,15 @@
       S.qr = null;
       root.appendChild(el("div", { className: "remote-actions" }, [
         el("button", { className: "primary", dataset: { name: "remote-add-phone" }, onclick: startPairing }, "添加手机"),
-        el("span", { className: "remote-hint-inline" }, "也可以在手机上手动输入上面的地址，再在这里点「允许」。"),
+        el("span", { className: "remote-hint-inline" }, "也可在手机上手动输入地址，再由这里允许。"),
       ]));
     }
     root.appendChild(renderDevices(st.devices));
+  }
+
+  function render() {
+    renderSidebar();
+    renderMain();
   }
 
   function renderQr() {
@@ -193,7 +207,7 @@
     var allow = await window.App.showModal({
       kind: "confirm", title: "允许设备连接？",
       message: "「" + request.name + "」请求远程使用这里的 agent。\n设备指纹 " + request.fingerprint +
-        "\n允许后它能以你的身份发消息、运行工具；可随时在 设备 › 手机远程访问 移除。",
+        "\n允许后它能以你的身份发消息、运行工具；可随时在 设备 › 远程访问 移除。",
       okText: "允许", cancelText: "拒绝",
     });
     try {

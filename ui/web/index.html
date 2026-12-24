@@ -77,6 +77,11 @@
       <div class="meta-sidebar-page" data-meta-page="meta-control" data-name="meta-sidebar-control"></div>
       <div class="meta-sidebar-page" data-meta-page="meta-graph" data-name="meta-sidebar-graph" hidden></div>
     </div>
+    <div class="sidebar-pane" data-sidebar-for="android" data-name="sidebar-pane-android" hidden>
+      <div class="android-tabs-host" data-name="android-tabs-host"></div>
+      <div class="android-sidebar-page" data-android-page="wired" data-name="android-sidebar-wired"></div>
+      <div class="android-sidebar-page" data-android-page="remote" data-name="android-sidebar-remote" hidden></div>
+    </div>
   </aside>
 
   <!-- chat-viewport: 中间聊天主视口 -->
@@ -222,17 +227,17 @@
         </div>
       </div>
 
-      <!-- android-page: device-link 设备互联页——连接控制 + 状态 + Provider / UI 树 / 文件三面板 -->
+      <!-- android-page: 设备互联，侧栏分「USB连接」与「远程访问」两个子页 -->
       <div class="android-page" id="androidPage" data-view="android" data-name="android-page" hidden>
-        <div class="android-toolbar" data-name="android-toolbar">
-          <span class="android-page-title" data-name="android-page-title">Android 设备</span>
-          <button class="android-connect-btn" id="androidConnect" data-name="android-connect">连接 USB</button>
-          <button class="android-disconnect-btn" id="androidDisconnect" data-name="android-disconnect" hidden>断开</button>
-          <button class="android-refresh-btn" id="androidRefresh" data-name="android-refresh" title="重新拉取设备数据">刷新</button>
+        <div class="android-viewport" data-name="android-viewport">
+          <div class="android-subpage" data-android-page="wired" data-name="android-wired-view">
+            <div class="android-body" id="androidBody" data-name="android-body"></div>
+          </div>
+          <div class="android-subpage" data-android-page="remote" data-name="android-remote-view" hidden>
+            <!-- remote-access: 手机经网络远程使用本机 agent 的配对与设备管理（remote-ui.js） -->
+            <div class="remote-access" id="remoteAccess" data-name="remote-access"></div>
+          </div>
         </div>
-        <!-- remote-access: 手机经网络远程使用本机 agent 的配对与设备管理（remote-ui.js） -->
-        <div class="remote-access" id="remoteAccess" data-name="remote-access"></div>
-        <div class="android-body" id="androidBody" data-name="android-body"></div>
       </div>
     </div>
   </main>

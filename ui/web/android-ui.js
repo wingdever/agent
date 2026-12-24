@@ -371,7 +371,7 @@
     ]));
     if (!connected) {
       body.appendChild(el("div", { className: "android-panel-body empty-hint" },
-        "未连接设备。点上方「连接 USB」后查看设备数据。"));
+        "未连接设备。点侧栏「连接 USB」后查看设备数据。"));
       return;
     }
     var panel = S.tab === "providers" ? renderProviderPanel()
@@ -382,10 +382,33 @@
   }
 
   function syncButtons(connected) {
-    var c = document.getElementById("androidConnect");
-    var d = document.getElementById("androidDisconnect");
-    if (c) c.hidden = !!connected;
-    if (d) d.hidden = !connected;
+    if (!window.App || !window.App.mountAndroidSidebarPage) return;
+    var action = connected
+      ? el("button", {
+          className: "think-switch active",
+          dataset: { name: "android-disconnect" },
+          onclick: function () { doDisconnect().catch(function () {}); },
+        }, "断开")
+      : el("button", {
+          className: "think-switch",
+          dataset: { name: "android-connect" },
+          onclick: function () { doConnect().catch(function () {}); },
+        }, "连接 USB");
+    var statusText = connected
+      ? "已连接" + (S.status && S.status.state ? " · " + S.status.state : "")
+      : "未连接";
+    window.App.mountAndroidSidebarPage("wired", el("div", { className: "android-sidebar-content" }, [
+      action,
+      el("div", { className: "android-sidebar-row" }, [
+        el("span", { className: "android-sidebar-status", title: statusText }, statusText),
+        el("button", {
+          className: "android-sidebar-refresh",
+          dataset: { name: "android-refresh" },
+          title: "重新拉取设备数据",
+          onclick: function () { refresh().catch(function () {}); },
+        }, "刷新"),
+      ]),
+    ]));
   }
 
   async function loadData() {
@@ -425,16 +448,53 @@
     catch (e) { toast("断开失败：" + errText(e)); }
   }
 
+  var ANDROID_PAGES = [
+    { name: "wired", title: "USB连接" },
+    { name: "remote", title: "远程访问" },
+  ];
+  var androidPage = "wired";
+  var sidebarBuilt = false;
+
+  function showAndroidPage(name) {
+    androidPage = name;
+    var page = document.getElementById("androidPage");
+    if (page) {
+      Array.prototype.forEach.call(page.querySelectorAll(".android-subpage"), function (node) {
+        node.hidden = node.getAttribute("data-android-page") !== name;
+      });
+    }
+    var tabs = document.querySelector(".android-tabs-host .meta-tabs");
+    if (tabs) {
+      Array.prototype.forEach.call(tabs.querySelectorAll(".meta-page-btn"), function (node) {
+        node.classList.toggle("active", node.getAttribute("data-name") === name);
+      });
+    }
+    if (window.App && window.App.showAndroidSidebarPage) window.App.showAndroidSidebarPage(name);
+  }
+
+  function ensureAndroidSidebar() {
+    if (sidebarBuilt || !window.App.mountAndroidSidebarTabs) return;
+    sidebarBuilt = true;
+    var tabs = el("div", { className: "meta-tabs", dataset: { name: "android-tabs" } }, ANDROID_PAGES.map(function (p) {
+      return el("button", {
+        className: "meta-page-btn",
+        dataset: { name: p.name },
+        onclick: function () { showAndroidPage(p.name); },
+      }, p.title);
+    }));
+    window.App.mountAndroidSidebarTabs(tabs);
+    showAndroidPage(androidPage);
+  }
+
   ready(function () {
     if (window.App && window.App.registerView) window.App.registerView("android", { title: "设备" });
-    var c = document.getElementById("androidConnect");
-    if (c) c.addEventListener("click", function () { doConnect().catch(function () {}); });
-    var d = document.getElementById("androidDisconnect");
-    if (d) d.addEventListener("click", function () { doDisconnect().catch(function () {}); });
-    var r = document.getElementById("androidRefresh");
-    if (r) r.addEventListener("click", function () { refresh().catch(function () {}); });
     window.App.androidUI = {
-      onViewChange: function (name) { if (name === "android") refresh().catch(function () {}); },
+      onViewChange: function (name) {
+        if (name !== "android") return;
+        ensureAndroidSidebar();
+        showAndroidPage(androidPage);
+        if (androidPage === "wired") refresh().catch(function () {});
+      },
     };
   });
 })();
