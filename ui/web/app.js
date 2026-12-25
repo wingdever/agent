@@ -147,6 +147,7 @@ async function boot() {
     document.querySelectorAll(".session-item").forEach(function (n) { n.classList.remove("active"); });
     if (node) node.classList.add("active");
     App.renderSessionMessages(sess.id);
+    if (App.sessionSync) App.sessionSync.setSession(sess.id);
     App.currentActivityCompleted = false;
     App.renderActivityIndicator();
     App.renderSessionModeIndicator(); // currentSessionId 刚变化，同步模式指示器

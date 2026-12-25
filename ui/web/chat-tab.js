@@ -632,6 +632,7 @@
       var result = card.querySelector(".tool-result");
       card.insertBefore(ap, result || null);
     }
+    if (evt.id != null) ap.setAttribute("data-approval-id", String(evt.id));
     renderApproval(ap, {
       permission: permission,
       name: evt.name,
@@ -642,6 +643,16 @@
       } : null
     });
   }
+
+  App.resolveApprovalCard = function resolveApprovalCard(id, decision) {
+    var ap = document.querySelector('.approval-request[data-approval-id="' + id + '"]');
+    if (!ap) return;
+    renderApproval(ap, {
+      permission: decision === "approve" ? "allow" : "deny",
+      name: ap.querySelector(".approval-tool")
+        ? ap.querySelector(".approval-tool").textContent : ""
+    });
+  };
 
   App.renderToolResult = function renderToolResult(card, text, isError) {
     text = String(text == null ? "" : text);
@@ -775,6 +786,11 @@
       if (App.onTurnLifecycle) App.onTurnLifecycle(evt);
     }
     if (evt.type === "model-http-status") { App.setModelHttpStatus(evt.state, evt.status); return; }
+    if (evt.type === "message" && evt.role === "user") { appendFlatUser(evt.content); return; }
+    if (evt.type === "approval-resolved") {
+      if (App.resolveApprovalCard) App.resolveApprovalCard(evt.id, evt.decision);
+      return;
+    }
     if (evt.type === "compaction") { App.handleCompactionEvent(evt); return; }
     if (evt.type === "usage") {
       App.usageState.prompt = evt.promptTokens != null ? evt.promptTokens : App.usageState.prompt;
@@ -876,9 +892,12 @@
   };
 
   App.renderSessionMessages = async function renderSessionMessages(sessionId) {
+    var gen = App.renderSessionGen = (App.renderSessionGen || 0) + 1;
+    var stale = function () { return gen !== App.renderSessionGen; };
     App.chatTab.innerHTML = "";
     App.resetLive();
     var turns = await window.AgentClient.call("turn.list", { session_id: sessionId });
+    if (stale()) return;
     if (!turns || !turns.length) { App.showEmptyHint(); return; }
     var compactions = [];
     try {
@@ -899,16 +918,19 @@
     var nodeByMessageId = {};
     var turnNodeBySeq = {};
     for (var t = 0; t < turns.length; t++) {
+      if (stale()) return;
       var turnNode = App.makeEl("turn", "turn");
       App.chatTab.appendChild(turnNode);
       turnNodeBySeq[turns[t].seq] = turnNode;
       var steps = await window.AgentClient.call("step.list", { turn_id: turns[t].id });
+      if (stale()) return;
       for (var st = 0; st < (steps || []).length; st++) {
         var stepNode = App.makeEl("step", "step");
         turnNode.appendChild(stepNode);
         var respNode = App.makeEl("model-response", "model-response");
         stepNode.appendChild(respNode);
         var msgs = await window.AgentClient.call("message.list", { step_id: steps[st].id });
+        if (stale()) return;
         var systemMsg = null, userMsg = null, asstMsg = null, toolMsgs = [];
         for (var k = 0; k < (msgs || []).length; k++) {
           var m = msgs[k];
@@ -939,6 +961,7 @@
             respNode.appendChild(ans);
           }
           var calls = await window.AgentClient.call("call.list", { reply_id: asstMsg.id });
+          if (stale()) return;
           for (var c = 0; c < (calls || []).length; c++) {
             var call = calls[c];
             var card = App.makeEl("tool-call-card", "tool-call-card tool-call");
@@ -974,6 +997,7 @@
         }
       }
     }
+    if (stale()) return;
     Object.keys(markersByMessage).forEach(function (id) {
       var node = nodeByMessageId[id];
       if (!node) return;

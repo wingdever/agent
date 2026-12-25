@@ -75,8 +75,8 @@ class RpcRegistry {
     if (violations.length > 0) {
       throw rpcError("invalid_params", "invalid params: " + violations.join("; "));
     }
-    const { onEvent = () => {}, onCancel = () => {}, actor = null } = options;
-    return await command.handler(this.core, value, { onEvent, onCancel, actor });
+    const { onEvent = () => {}, onCancel = () => {}, actor = null, uiId = null } = options;
+    return await command.handler(this.core, value, { onEvent, onCancel, actor, uiId });
   }
 }
 

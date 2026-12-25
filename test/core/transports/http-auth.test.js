@@ -99,7 +99,7 @@ function stubCore() {
     rpc: {
       isStreaming: () => false,
       handle: async (fn, params, options) => {
-        calls.push({ fn, actor: options.actor });
+        calls.push({ fn, actor: options.actor, options });
         return { ok: true };
       },
     },
@@ -156,6 +156,23 @@ test("non-browser loopback callers keep working without a token", async () => {
     });
     assert.equal(response.status, 200);
     assert.deepEqual(core.calls[0].actor, { kind: "ui", id: "local-http", scopes: ["*"] });
+  } finally {
+    await close(server);
+  }
+});
+
+test("HTTP passes uiId through to rpc.handle for subscriber deduplication", async () => {
+  const core = stubCore();
+  const server = await createHttpTransport({ port: 0, token: "" }).start(core);
+  const url = "http://127.0.0.1:" + server.address().port + "/api/call";
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fn: "session.subscribe", params: {}, callId: "c1", uiId: "ui-phone-1" }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(core.calls[0].options.uiId, "ui-phone-1");
   } finally {
     await close(server);
   }

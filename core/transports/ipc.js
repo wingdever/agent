@@ -21,6 +21,7 @@ function createIpcTransport() {
         try {
           return await core.rpc.handle(fn, params, {
             onEvent,
+            uiId: payload.uiId || null,
             onCancel: (fn2) => cancels.set(callId, fn2),
           });
         } finally {

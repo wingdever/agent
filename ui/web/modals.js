@@ -42,6 +42,7 @@
       App.sidebar.classList.toggle("collapsed");
       sidebarState[App.currentView] = App.sidebar.classList.contains("collapsed");
       App.syncCollapseButtons();
+      if (App.sessionSync) App.sessionSync.updateListSubscription();
     });
     if (rightCollapseBtn) rightCollapseBtn.addEventListener("click", function () {
       App.contextPanel.classList.toggle("collapsed");
@@ -226,6 +227,7 @@
       b.classList.toggle("active", b.getAttribute("data-view") === name);
     });
     applySidebarPane(name);
+    if (App.sessionSync) App.sessionSync.updateListSubscription();
 
     // 表头：结构不变。左槽 = 折叠钮 + 页面标题（聊天/轨迹页显示会话名），
     // 右槽 = 该页自己声明的内容（见 applyHeaderSlot）。

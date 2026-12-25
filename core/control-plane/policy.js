@@ -305,6 +305,7 @@ export const COMMAND_POLICIES = {
 
   // ---- chat: UI/runtime only, never a management agent tool ----
   "chat.send": uiOnly("chat.send", { summary: "发送一轮聊天", scopes: ["chat.use"], confirmation: "none", audit: { mode: "none" } }),
+  "chat.stop": uiOnly("chat.stop", { summary: "中断会话当前轮次", scopes: ["chat.use"], confirmation: "none", audit: { mode: "none" } }),
   "chat.compact": uiOnly("chat.compact", { summary: "压缩会话", scopes: ["chat.use"], confirmation: "none", audit: { mode: "none" } }),
 
   // ---- host service: external protocol adapters (ACP bridge) ----
@@ -368,6 +369,7 @@ export const COMMAND_POLICIES = {
   "session.restore": uiOnly("session.restore", { summary: "恢复会话", scopes: ["session.write"] }),
   "session.compactions": agentRead("session.compactions", { summary: "读取会话压缩记录" }),
   "session.trajectory": agentRead("session.trajectory", { summary: "读取会话轨迹" }),
+  "session.subscribe": read("session.subscribe", { summary: "订阅会话与列表变更事件", expose: { ui: true, agent: false, remote: false } }),
   "turn.list": agentRead("turn.list", { summary: "列出轮次" }),
   "step.list": read("step.list", { summary: "列出步骤", expose: { ui: true, agent: false, remote: false } }),
   "message.list": read("message.list", { summary: "列出消息", expose: { ui: true, agent: false, remote: false } }),

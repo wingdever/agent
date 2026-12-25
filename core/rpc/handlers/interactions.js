@@ -19,7 +19,17 @@ export default function defineInteractionCommands(rpc) {
   rpc.define({
     name: "interactions.approve",
     params: payload,
-    handler: (core, params) => core.interactions.approve(params.payload.id, params.payload.decision),
+    handler: (core, params, { uiId } = {}) => {
+      const answered = core.interactions.approve(params.payload.id, params.payload.decision) === true;
+      if (answered) {
+        core.sessionEvents.publishInteraction({
+          type: "approval-resolved",
+          id: params.payload.id,
+          decision: params.payload.decision,
+        }, uiId || null);
+      }
+      return answered;
+    },
   });
 
   rpc.define({

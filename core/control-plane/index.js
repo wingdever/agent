@@ -234,6 +234,7 @@ export class ControlPlane {
     try {
       const result = await command.handler(this.core, params, {
         actor,
+        uiId: options.uiId || null,
         onEvent: typeof options.onEvent === "function" ? options.onEvent : () => {},
         onCancel: typeof options.onCancel === "function" ? options.onCancel : () => {},
       });

@@ -263,12 +263,33 @@
   App.loadSessions = async function loadSessions(workspaceId, container) {
     try {
       var list = await window.AgentClient.call("session.list", { workspace_id: workspaceId });
+      App.sessionListCache = App.sessionListCache || {};
+      App.sessionListCache[workspaceId] = list || [];
       container.innerHTML = "";
       (list || []).forEach(function (s) { renderSession(s, workspaceId, container); });
     } catch (e) {
       console.error("load sessions failed:", e);
       if (App.reportError) App.reportError("加载会话失败", e);
     }
+  };
+
+  App.applySessionUpsert = function applySessionUpsert(session) {
+    if (!session || session.id == null) return;
+    var wsId = session.workspace_id;
+    App.sessionListCache = App.sessionListCache || {};
+    if (!App.sessionListCache[wsId]) return; // baseline not loaded yet
+    var rows = App.sessionListCache[wsId].filter(function (r) {
+      return String(r.id) !== String(session.id);
+    });
+    if (session.deleted_at == null) rows.push(session);
+    rows.sort(function (a, b) {
+      return String(b.updated_at || "").localeCompare(String(a.updated_at || ""));
+    });
+    App.sessionListCache[wsId] = rows;
+    var list = App.findSessionList ? App.findSessionList(wsId) : null;
+    if (!list) return;
+    list.innerHTML = "";
+    rows.forEach(function (s) { renderSession(s, wsId, list); });
   };
 
   App.addSession = async function addSession(workspaceId, container, name, preset) {

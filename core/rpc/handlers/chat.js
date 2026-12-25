@@ -48,7 +48,7 @@ export default function defineChatCommands(rpc, { agentsDir = path.join(PROJECT_
     streaming: true,
     // The cursor: the session of this turn becomes the default for later calls
     // that omit sessionId.
-    handler: (core, params, { onEvent }) => {
+    handler: async (core, params, { onEvent, uiId } = {}) => {
       const ctx = Object.assign({}, params);
       if (params.agentId) {
         // A preset is resolved on the server: the caller picks an id, never the
@@ -72,7 +72,51 @@ export default function defineChatCommands(rpc, { agentsDir = path.join(PROJECT_
         if (ctx.effort === undefined && options.effort !== undefined) ctx.effort = options.effort;
         if (ctx.stream === undefined && options.stream !== undefined) ctx.stream = options.stream;
       }
-      return core.agent.chat(Object.assign(ctx, { onEvent }));
+      const sessionId = () => params.sessionId ?? core.agent.registry?.current?.sessionId ?? null;
+      const broadcast = (event) => {
+        const sid = sessionId();
+        if (sid != null) core.sessionEvents.publish(sid, event, uiId || null);
+      };
+      const user = (Array.isArray(params.messages) ? params.messages : [])
+        .filter((m) => m && m.role === "user").pop();
+      if (user && sessionId() != null) {
+        broadcast({
+          type: "message",
+          session_id: sessionId(),
+          role: "user",
+          content: user.content,
+          origin: uiId || null,
+        });
+      }
+      try {
+        return await core.agent.chat(Object.assign(ctx, {
+          onEvent: (event) => {
+            onEvent(event);
+            broadcast(event);
+          },
+        }));
+      } finally {
+        const sid = sessionId();
+        if (sid != null) {
+          core.sessionEvents.publishSessionRow(
+            await core.store.run("session.get", { id: sid }).catch(() => null)
+          );
+        }
+      }
+    },
+  });
+
+  rpc.define({
+    name: "chat.stop",
+    params: {
+      type: "object",
+      properties: { payload: { type: "object", properties: { session_id: anyId }, required: ["session_id"] } },
+      required: ["payload"],
+      additionalProperties: false,
+    },
+    handler: (core, params) => {
+      const agent = core.agent.get(params.payload.session_id);
+      return { cancelled: agent ? agent.interrupt() === true : false };
     },
   });
 

@@ -11,6 +11,7 @@ import config from "./config/index.js";
 import { ModelService } from "./model/index.js";
 import { ContextService } from "./context/index.js";
 import { InteractionService } from "./interactions/index.js";
+import { SessionEvents } from "./session-events/index.js";
 import { ToolService } from "./tools/index.js";
 import { AgentRuntime } from "./agent.js";
 import { runTool } from "./tools/executor.js";
@@ -96,6 +97,7 @@ async function createCore(overrides = {}) {
   }
   // --- foundation composition ---
   const interactions = new InteractionService({ store });
+  const sessionEvents = new SessionEvents();
   const model = new ModelService({ config });
   const skills = createSkillsRegistry();
 
@@ -116,6 +118,7 @@ async function createCore(overrides = {}) {
     tools,
     skills,
     interactions,
+    sessionEvents,
     agent,
     capabilities,
     subagents: null,

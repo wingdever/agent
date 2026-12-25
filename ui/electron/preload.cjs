@@ -24,6 +24,7 @@ if (transport !== "ipc" && uiToken) {
 }
 
 if (transport === "ipc") {
+  const UI_ID = Math.random().toString(36).slice(2) + "-" + process.pid;
   contextBridge.exposeInMainWorld("agentBridge", {
     // 原生文件夹选择对话框（主进程处理），返回所选目录绝对路径或 null
     selectFolder() {
@@ -39,7 +40,7 @@ if (transport === "ipc") {
       };
       ipcRenderer.on("agent:event", listener);
       const promise = ipcRenderer
-        .invoke("agent:call", { fn: fn, params: params || {}, callId: callId })
+        .invoke("agent:call", { fn: fn, params: params || {}, callId: callId, uiId: UI_ID })
         .finally(() => ipcRenderer.removeListener("agent:event", listener));
       promise.callId = callId;
       return promise;

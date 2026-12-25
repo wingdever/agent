@@ -9,7 +9,7 @@
 
 window.AppFeatures = {
   views: [
-    { name: "chat", title: "聊天", sessionHeader: true },
+    { name: "chat", title: "聊天", sessionHeader: true, script: "session-sync.js" },
     { name: "router", title: "路由", script: "router-ui.js" },
     { name: "channels", title: "通道", script: "channel-ui.js" },
     { name: "android", title: "设备", scripts: ["android-ui.js", "remote-ui.js"] },
@@ -45,6 +45,7 @@ window.AppFeatures = {
     "initComposer",        // composer.js：发送按钮 / 输入框
     "initPauseUi",         // pause-ui.js：暂停 / 继续
     "initRemoteUI",        // remote-ui.js：手机远程访问的配对请求提示（任何视图下）
+    "initSessionSync",     // session-sync.js：多 UI 会话与列表变更订阅
   ],
   boot: [
     "loadWorkspaces",            // sidebar.js：拉取工作区/会话树

@@ -1,6 +1,7 @@
 // 浏览器/Electron 通用客户端：默认 HTTP(SSE)，若 preload 提供了 ipc 桥则优先用 ipc
 (function () {
   var BASE = window.AGENT_API_BASE || "http://127.0.0.1:18765";
+  var UI_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
   // The HTTP transport admits pages only with a token (see core/transports/http.js);
   // the Electron preload hands the per-launch one over.
   var UI_TOKEN = (window.agentHttpAuth && window.agentHttpAuth.token) || "";
@@ -25,7 +26,7 @@
           headers: UI_TOKEN
             ? { "Content-Type": "application/json", "X-Agent-Token": UI_TOKEN }
             : { "Content-Type": "application/json" },
-          body: JSON.stringify({ fn: fn, params: params || {}, callId: callId }),
+          body: JSON.stringify({ fn: fn, params: params || {}, callId: callId, uiId: UI_ID }),
           signal: controller.signal,
         }).then(function (res) {
           var ct = res.headers.get("content-type") || "";
@@ -114,7 +115,8 @@
   }
 
   function callWithControlConfirm(fn, params, onEvent) {
-    return rawCall(fn, params, onEvent).then(function (result) {
+    var raw = rawCall(fn, params, onEvent);
+    var promise = raw.then(function (result) {
       if (!result || result.status !== "confirmation_required" || !result.confirmationId || fn === "control.confirm") {
         return result;
       }
@@ -123,6 +125,8 @@
         return rawCall("control.confirm", { confirmationId: result.confirmationId }, onEvent);
       });
     });
+    promise.callId = raw.callId;
+    return promise;
   }
 
   window.AgentClient = Object.assign({}, base, {

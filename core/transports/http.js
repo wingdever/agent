@@ -76,7 +76,7 @@ function serveApiCall(core, req, res, actor) {
     if (core.rpc.isStreaming(fn)) {
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
       try {
-        const result = await core.rpc.handle(fn, params, { onEvent, onCancel, actor });
+        const result = await core.rpc.handle(fn, params, { onEvent, onCancel, actor, uiId: payload.uiId || null });
         res.write("data: " + JSON.stringify({ callId, type: "result", result: result ?? null }) + "\n\n");
       } catch (err) {
         res.write("data: " + JSON.stringify({ callId, type: "error", error: String(err.message || err), code: errorCode(err) }) + "\n\n");
@@ -86,7 +86,7 @@ function serveApiCall(core, req, res, actor) {
     }
 
     try {
-      const result = await core.rpc.handle(fn, params, { onEvent, actor });
+      const result = await core.rpc.handle(fn, params, { onEvent, actor, uiId: payload.uiId || null });
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify(result ?? null));
     } catch (err) {
