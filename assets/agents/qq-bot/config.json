@@ -7,17 +7,5 @@
   "tools": [],
   "stream": false,
   "reasoningControl": "think-switch",
-  "translate": {
-    "enabled": true,
-    "params": {
-      "temperature": 0,
-      "chat_template_kwargs": {
-        "enable_thinking": false
-      }
-    },
-    "timeoutMs": 30000,
-    "inputTimeoutMs": 20000,
-    "outputTimeoutMs": 30000
-  },
   "toolsMode": "none"
 }

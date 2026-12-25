@@ -31,26 +31,20 @@
     return e;
   }
 
-  var overlay = null, streamSwitchEl = null, translateSwitchEl = null, autoCompactSwitchEl = null, reasoningControlSel = null;
-  var state = { stream: false, translate: { enabled: true }, reasoningControl: "think-switch", autoCompact: true };
+  var overlay = null, streamSwitchEl = null, autoCompactSwitchEl = null, reasoningControlSel = null;
+  var state = { stream: false, reasoningControl: "think-switch", autoCompact: true };
   var AGENT_FIELDS = ["identity", "persona", "instructions", "provider", "model", "effort", "toolsMode", "tools"];
   var providers = [];
 
   function getSettings() { return state; }
   window.getSettings = getSettings;
 
-  function normalizeTranslate() {
-    if (!state.translate || typeof state.translate !== "object") state.translate = { enabled: true };
-    state.translate.enabled = state.translate.enabled !== false;
-  }
-
   async function loadSettings() {
     try {
       var st = await window.AgentClient.call("config.get", {});
-      state = Object.assign({ stream: false, translate: { enabled: true }, reasoningControl: "think-switch", autoCompact: true }, st || {});
+      state = Object.assign({ stream: false, reasoningControl: "think-switch", autoCompact: true }, st || {});
     } catch (e) { /* 后端未就绪时用默认 */ }
     AGENT_FIELDS.forEach(function (key) { delete state[key]; });
-    normalizeTranslate();
   }
 
   async function loadProviders() {
@@ -69,12 +63,6 @@
     var on = !!state.stream;
     streamSwitchEl.textContent = on ? "流式输出：开" : "流式输出：关";
     streamSwitchEl.classList.toggle("active", on);
-  }
-
-  function renderTranslateSwitch() {
-    var on = !!(state.translate && state.translate.enabled !== false);
-    translateSwitchEl.textContent = on ? "自动翻译：开" : "自动翻译：关";
-    translateSwitchEl.classList.toggle("active", on);
   }
 
   // 自动压缩开关（settings.autoCompact，默认开）。关掉后只剩手动 /compact。
@@ -148,16 +136,6 @@
     });
     renderStreamSwitch();
 
-    translateSwitchEl = el("button", {
-      className: "stream-switch", dataset: { name: "translate-switch" },
-      onclick: function () {
-        state.translate.enabled = !(state.translate.enabled !== false);
-        renderTranslateSwitch();
-        save();
-      },
-    });
-    renderTranslateSwitch();
-
     autoCompactSwitchEl = el("button", {
       className: "stream-switch", dataset: { name: "auto-compact-switch" },
       onclick: function () {
@@ -185,10 +163,6 @@
     var card = el("div", { className: "settings-card" }, [
       el("h3", null, "设置"),
       el("div", { className: "settings-row" }, [el("span", null, "流式输出"), streamSwitchEl]),
-      el("div", { className: "settings-row" }, [el("span", null, "自动翻译"), translateSwitchEl]),
-      el("div", { className: "settings-note" },
-        "开启后：中文输入先翻译成英文再发给模型，英文回答再翻译成中文显示；" +
-        "对话正文会发送至 index-translate.bilibili.com。翻译不落库，重新打开会话后只保留英文。"),
       el("div", { className: "settings-row" }, [el("span", null, "自动压缩"), autoCompactSwitchEl]),
       el("div", { className: "settings-note" },
         "开启后：每次模型请求前按上下文窗口（80%）检查压力，先裁剪超长工具结果，仍超限则把较老历史压成一份 checkpoint；" +
@@ -221,7 +195,6 @@
     await loadSettings();
     await loadProviders();
     renderStreamSwitch();
-    renderTranslateSwitch();
     renderAutoCompactSwitch();
     if (reasoningControlSel) {
       reasoningControlSel.value = state.reasoningControl || "think-switch";

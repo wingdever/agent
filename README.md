@@ -110,7 +110,7 @@ agent/
 
 - **Profile 同构**：主 Agent、bot、子 Agent 共用一套 Profile 解析/应用/恢复规则；主 Agent 不是特殊实例。
 - **Session snapshot**：会话首次解析后冻结 Profile 基线，重启、唤醒和续跑都从 snapshot 恢复。
-- **Hooks 归 Profile**：子 Agent 默认不继承父 hooks、不继承翻译；翻译 hooks 显式写在 `agents/main/loops.json`。
+- **Hooks 归 Profile**：子 Agent 默认不继承父 hooks、不继承翻译；翻译 hooks 显式写在 `translator` 预设（`agents/translator/loops.json`），默认关闭，主智能不挂载。
 - **权限只在执行面生效**：Profile 决定“申请什么”，`user/permissions.json` / `fs-policy.json` 决定“最终批不批”。
 
 ## 生态

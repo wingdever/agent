@@ -14,8 +14,8 @@ const DEFAULT_PROFILE_ID = "main";
 const DEFAULT_AGENTS_DIR = path.join(__dirname, "..", "..", "agents");
 const PROFILE_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
-// Translation is a user-facing feature of the main profile. It is written
-// explicitly to agents/main/loops.json; no implicit code default exists.
+// Translation hooks belong to the translator profile
+// (agents/translator/loops.json). No profile inherits them implicitly.
 const DEFAULT_HOOKS = [];
 
 function normalizeProfileId(profileId) {

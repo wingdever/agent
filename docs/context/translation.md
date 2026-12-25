@@ -1,6 +1,6 @@
 # auto-translate（中英自动翻译）
 
-让模型始终只看到英文，同时让用户用中文输入和阅读。模型侧历史只存英文；中文只用于显示。翻译开启时，翻译模块向 system prompt 注入 `translation:language` 段（`core/translation.js` 的 `LANGUAGE_POLICY`）；关闭时不注入，模型可用用户语言回答。旧 session 不做兼容，直接删除即可。
+自动翻译默认关闭，由独立的「翻译智能」（`translator` profile）启用；主智能不挂载翻译 hooks。翻译开启时，模型始终只看到英文，同时让用户用中文输入和阅读：模型侧历史只存英文，中文只用于显示，翻译模块向 system prompt 注入 `LANGUAGE_POLICY`（`Always answer in English.`）；关闭时不注入，模型可用用户语言回答。旧 session 不做兼容，直接删除即可。
 
 ## 行为
 
@@ -27,7 +27,18 @@
 
 翻译**不落库**。`messages.content` 始终是模型侧的英文；重载会话后只剩英文，无法再对照中文。因此不需要改 schema，也不需要旧数据迁移。
 
-## 配置
+## 配置与启用
+
+自动翻译默认关闭。`translator` 预设（`assets/agents/translator/` 与 `agents/translator/`）在 `config.json` 中设置 `translate.enabled: true`、`toolsMode: "none"`，并在 `loops.json` 挂载两个 hook：
+
+```json
+[
+  { "on": "assemble-input", "slot": "before", "target": "builtin.translate-input" },
+  { "on": "model-call", "slot": "after", "target": "builtin.translate-output" }
+]
+```
+
+主智能与其余智能不含这两个 hook，`translate.enabled` 缺省为 `false`。`translator` 的 provider、model 与身份跟随全局主档，不另存副本。
 
 provider 凭证与候选模型在 `user/t9n-providers.json`（snake_case，与 llm/asr provider 文件对齐）：
 
@@ -54,7 +65,7 @@ provider 凭证与候选模型在 `user/t9n-providers.json`（snake_case，与 l
 ```json
 {
   "translate": {
-    "enabled": true,
+    "enabled": false,
     "params": {
       "temperature": 0,
       "chat_template_kwargs": { "enable_thinking": false }
@@ -66,7 +77,7 @@ provider 凭证与候选模型在 `user/t9n-providers.json`（snake_case，与 l
 }
 ```
 
-- `enabled` 默认 `true`；设置弹窗只暴露开关，其余字段直接改文件。
+- `enabled` 默认 `false`，由 `translator` 预设的 `translate.enabled: true` 覆盖；其余字段直接改文件，设置弹窗不提供自动翻译开关。
 - `inputTimeoutMs` / `outputTimeoutMs` 分别控制输入（阻断）和输出（不阻断）的等待；缺省时回退到 `timeoutMs`。
 - `params` 会原样合并进请求体，用来支持 `chat_template_kwargs` 这类供应商参数。
 

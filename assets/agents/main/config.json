@@ -8,8 +8,5 @@
   ],
   "provider": "local-mock",
   "model": "mock-model",
-  "translate": {
-    "enabled": true
-  },
   "name": "主智能"
 }

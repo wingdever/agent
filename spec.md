@@ -271,7 +271,7 @@ storage 存储
 - 命名：记录函数 `recordTokenAnchor`。
 
 **auto-translate**
-- 职责：负责中文输入译英、英文输出译中（仅显示、不落库），输入 / 输出失败策略与超时独立。不负责流式渲染。
+- 职责：负责中文输入译英、英文输出译中（仅显示、不落库），输入 / 输出失败策略与超时独立。默认关闭，由 `translator` profile 显式开启并挂载 hooks；不负责流式渲染。
 - 接口：`resolveConfig(settings)`；`shouldTranslateUser(text, config)`；`shouldTranslateAssistant(text, config)`；`translateText(opts)`；`buildPayload` / `cleanTranslation`；`hasHan` / `hasProse`；`DEFAULT_CONFIG`。
 - 命名：判定 `shouldTranslate*`；配置解析 `resolveConfig`。
 

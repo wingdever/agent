@@ -24,10 +24,6 @@
       mainHooks: [], builtins: [], engine: {},
       selectedId: "main", tab: "config", loaded: false,
     };
-    var DEFAULT_HOOKS = [
-      { on: "assemble-input", slot: "before", target: "builtin.translate-input" },
-      { on: "model-call", slot: "after", target: "builtin.translate-output" },
-    ];
 
     function el(tag, cls, text, name) {
       var node = document.createElement(tag);
@@ -387,19 +383,6 @@
       hookRow.appendChild(el("span", "agents-field-label", "loops 钩子（on / slot / target）", "agents-field-label"));
       hookRow.appendChild(hooksBox);
       graphPanel.appendChild(hookRow);
-      if (isMain) {
-        var resetHooks = el("button", "agents-hook-add", "恢复默认 hooks", "agents-reset-hooks");
-        resetHooks.type = "button";
-        resetHooks.addEventListener("click", function () {
-          App.uiConfirm("恢复主档默认的两个翻译 hook？当前编辑将被替换。").then(function (ok) {
-            if (!ok) return;
-            return window.AgentClient.call("loops.upsert", { payload: { hooks: DEFAULT_HOOKS } })
-              .then(load)
-              .catch(function (err) { App.reportError("恢复默认失败", err); });
-          });
-        });
-        hookRow.appendChild(resetHooks);
-      }
 
       editorEl.appendChild(configPanel);
       editorEl.appendChild(promptPanel);

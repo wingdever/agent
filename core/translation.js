@@ -19,7 +19,7 @@
 // Feature switches and timeouts stay in user/settings.json under "translate":
 //
 //   "translate": {
-//     "enabled": true,
+//     "enabled": false,
 //     "params": { "temperature": 0, "chat_template_kwargs": { "enable_thinking": false } },
 //     "timeoutMs": 30000
 //   }
@@ -33,7 +33,7 @@ import { readProviders } from "./config/index.js";
 import bilibiliAdapter from "./../providers/t9n/bilibili.js";
 
 const DEFAULT_CONFIG = {
-  enabled: true,
+  enabled: false,
   // Defaults come from the t9n adapter (single source of truth); built-in
   // use falls back to these only when no t9n provider is configured.
   baseUrl: bilibiliAdapter.baseUrl,
@@ -95,7 +95,7 @@ function resolveConfig(settings) {
   } : {};
   if (enabledModel) fromProvider.model = enabledModel.name;
   const config = Object.assign({}, DEFAULT_CONFIG, raw, fromProvider, { params });
-  config.enabled = raw.enabled !== false;
+  config.enabled = raw.enabled === true;
   config.baseUrl = String(config.baseUrl || DEFAULT_CONFIG.baseUrl);
   config.model = String(config.model || DEFAULT_CONFIG.model);
   config.apiKey = config.apiKey == null ? "" : String(config.apiKey);

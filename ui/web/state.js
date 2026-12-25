@@ -338,7 +338,7 @@
   // value → 图标集中映射；未收录的 value 回退到该项通用图标。
   var SESSION_ICON_MAP = {
     sessionModeIndicator: { "bare-chat": "mode-bare", "bare": "mode-bare", "turn-step": "mode-turn-step", "step": "mode-turn-step" },
-    sessionAgentIndicator: { "主智能": "preset-main", "主档": "preset-main", "main": "preset-main", "qq-bot": "preset-qq-bot", "rag-curator": "preset-rag-curator" },
+    sessionAgentIndicator: { "主智能": "preset-main", "主档": "preset-main", "main": "preset-main", "qq-bot": "preset-qq-bot", "rag-curator": "preset-rag-curator", "翻译智能": "preset-translator", "translator": "preset-translator" },
     activityIndicator: {
       "plan-mode": "activity-plan-mode", "intent-recog": "activity-intent-recog", "goal-mode": "activity-goal-mode",
       "build-code": "activity-build-code", "discuss-doc": "activity-discuss-doc", "research": "activity-research",
