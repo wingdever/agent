@@ -9,8 +9,6 @@
   "reasoningControl": "think-switch",
   "translate": {
     "enabled": true,
-    "baseUrl": "https://index-translate.bilibili.com/v1",
-    "model": "Index-Translate-35B-A3B",
     "params": {
       "temperature": 0,
       "chat_template_kwargs": {

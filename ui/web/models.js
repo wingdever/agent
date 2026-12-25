@@ -72,10 +72,10 @@
 
   async function loadData() {
     try {
-      // Backend returns the current type's provider array. LLM entries carry a
-      // nested models[]; ASR/T9N entries carry a single `model` string.
+      // Backend returns the current type's provider array. LLM and T9N entries
+      // carry a nested models[]; ASR entries carry a single `model` string.
       var ps = await api("get");
-      var isLlm = state.type === "llm";
+      var hasModels = state.type === "llm" || state.type === "t9n";
       state.providers = (ps || []).map(function (p) {
         return {
           id: p.name,
@@ -86,11 +86,9 @@
           reasoning_param: p.reasoning_param || null,
           language: p.language || null,
           model: p.model || null,
-          // ASR/T9N keep a one-element models list only as an internal view aid;
-          // it is never serialized back as models[] for those types.
-          models: isLlm
+          models: hasModels
             ? (p.models || []).map(function (m) {
-                return { id: p.name + "#" + m.name, name: m.name, fee: m.fee || "unknown", provider_id: p.name, effort: m.effort || null };
+                return { id: p.name + "#" + m.name, name: m.name, fee: m.fee || "unknown", provider_id: p.name, effort: m.effort || null, enabled: m.enabled === true };
               })
             : [],
         };
@@ -107,18 +105,21 @@
       if (p.base_url != null) out.base_url = p.base_url;
       if (p.api_key != null) out.api_key = p.api_key;
       if (p.description != null) out.description = p.description;
-      if (state.type === "llm") {
-        if (p.reasoning_param != null) out.reasoning_param = p.reasoning_param;
+      if (state.type === "llm" || state.type === "t9n") {
+        if (state.type === "llm" && p.reasoning_param != null) out.reasoning_param = p.reasoning_param;
         out.models = (p.models || []).map(function (m) {
-          var mo = { name: m.name, fee: m.fee || "unknown", enabled: m.enabled === true };
-          if (m.context_window != null) mo.context_window = m.context_window;
-          if (m.effort) mo.effort = m.effort;
+          var mo = { name: m.name, enabled: m.enabled === true };
+          if (state.type === "llm") {
+            mo.fee = m.fee || "unknown";
+            if (m.context_window != null) mo.context_window = m.context_window;
+            if (m.effort) mo.effort = m.effort;
+          }
           return mo;
         });
       } else {
-        // ASR/T9N: single model field (and language for ASR).
+        // ASR: single model field (and language).
         out.model = p.model || "";
-        if (state.type === "asr" && p.language != null) out.language = p.language;
+        if (p.language != null) out.language = p.language;
       }
       return out;
     });
@@ -155,13 +156,13 @@
   }
 
   function renderProviderNode(p, itsModels, term, pMatch) {
-    var isLlm = state.type === "llm";
+    var hasModels = state.type === "llm" || state.type === "t9n";
     // 默认展开（state.expanded 未显式设为 false 即视为展开）；仅当用户主动折叠时存 false
     var expanded = state.expanded[p.id] !== false;
     var selected = state.view && state.view.kind === "provider-edit" && String(state.view.id) === String(p.id);
 
     var headerChildren = [];
-    if (isLlm) {
+    if (hasModels) {
       headerChildren.push(el("button", {
         className: "provider-collapse-toggle", dataset: { name: "provider-collapse-toggle" },
         onclick: function (e) { e.stopPropagation(); state.expanded[p.id] = !expanded; renderTree(); },
@@ -171,7 +172,7 @@
     var nameLabel = el("span", { className: "provider-name-label", dataset: { name: "provider-name-label" } }, p.name || ("供应者 " + p.id));
     headerChildren.push(nameLabel);
 
-    if (isLlm) {
+    if (hasModels) {
       headerChildren.push(el("button", {
         className: "add-model-btn", dataset: { name: "add-model-btn" },
         onclick: function (e) { e.stopPropagation(); state.view = { kind: "model-add", providerId: p.id }; state.expanded[p.id] = true; refresh(); },
@@ -191,12 +192,14 @@
 
     var node = el("div", { className: "provider" + (selected ? " selected" : ""), dataset: { name: "provider" } }, [header]);
 
-    if (isLlm && expanded) {
+    if (hasModels && expanded) {
       var modelWrap = el("div", { className: "model-list", dataset: { name: "model-list" } });
       itsModels.forEach(function (m) {
         var mSel = state.view && state.view.kind === "model-edit" && String(state.view.id) === String(m.id);
         var mName = el("span", { className: "model-name-label", dataset: { name: "model-name-label" } }, m.name || ("模型 " + m.id));
-        var fee = el("span", { className: "model-fee-badge fee-" + (m.fee || "free"), dataset: { name: "model-fee-badge" } }, m.fee || "free");
+        var badge = state.type === "llm"
+          ? el("span", { className: "model-fee-badge fee-" + (m.fee || "free"), dataset: { name: "model-fee-badge" } }, m.fee || "free")
+          : el("span", { className: "model-fee-badge", dataset: { name: "model-enabled-badge" } }, m.enabled ? "启用" : "停用");
         var mMore = App.buildRowMenu([
           { label: "改名", onClick: function () { startInlineRename(mName, m.name, function (v) { doUpdateModel(m.id, { name: v }); }); } },
           { label: "删除", danger: true, onClick: function () { deleteModel(m.id); } },
@@ -204,7 +207,7 @@
         var mNode = el("div", {
           className: "model" + (mSel ? " selected" : ""), dataset: { name: "model" },
           onclick: function () { state.view = { kind: "model-edit", id: m.id }; refresh(); },
-        }, [mName, fee, mMore]);
+        }, [mName, badge, mMore]);
         modelWrap.appendChild(mNode);
       });
       if (!itsModels.length) modelWrap.appendChild(el("div", { className: "model-empty" }, "暂无模型"));
@@ -346,8 +349,7 @@
     });
 
     var err = el("div", { className: "form-error", hidden: "hidden" });
-    var isLlm = state.type === "llm";
-    var modelInput = el("input", { className: "model-input", type: "text", placeholder: state.type === "asr" ? "FunAudioLLM/SenseVoiceSmall" : "翻译模型名" });
+    var modelInput = el("input", { className: "model-input", type: "text", placeholder: "FunAudioLLM/SenseVoiceSmall" });
     var languageInput = el("input", { className: "language-input", type: "text", placeholder: "可选，如 zh；多数服务留空" });
     var formChildren = [
       field("名称", nameInput),
@@ -355,9 +357,9 @@
       field("Base URL", urlInput),
       field("API Key", el("div", { className: "apikey-row" }, [apiInput, toggle])),
     ];
-    if (!isLlm) {
+    if (state.type === "asr") {
       formChildren.push(field("Model", modelInput));
-      if (state.type === "asr") formChildren.push(field("Language（可选）", languageInput));
+      formChildren.push(field("Language（可选）", languageInput));
     }
     var form = el("div", { className: "provider-form", dataset: { name: "provider-form" } }, formChildren);
 
@@ -370,7 +372,7 @@
       var np = {
         id: name, name: name, base_url: baseurl || null, api_key: apiInput.value || null,
         description: descInput.value.trim() || null, models: [],
-        model: modelInput.value.trim() || null,
+        model: state.type === "asr" ? (modelInput.value.trim() || null) : null,
         language: state.type === "asr" ? (languageInput.value.trim() || null) : null,
       };
       state.providers.push(np);
@@ -463,6 +465,7 @@
     fetchBtn.addEventListener("click", loadRemoteModels);
 
     var isLlm = state.type === "llm";
+    var hasModels = isLlm || state.type === "t9n";
     var modelInput = el("input", { className: "model-input", type: "text" }); modelInput.value = p.model || "";
     var languageInput = el("input", { className: "language-input", type: "text" }); languageInput.value = p.language || "";
     var formChildren = [
@@ -475,9 +478,9 @@
       formChildren.push(el("div", { className: "fetch-row" }, [fetchBtn, remoteStatus]));
       formChildren.push(remoteModelsEl);
       formChildren.push(remoteResponseEl);
-    } else {
+    } else if (state.type === "asr") {
       formChildren.push(field("Model", modelInput));
-      if (state.type === "asr") formChildren.push(field("Language（可选）", languageInput));
+      formChildren.push(field("Language（可选）", languageInput));
     }
     var form = el("div", { className: "provider-form", dataset: { name: "provider-form" } }, formChildren);
 
@@ -492,7 +495,9 @@
     itsModels.forEach(function (m) {
       modelSection.appendChild(el("div", { className: "model-item", dataset: { name: "model-item" } }, [
         el("span", { className: "model-name-label", dataset: { name: "model-name-label" } }, m.name || ("模型 " + m.id)),
-        el("span", { className: "model-fee-badge fee-" + (m.fee || "free"), dataset: { name: "model-fee-badge" } }, m.fee || "free"),
+        isLlm
+          ? el("span", { className: "model-fee-badge fee-" + (m.fee || "free"), dataset: { name: "model-fee-badge" } }, m.fee || "free")
+          : el("span", { className: "model-fee-badge", dataset: { name: "model-enabled-badge" } }, m.enabled ? "启用" : "停用"),
         el("button", { className: "model-edit-btn", dataset: { name: "model-edit-btn" }, onclick: function () { state.view = { kind: "model-edit", id: m.id }; refresh(); } }, "编辑"),
       ]));
     });
@@ -518,9 +523,9 @@
       p.base_url = baseurl || null;
       p.api_key = apiInput.value || null;
       p.description = descInput.value.trim() || null;
-      if (!isLlm) {
+      if (state.type === "asr") {
         p.model = modelInput.value.trim() || null;
-        if (state.type === "asr") p.language = languageInput.value.trim() || null;
+        p.language = languageInput.value.trim() || null;
       }
       persistProviders().then(function () { refresh(); }).catch(function (e) { showErr(err, "保存失败：" + (e.message || e)); });
     }
@@ -528,7 +533,7 @@
       el("button", { className: "reset-btn", onclick: function () { refresh(); } }, "重置"),
       el("button", { className: "save-btn", onclick: save }, "保存"),
     ]);
-    return tabShell("编辑供应者", el("div", null, isLlm ? [form, modelSection, meta] : [form, meta]), footer, err);
+    return tabShell("编辑供应者", el("div", null, hasModels ? [form, modelSection, meta] : [form, meta]), footer, err);
   }
 
   function buildModelAddTab(providerId) {
@@ -537,20 +542,30 @@
     var descInput = el("textarea", { className: "description-input", placeholder: "选填" });
     var fee = feeSelector("free");
     var effort = effortEditor(null);
+    var isLlm = state.type === "llm";
+    var enabledSel = el("select", { className: "enabled-select" }, [
+      el("option", { value: "true" }, "启用"),
+      el("option", { value: "false" }, "停用"),
+    ]);
     var err = el("div", { className: "form-error", hidden: "hidden" });
-    var form = el("div", { className: "model-form", dataset: { name: "model-form" } }, [
+    var formChildren = [
       el("div", { className: "provider-display", dataset: { name: "provider-display" } }, "所属供应者：" + (provider ? provider.name : "（无）")),
       field("名称", nameInput),
       field("描述", descInput),
-      field("费用", fee.node),
-      effort.node,
-    ]);
+      field("启用", enabledSel),
+    ];
+    if (isLlm) {
+      formChildren.push(field("费用", fee.node));
+      formChildren.push(effort.node);
+    }
+    var form = el("div", { className: "model-form", dataset: { name: "model-form" } }, formChildren);
     function save() {
       if (!provider) return showErr(err, "没有可用的供应者，请先新增供应者");
       var name = nameInput.value.trim();
       if (!name) return showErr(err, "名称必填");
       if (modelsOf(provider.id).some(function (m) { return m.name === name; })) return showErr(err, "该供应者下模型名已存在");
-      var m = { id: provider.id + "#" + name, name: name, fee: fee.get() || "unknown", provider_id: provider.id, effort: effort.get() };
+      var m = { id: provider.id + "#" + name, name: name, provider_id: provider.id, enabled: enabledSel.value === "true" };
+      if (isLlm) { m.fee = fee.get() || "unknown"; m.effort = effort.get(); }
       provider.models.push(m); state.models.push(m);
       persistProviders().then(function () {
         state.view = { kind: "model-edit", id: m.id }; state.expanded[provider.id] = true; refresh();
@@ -569,14 +584,24 @@
     var descInput = el("textarea", { className: "description-input" }); descInput.value = m.description || "";
     var fee = feeSelector(m.fee);
     var effort = effortEditor(m.effort);
+    var isLlm = state.type === "llm";
+    var enabledSel = el("select", { className: "enabled-select" }, [
+      el("option", { value: "true" }, "启用"),
+      el("option", { value: "false" }, "停用"),
+    ]);
+    enabledSel.value = m.enabled ? "true" : "false";
     var err = el("div", { className: "form-error", hidden: "hidden" });
-    var form = el("div", { className: "model-form", dataset: { name: "model-form" } }, [
+    var formChildren = [
       el("div", { className: "provider-display", dataset: { name: "provider-display" }, onclick: function () { if (provider) { state.view = { kind: "provider-edit", id: provider.id }; refresh(); } } }, "所属供应者：" + (provider ? provider.name + "（点击跳转）" : "（无）")),
       field("名称", nameInput),
       field("描述", descInput),
-      field("费用", fee.node),
-      effort.node,
-    ]);
+      field("启用", enabledSel),
+    ];
+    if (isLlm) {
+      formChildren.push(field("费用", fee.node));
+      formChildren.push(effort.node);
+    }
+    var form = el("div", { className: "model-form", dataset: { name: "model-form" } }, formChildren);
     var meta = el("div", { className: "model-meta", dataset: { name: "model-meta" } }, [
       el("span", { className: "created-at-label", dataset: { name: "created-at-label" } }, "创建：" + fmtDate(m.created_at)),
       el("span", { className: "updated-at-label", dataset: { name: "updated-at-label" } }, "更新：" + fmtDate(m.updated_at)),
@@ -586,8 +611,8 @@
       if (!name) return showErr(err, "名称必填");
       if (name !== m.name && modelsOf(m.provider_id).some(function (x) { return x.name === name; })) return showErr(err, "该供应者下模型名已存在");
       m.name = name;
-      m.fee = fee.get() || "unknown";
-      m.effort = effort.get();
+      m.enabled = enabledSel.value === "true";
+      if (isLlm) { m.fee = fee.get() || "unknown"; m.effort = effort.get(); }
       persistProviders().then(function () { refresh(); }).catch(function (e) { showErr(err, "保存失败：" + (e.message || e)); });
     }
     var footer = el("div", { className: "form-footer" }, [
@@ -664,21 +689,24 @@
   // ---- 导入 / 导出 ----
   function exportConfig() {
     // Export only the current provider type, with api_key masked.
-    var isLlm = state.type === "llm";
+    var hasModels = state.type === "llm" || state.type === "t9n";
     var data = { version: 1, type: state.type, providers: serializeProviders().map(function (p) {
       var c = { name: p.name };
       if (p.base_url != null) c.base_url = p.base_url;
       if (p.api_key != null) c.api_key = maskKey(p.api_key);
       if (p.description != null) c.description = p.description;
-      if (isLlm) {
+      if (hasModels) {
         c.models = (p.models || []).map(function (m) {
-          var mo = { name: m.name, fee: m.fee || "unknown" };
-          if (m.effort) mo.effort = m.effort;
+          var mo = { name: m.name, enabled: m.enabled === true };
+          if (state.type === "llm") {
+            mo.fee = m.fee || "unknown";
+            if (m.effort) mo.effort = m.effort;
+          }
           return mo;
         });
       } else {
         c.model = p.model || "";
-        if (state.type === "asr" && p.language != null) c.language = p.language;
+        if (p.language != null) c.language = p.language;
       }
       return c;
     }) };
@@ -697,19 +725,22 @@
       reader.onload = function () {
         try {
           var data = JSON.parse(reader.result);
-          var isLlm = state.type === "llm";
+          var hasModels = state.type === "llm" || state.type === "t9n";
           var imported = (data.providers || []).map(function (p) {
             var base = { name: p.name, base_url: p.base_url || null, api_key: p.api_key || null, description: p.description || null };
-            if (isLlm) {
+            if (hasModels) {
               base.models = (Array.isArray(p.models) ? p.models : []).map(function (m) {
                 var mn = (typeof m === "string") ? m : (m && m.name);
-                var mo = { name: mn, fee: (m && m.fee) || "unknown" };
-                if (m && m.effort) mo.effort = m.effort;
+                var mo = { name: mn, enabled: !!(m && m.enabled) };
+                if (state.type === "llm") {
+                  mo.fee = (m && m.fee) || "unknown";
+                  if (m && m.effort) mo.effort = m.effort;
+                }
                 return mo;
               });
             } else {
               base.model = p.model || "";
-              if (state.type === "asr") base.language = p.language || null;
+              base.language = p.language || null;
               base.models = [];
             }
             return base;
@@ -720,7 +751,9 @@
               id: id, name: p.name, base_url: p.base_url || null, api_key: p.api_key || null,
               description: p.description || null, reasoning_param: p.reasoning_param || null,
               model: p.model || null, language: p.language || null,
-              models: (p.models || []).map(function (m) { return { id: id + "#" + m.name, name: m.name, fee: m.fee || "unknown", provider_id: id }; }),
+              models: (p.models || []).map(function (m) {
+                return { id: id + "#" + m.name, name: m.name, fee: m.fee || "unknown", provider_id: id, enabled: m.enabled === true };
+              }),
             };
           });
           state.models = [];

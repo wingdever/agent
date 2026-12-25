@@ -12,7 +12,9 @@
 // user/t9n-providers.json (snake_case, aligned with llm/asr provider files):
 //
 //   [{ "name": "free-t9n", "base_url": "https://.../v1",
-//      "api_key": "", "model": "translate-model" }]
+//      "api_key": "", "models": [{ "name": "translate-model", "enabled": true }] }]
+//
+// The first enabled model in `models` is used.
 //
 // Feature switches and timeouts stay in user/settings.json under "translate":
 //
@@ -35,7 +37,7 @@ const DEFAULT_CONFIG = {
   // Defaults come from the t9n adapter (single source of truth); built-in
   // use falls back to these only when no t9n provider is configured.
   baseUrl: bilibiliAdapter.baseUrl,
-  model: bilibiliAdapter.model,
+  model: bilibiliAdapter.defaults().models.find((m) => m.enabled).name,
   apiKey: "",
   params: {
     temperature: 0,
@@ -80,7 +82,8 @@ function resolveConfig(settings) {
   // feature switches and timeouts; its camelCase baseUrl/model/apiKey are
   // honored as a fallback when no t9n provider is configured.
   const t9n = readProviders("t9n");
-  const provider = t9n.find((p) => p && p.model) || null;
+  const provider = t9n.find((p) => p && Array.isArray(p.models)) || null;
+  const enabledModel = provider && provider.models.find((m) => m && m.name && m.enabled === true);
   const params = Object.assign(
     {},
     DEFAULT_CONFIG.params,
@@ -88,9 +91,9 @@ function resolveConfig(settings) {
   );
   const fromProvider = provider ? {
     baseUrl: provider.base_url,
-    model: provider.model,
     apiKey: provider.api_key,
   } : {};
+  if (enabledModel) fromProvider.model = enabledModel.name;
   const config = Object.assign({}, DEFAULT_CONFIG, raw, fromProvider, { params });
   config.enabled = raw.enabled !== false;
   config.baseUrl = String(config.baseUrl || DEFAULT_CONFIG.baseUrl);

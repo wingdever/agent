@@ -29,15 +29,32 @@
 
 ## 配置
 
-`user/settings.json`：
+provider 凭证与候选模型在 `user/t9n-providers.json`（snake_case，与 llm/asr provider 文件对齐）：
+
+```json
+[
+  {
+    "name": "bilibili",
+    "base_url": "https://index-translate.bilibili.com/v1",
+    "api_key": "",
+    "models": [
+      { "name": "Index-Translate-2B", "enabled": true },
+      { "name": "Index-Translate-9B", "enabled": false },
+      { "name": "Index-Homura-9B", "enabled": false },
+      { "name": "Index-Homura-2B", "enabled": false }
+    ]
+  }
+]
+```
+
+`models` 中第一个 `enabled: true` 的模型生效；`providers/t9n/bilibili.js` 提供同样的默认列表，`apiKey` 为空时不发 `Authorization` 头。
+
+`user/settings.json` 只保留功能开关与超时：
 
 ```json
 {
   "translate": {
     "enabled": true,
-    "baseUrl": "https://index-translate.bilibili.com/v1",
-    "model": "Index-Translate-35B-A3B",
-    "apiKey": "",
     "params": {
       "temperature": 0,
       "chat_template_kwargs": { "enable_thinking": false }
@@ -52,7 +69,6 @@
 - `enabled` 默认 `true`；设置弹窗只暴露开关，其余字段直接改文件。
 - `inputTimeoutMs` / `outputTimeoutMs` 分别控制输入（阻断）和输出（不阻断）的等待；缺省时回退到 `timeoutMs`。
 - `params` 会原样合并进请求体，用来支持 `chat_template_kwargs` 这类供应商参数。
-- 未配置时使用上面的默认值；`apiKey` 为空时不发 `Authorization` 头。
 
 ## 事件
 
