@@ -173,13 +173,22 @@ function resolveTarget({ provider, model, baseUrl, apiKey, settings } = {}) {
   if (!chosen && wantedModel) {
     chosen = providers.find((p) => enabledModels(p).some((m) => m.name === wantedModel)) || null;
   }
-  if (!chosen) chosen = providers.find((p) => enabledModels(p).length > 0) || null;
+  // Both wantedProvider and wantedModel were unmatched: the fallback provider
+  // must keep its own enabled model, since wantedModel may be a preset
+  // placeholder (e.g. local-mock / mock-model) that no real provider serves.
+  let fallback = false;
+  if (!chosen) {
+    fallback = true;
+    chosen = providers.find((p) => enabledModels(p).length > 0) || null;
+  }
   if (!chosen) {
     throw new Error("no provider configured: add an enabled model to user/providers.json");
   }
 
   const enabled = enabledModels(chosen);
-  const modelName = wantedModel || (enabled[0] && enabled[0].name);
+  const modelName = !fallback || enabled.some((m) => m.name === wantedModel)
+    ? (wantedModel || (enabled[0] && enabled[0].name))
+    : (enabled[0] && enabled[0].name);
   if (!modelName) {
     throw new Error('provider "' + chosen.name + '" has no enabled model');
   }
