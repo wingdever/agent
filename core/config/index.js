@@ -10,6 +10,14 @@ import path from "path";
 import compaction from "./../compaction.js";
 import { effectiveSettings } from "./../../lib/agent-profile/index.js";
 import { readServiceToken } from "./../../lib/channel-token.js";
+import {
+  PROVIDERS_FILE,
+  ASR_PROVIDERS_FILE,
+  T9N_PROVIDERS_FILE,
+  readProviders,
+  writeProviders,
+  findProvider,
+} from "./../../lib/provider-config.js";
 import { fileURLToPath as __fileURLToPath } from "node:url";
 import { dirname as __pathDirname } from "node:path";
 const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
@@ -19,9 +27,6 @@ const USER_DIR = path.join(__dirname, "..", "..", "user");
 const SETTINGS_FILE = path.join(USER_DIR, "settings.json");
 const MCP_FILE = path.join(USER_DIR, "mcp.json");
 const LSP_FILE = path.join(USER_DIR, "lsp.json");
-const PROVIDERS_FILE = path.join(USER_DIR, "providers.json");
-const ASR_PROVIDERS_FILE = path.join(USER_DIR, "asr-providers.json");
-const T9N_PROVIDERS_FILE = path.join(USER_DIR, "t9n-providers.json");
 const PERMISSIONS_FILE = path.join(USER_DIR, "permissions.json");
 const BASH_POLICY_FILE = path.join(USER_DIR, "bash-policy.json");
 const FS_POLICY_FILE = path.join(USER_DIR, "fs-policy.json");
@@ -81,64 +86,8 @@ function writeLsp(data) {
 }
 
 // ---- providers ----
-
-function normalizeModel(m) {
-  const name = typeof m === "string" ? m : (m && m.name);
-  const model = { name, fee: (m && m.fee) || "unknown", enabled: m && m.enabled === true };
-  if (m && m.context_window != null && Number.isFinite(Number(m.context_window))) {
-    model.context_window = Number(m.context_window);
-  }
-  if (m && m.effort && Array.isArray(m.effort.supported_levels)) {
-    model.effort = {
-      supported_levels: m.effort.supported_levels.slice(),
-      default_level: m.effort.default_level || null,
-    };
-  }
-  return model;
-}
-
-function normalizeProvider(p) {
-  const out = {
-    name: p.name,
-    base_url: p.base_url || null,
-    api_key: p.api_key || null,
-    description: p.description || null,
-  };
-  if (p.reasoning_param) out.reasoning_param = p.reasoning_param;
-  out.models = (Array.isArray(p.models) ? p.models : []).map(normalizeModel);
-  return out;
-}
-
-// Provider config is split by purpose: llm (providers.json, kept for the
-// existing model-discovery scripts and user data), asr, and t9n. The type
-// argument selects the file; unknown types fall back to llm.
-const PROVIDER_FILES = {
-  llm: PROVIDERS_FILE,
-  asr: ASR_PROVIDERS_FILE,
-  t9n: T9N_PROVIDERS_FILE,
-};
-
-function providersFile(type) {
-  return PROVIDER_FILES[type] || PROVIDERS_FILE;
-}
-
-function readProviders(type = "llm") {
-  const raw = readJSON(providersFile(type), []);
-  if (!Array.isArray(raw)) return [];
-  if (type === "llm") return raw.map(normalizeProvider);
-  // asr/t9n providers use snake_case fields (name/base_url/api_key/model) and
-  // are returned as-is; only basic shape is enforced.
-  return raw.filter((p) => p && typeof p === "object" && typeof p.name === "string");
-}
-
-function writeProviders(list, type = "llm") {
-  return writeJSON(providersFile(type), Array.isArray(list) ? list : []);
-}
-
-function findProvider(name) {
-  if (!name) return null;
-  return readProviders().find((p) => p.name === name) || null;
-}
+// Provider file paths and raw read/write live in lib/provider-config.js so
+// providers/ adapters can reach them without importing core.
 
 function enabledModels(provider) {
   return ((provider && provider.models) || []).filter((m) => m && m.name && m.enabled === true);

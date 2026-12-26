@@ -1,5 +1,5 @@
 "use strict";
-import { findProvider } from "./../../core/config/index.js";
+import { findProvider } from "./../../lib/provider-config.js";
 
 // DeepSeek LLM provider adapter (discovery style).
 // DeepSeek exposes an OpenAI-compatible /models endpoint (data[]) with only

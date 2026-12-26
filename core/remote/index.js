@@ -10,7 +10,7 @@ import os from "os";
 import path from "path";
 import { loadHostKey, selfSignedCert, fingerprint } from "./keys.js";
 import { AuthorizedKeys, timestamp } from "./authorized-keys.js";
-import { rpcError } from "../rpc/errors.js";
+import { rpcError } from "../../lib/rpc-errors.js";
 
 export const PAIRING_WINDOW_MS = 120_000;
 const SEEN_WRITE_MS = 60_000;

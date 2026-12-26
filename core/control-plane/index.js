@@ -16,7 +16,7 @@ import crypto from "crypto";
 import { validateSchema } from "./../schema.js";
 import { policyFor } from "./policy.js";
 import { redact } from "./redact.js";
-import { rpcError } from "../rpc/errors.js";
+import { rpcError } from "../../lib/rpc-errors.js";
 
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 

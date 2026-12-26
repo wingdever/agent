@@ -72,7 +72,7 @@ async function createCore(overrides = {}) {
   lifecycle.add("store", () => store.close());
   // MCP discovery completes before the service exists, so every turn sees the
   // full tool table; a failing server only drops its own tools.
-  const mcp = await loadMcpTools();
+  const mcp = await loadMcpTools({ servers: overrides.mcpServers });
   lifecycle.add("mcp", () => mcp.close());
   // Seed the MCP table with the built-in tools instead of copying MCP tools into
   // a new Map: ToolService keeps a reference to this one Map, so a reconnect

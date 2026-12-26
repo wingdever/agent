@@ -49,8 +49,7 @@ function scrubbedEnv(overrides) {
   return env;
 }
 
-function readServers(logger) {
-  const raw = config.readMcp();
+function readServers(logger, raw = config.readMcp()) {
   const servers = raw && raw.servers;
   if (!servers || typeof servers !== "object" || Array.isArray(servers)) return [];
 

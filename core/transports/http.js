@@ -3,7 +3,7 @@ import http from "http";
 import { timingSafeEqual } from "crypto";
 import { attachTerminalWebSocket } from "./terminal-ws.js";
 import { serviceActor, SERVICE_SCOPES } from "../control-plane/index.js";
-import { errorCode } from "../rpc/errors.js";
+import { errorCode } from "../../lib/rpc-errors.js";
 
 const LOCAL_HTTP_ACTOR = Object.freeze({ kind: "ui", id: "local-http", scopes: ["*"] });
 const LOCAL_SERVICE_ACTOR = Object.freeze(serviceActor({ id: "local-service", scopes: SERVICE_SCOPES }));

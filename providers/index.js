@@ -7,14 +7,14 @@
 //   asr  -> user/asr-providers.json    (declarative defaults, no overwrite of api_key)
 //   t9n  -> user/t9n-providers.json    (declarative defaults, no overwrite of api_key)
 //
-// Provider file read/write goes through core/config, the single source of
-// truth, instead of a duplicated minimal implementation.
+// Provider file read/write goes through lib/provider-config, the shared
+// source of truth, instead of a duplicated minimal implementation.
 
 import fs from "fs";
 import path from "path";
 import { fileURLToPath as __fileURLToPath, pathToFileURL } from "node:url";
 import { dirname as __pathDirname } from "node:path";
-import { readProviders, writeProviders } from "./../core/config/index.js";
+import { readProviders, writeProviders } from "./../lib/provider-config.js";
 
 const __dirname = __pathDirname(__fileURLToPath(import.meta.url));
 

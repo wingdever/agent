@@ -222,30 +222,60 @@ test("resource tools resolve a live server and reject an unknown one before any 
   await assert.rejects(tools.list_mcp_resources.run({ server: "memory" }), /unknown MCP resource server "memory" \(known: none\)/);
 });
 
-test("resource tools are registered only while a resource-capable server exists", { skip }, async () => {
-  const mcp = await loadMcpTools({ logger: quietLogger() });
+test("resource tools are registered only while a resource-capable server exists", async () => {
+  const dir = tempDir("mcp-resources-");
+  const script = path.join(dir, "server.mjs");
+  fs.writeFileSync(
+    script,
+    `import readline from "readline";
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === "notifications/initialized") return;
+  let result;
+  if (msg.method === "initialize") {
+    result = { protocolVersion: "2025-06-18", capabilities: { tools: {}, resources: {} }, serverInfo: { name: "resources", version: "0" } };
+  } else if (msg.method === "tools/list") {
+    result = { tools: [] };
+  } else if (msg.method === "resources/list") {
+    result = { resources: [{ uri: "memory://knowledge-graph", name: "knowledge-graph" }] };
+  } else if (msg.method === "resources/read") {
+    result = { contents: [{ uri: msg.params.uri, text: "knowledge-graph" }] };
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result }) + "\\n");
+});
+`,
+  );
+
+  const mcp = await loadMcpTools({
+    logger: quietLogger(),
+    servers: {
+      servers: {
+        stub_resources: { command: process.execPath, args: [script], env: {}, reconnect: 0 },
+      },
+    },
+  });
   try {
     const names = [...mcp.tools.keys()];
     const resourceTools = names.filter((name) => !name.startsWith("mcp__") && name.includes("mcp_resource"));
-    const resourceServers = mcp.resourceServerNames();
-    if (resourceServers.length === 0) {
-      assert.deepEqual(resourceTools, [], "no resource server means no resource tools");
-      return;
-    }
     assert.deepEqual(resourceTools.sort(), [
       "list_mcp_resource_templates",
       "list_mcp_resources",
       "read_mcp_resource",
     ]);
+    assert.deepEqual(mcp.resourceServerNames(), ["stub_resources"]);
 
-    // The memory server exposes one resource; reading it must round-trip.
     const read = await mcp.tools.get("read_mcp_resource").run({
-      server: resourceServers[0],
+      server: "stub_resources",
       uri: "memory://knowledge-graph",
     });
-    assert.match(read.text, /MCP server: /);
+    assert.match(read.text, /MCP server: stub_resources/);
     assert.match(read.text, /knowledge-graph/);
   } finally {
     mcp.close();
   }
+  assert.deepEqual(
+    [...mcp.tools.keys()].filter((name) => name.includes("mcp_resource")),
+    [],
+    "resource tools leave with the server",
+  );
 });

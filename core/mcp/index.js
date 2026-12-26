@@ -307,7 +307,7 @@ class McpServerConnection {
 // list is final, so the first model turn already sees every MCP tool. Servers
 // that fail their initial handshake are retried within their budget and then
 // skipped; the returned handle keeps them alive for later reconnects.
-async function loadMcpTools({ logger = console } = {}) {
+async function loadMcpTools({ logger = console, servers } = {}) {
   const tools = new Map();
   // Server name -> connection for every server that has resource capability.
   const resourceServers = new Map();
@@ -342,7 +342,7 @@ async function loadMcpTools({ logger = console } = {}) {
     syncResourceTools();
   };
 
-  for (const server of readServers(logger)) {
+  for (const server of readServers(logger, servers)) {
     let connection = null;
     const onResourcesChanged = (serverName, hasResources) => {
       if (connection) makeResourcesChanged(connection)(serverName, hasResources);

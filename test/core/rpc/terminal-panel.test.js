@@ -26,7 +26,14 @@ test("terminal.panel RPC opens, lists and closes user terminals", async () => {
     assert.equal(opened.createdBy, "user");
     assert.equal(opened.control, "user");
 
-    const list = await rpc.handle("terminal.panel.list", { session_id: "panel-rpc" });
+    // A freshly spawned shell briefly starts a child during initialization, so
+    // the foreground process group settles at the shell pid a moment later.
+    let list;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      list = await rpc.handle("terminal.panel.list", { session_id: "panel-rpc" });
+      if (list[0] && list[0].running === "no") break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
     assert.equal(list.length, 1);
     assert.equal(list[0].id, opened.id);
     assert.equal(list[0].running, "no");

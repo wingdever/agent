@@ -5,7 +5,7 @@
 // Starting and answering pairing is for the computer's own user only; a paired
 // device may list devices and revoke one (itself included).
 
-import { rpcError } from "../errors.js";
+import { rpcError } from "../../../lib/rpc-errors.js";
 
 const empty = { type: "object", properties: {}, additionalProperties: false };
 

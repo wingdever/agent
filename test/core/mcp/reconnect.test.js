@@ -263,8 +263,16 @@ test("reconnect config defaults to 3 and accepts 0 as an explicit opt-out", () =
 // see the same Map the connection mutates, or a reconnect updates a table nobody
 // reads. This is asserted against createCore's own composition path.
 test("createCore hands ToolService the table the connection mutates", async () => {
+  const dir = tempDir("mcp-core-wiring-");
+  const { script, counter } = writeCrashyServer(dir);
   const { createCore } = await import("../../../core/index.js");
-  const core = await createCore();
+  const core = await createCore({
+    mcpServers: {
+      servers: {
+        crashy: { command: process.execPath, args: [script], env: {}, reconnect: DEFAULT_RECONNECT },
+      },
+    },
+  });
   const RESOURCE_TOOLS = new Set(["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"]);
   const summarize = () => ({
     mcp: [...core.tools.keys()].filter((name) => name.startsWith("mcp__")).length,
@@ -275,21 +283,15 @@ test("createCore hands ToolService the table the connection mutates", async () =
       (name) => !name.startsWith("mcp__") && !RESOURCE_TOOLS.has(name),
     ).length,
   });
-  const connection = core.mcp.servers.get("reference_memory");
-  if (!connection || !connection.client) {
-    core.mcp.close();
-    if (core.store && core.store.close) await core.store.close();
-    return; // server not configured on this machine
-  }
+  const connection = core.mcp.servers.get("crashy");
+  assert.ok(connection && connection.client, "configured server contributed tools");
 
   try {
     const before = summarize();
     assert.ok(before.mcp > 0, "configured server contributed tools");
     const builtins = before.builtins;
 
-    // read_graph takes no arguments, so it exercises the call path without
-    // depending on the configured server's schema.
-    const toolName = "mcp__reference_memory__read_graph";
+    const toolName = "mcp__crashy__ping";
     assert.equal(typeof core.tools.get(toolName).run, "function");
 
     // Kill the child behind the SDK transport: the SDK exposes no public spawn
@@ -302,8 +304,8 @@ test("createCore hands ToolService the table the connection mutates", async () =
     await waitFor(() => summarize().mcp === before.mcp, { timeoutMs: 8000 });
     const revived = core.tools.get(toolName);
     assert.equal(typeof revived.run, "function", "the re-registered tool is callable");
-    const outcome = await revived.run({});
-    assert.equal(typeof (typeof outcome === "string" ? outcome : outcome.text), "string");
+    assert.equal(await revived.run({}), "pong");
+    assert.equal(startCount(counter), 2, "a second process was spawned");
   } finally {
     core.mcp.close();
     if (core.store && core.store.close) await core.store.close();

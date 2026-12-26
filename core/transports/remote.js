@@ -10,7 +10,7 @@ import https from "https";
 import os from "os";
 import { X509Certificate } from "crypto";
 import { serveApiCall } from "./http.js";
-import { errorCode, rpcError } from "../rpc/errors.js";
+import { errorCode, rpcError } from "../../lib/rpc-errors.js";
 
 export const DEFAULT_REMOTE_PORT = 18766;
 

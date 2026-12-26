@@ -22,8 +22,7 @@ import {
 } from "./lib/channel-service/mode.js";
 import { createChannelHistoryManager } from "./lib/channel-history/manager.js";
 import { PROJECT_ROOT } from "./lib/paths/index.js";
-import { startTransport } from "./core/transport.js";
-import { createRemoteTransport } from "./core/transports/remote.js";
+import { startTransport, startRemoteTransport } from "./core/transport.js";
 import { readSettings } from "./core/config/index.js";
 
 const AGENT_UI = process.env.AGENT_UI || "electron";
@@ -132,10 +131,10 @@ app.whenReady()
     // The listener is owned by core.remote so the UI can turn it on and off.
     const remoteSettings = readSettings().remote || {};
     const remotePort = process.env.AGENT_REMOTE_PORT || remoteSettings.port;
-    core.remote.setListener(() => createRemoteTransport({
+    core.remote.setListener(() => startRemoteTransport(core, {
       port: remotePort === undefined ? undefined : Number(remotePort),
       host: remoteSettings.host,
-    }).start(core));
+    }));
     if (remoteSettings.enabled === true || process.env.AGENT_REMOTE_PORT) {
       try {
         await core.remote.startListener();

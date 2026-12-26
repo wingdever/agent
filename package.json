@@ -9,7 +9,7 @@
   "scripts": {
     "prestart": "node scripts/build-icons.js",
     "start": "node scripts/build-icons.js && electron .",
-    "dist:win": "node scripts/build-icons.js && node scripts/graph/scan.js --allow-arch-errors && electron-builder --win --x64 --publish never",
+    "dist:win": "node scripts/build-icons.js && node scripts/graph/scan.js && electron-builder --win --x64 --publish never",
     "test": "node --test \"test/**/*.test.js\"",
     "graph": "node scripts/graph/scan.js",
     "verify": "node scripts/verify/index.js",

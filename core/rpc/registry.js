@@ -2,7 +2,7 @@
 
 import { validateSchema } from "./../schema.js";
 import { policyFor } from "./../control-plane/index.js";
-import { rpcError } from "./errors.js";
+import { rpcError } from "../../lib/rpc-errors.js";
 
 const EMPTY_PARAMS = { type: "object", properties: {}, additionalProperties: false };
 const DEFAULT_EXPOSE = { ui: true, agent: false, remote: false, service: false };

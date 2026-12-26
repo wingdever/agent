@@ -1,5 +1,5 @@
 "use strict";
-import { findProvider } from "./../../core/config/index.js";
+import { findProvider } from "./../../lib/provider-config.js";
 
 // Radeon (AMD developer) LLM provider adapter (discovery style).
 // Exposes an OpenAI-compatible /models endpoint (data[]). fetch() GETs /models

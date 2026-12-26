@@ -1,5 +1,5 @@
 "use strict";
-import { findProvider } from "./../../core/config/index.js";
+import { findProvider } from "./../../lib/provider-config.js";
 
 // iFlytek MaaS (xf-yun) LLM provider adapter (discovery style).
 // OpenAI-compatible; base_url includes the /v2 segment; /models returns data[].
