@@ -27,6 +27,7 @@ test("call.list returns persisted result meta for history projections", async ()
     assert.equal(calls.length, 1);
     assert.deepEqual(calls[0].result.meta.files, [{ path: "/tmp/a.md", name: "a.md" }]);
   } finally {
+    await store.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

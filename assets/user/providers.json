@@ -1,0 +1,16 @@
+[
+  {
+    "name": "deepseek",
+    "base_url": "https://api.deepseek.com",
+    "api_key": "",
+    "description": "DeepSeek - fill in api_key in Settings before chatting",
+    "reasoning_param": "thinking",
+    "models": [
+      {
+        "name": "deepseek-chat",
+        "fee": "paid",
+        "enabled": true
+      }
+    ]
+  }
+]

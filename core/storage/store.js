@@ -1,8 +1,8 @@
 // 数据持久化存储引擎（真值：docs/foundation/storage/schema.md）
-// 使用 pgmicro（PostgreSQL 兼容的嵌入式数据库），单文件存储于 ./data/store.db
+// 单文件存储于 ./data/store.db。pg-micro 没有 Windows 二进制，Windows 改用
+// better-sqlite3 的 SQLite 兼容连接；两者走同一套仓库查询。
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { connect } from "pg-micro";
 import { SCHEMA_STATEMENTS } from "./schema.js";
 import { createRepositories } from "./repositories/index.js";
 import { OPS } from "./repositories/op-map.js";
@@ -213,7 +213,17 @@ export async function createStore(options = {}) {
   const rawPath = options.path || process.env.STORE_PATH || "./data/store.db";
   const dbPath = resolve(process.cwd(), rawPath);
   mkdirSync(dirname(dbPath), { recursive: true });
-  const db = await connect(dbPath);
+  const engine = process.env.AGENT_STORAGE || (process.platform === "win32" ? "sqlite" : "pg-micro");
+  let db;
+  if (engine === "sqlite") {
+    const { connectSqlite } = await import("./sqlite-engine.js");
+    db = await connectSqlite(dbPath);
+  } else if (engine === "pg-micro") {
+    const { connect } = await import("pg-micro");
+    db = await connect(dbPath);
+  } else {
+    throw new Error(`unknown storage engine: ${engine}`);
+  }
   const store = new Store(db);
   await store._execSchema();
   return store;
