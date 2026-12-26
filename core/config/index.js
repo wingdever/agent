@@ -111,16 +111,16 @@ function resolveProvider(name) {
 // Resolve one turn's model target. Explicit { provider, model, baseUrl, apiKey }
 // wins; otherwise settings are used; otherwise the first enabled model.
 // Throws when no usable provider/model exists (fail fast at startup).
-function resolveTarget({ provider, model, baseUrl, apiKey, settings } = {}) {
+function resolveTarget({ provider, model, baseUrl, apiKey, settings, providers } = {}) {
   const st = settings || readSettings();
-  const providers = readProviders();
+  const list = providers || readProviders();
   const wantedProvider = provider || st.provider || null;
   const wantedModel = model || st.model || null;
 
   let chosen = null;
-  if (wantedProvider) chosen = providers.find((p) => p.name === wantedProvider) || null;
+  if (wantedProvider) chosen = list.find((p) => p.name === wantedProvider) || null;
   if (!chosen && wantedModel) {
-    chosen = providers.find((p) => enabledModels(p).some((m) => m.name === wantedModel)) || null;
+    chosen = list.find((p) => enabledModels(p).some((m) => m.name === wantedModel)) || null;
   }
   // Both wantedProvider and wantedModel were unmatched: the fallback provider
   // must keep its own enabled model, since wantedModel may be a preset
@@ -128,7 +128,7 @@ function resolveTarget({ provider, model, baseUrl, apiKey, settings } = {}) {
   let fallback = false;
   if (!chosen) {
     fallback = true;
-    chosen = providers.find((p) => enabledModels(p).length > 0) || null;
+    chosen = list.find((p) => enabledModels(p).length > 0) || null;
   }
   if (!chosen) {
     throw new Error("no provider configured: add an enabled model to user/providers.json");

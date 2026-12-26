@@ -267,6 +267,9 @@ test("createCore hands ToolService the table the connection mutates", async () =
   const { script, counter } = writeCrashyServer(dir);
   const { createCore } = await import("../../../core/index.js");
   const core = await createCore({
+    providers: [
+      { name: "stub", base_url: "http://stub", api_key: null, models: [{ name: "stub-model", enabled: true }] },
+    ],
     mcpServers: {
       servers: {
         crashy: { command: process.execPath, args: [script], env: {}, reconnect: DEFAULT_RECONNECT },

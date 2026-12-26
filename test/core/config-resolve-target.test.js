@@ -2,21 +2,40 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveTarget, readProviders, enabledModels } from "../../core/config/index.js";
+import { resolveTarget, enabledModels } from "../../core/config/index.js";
+
+const PROVIDERS = [
+  { name: "empty-provider", base_url: null, api_key: null, models: [] },
+  {
+    name: "fallback",
+    base_url: "http://fallback",
+    api_key: "k",
+    models: [{ name: "fallback-model", enabled: true }],
+  },
+];
 
 test("resolveTarget uses the fallback provider's own model when both provider and model are unmatched", () => {
-  const providers = readProviders();
-  const fallback = providers.find((p) => enabledModels(p).length > 0);
-  assert.ok(fallback, "expected at least one enabled provider");
-  const target = resolveTarget({ provider: "local-mock", model: "mock-model", settings: {} });
+  const fallback = PROVIDERS.find((p) => enabledModels(p).length > 0);
+  assert.ok(fallback, "fixture has an enabled provider");
+  const target = resolveTarget({
+    provider: "local-mock",
+    model: "mock-model",
+    providers: PROVIDERS,
+    settings: {},
+  });
   assert.equal(target.provider, fallback.name);
   assert.ok(enabledModels(fallback).some((m) => m.name === target.model));
 });
 
 test("resolveTarget resolves an explicit provider and its enabled model", () => {
-  const fallback = readProviders().find((p) => enabledModels(p).length > 0);
+  const fallback = PROVIDERS.find((p) => enabledModels(p).length > 0);
   const wanted = enabledModels(fallback)[0].name;
-  const target = resolveTarget({ provider: fallback.name, model: wanted, settings: {} });
+  const target = resolveTarget({
+    provider: fallback.name,
+    model: wanted,
+    providers: PROVIDERS,
+    settings: {},
+  });
   assert.equal(target.provider, fallback.name);
   assert.equal(target.model, wanted);
 });

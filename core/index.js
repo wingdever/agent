@@ -64,6 +64,7 @@ async function createCore(overrides = {}) {
     model: overrides.model,
     baseUrl: overrides.baseUrl,
     apiKey: overrides.apiKey,
+    providers: overrides.providers,
   });
 
   const lifecycle = new Lifecycle({ logger: console });
