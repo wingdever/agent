@@ -15,8 +15,7 @@ test("schema fragments keep the expected table order and no duplicates", () => {
     .map((match) => match[1]);
   const expected = [
     "workspaces", "tools", "skills", "tool_skills",
-    "sessions", "session_seq_counters", "session_forks", "turns", "steps",
-    "contents", "messages", "calls", "compactions", "token_anchors",
+    "sessions", "messages", "calls", "compaction_anchors", "token_anchors",
     "tool_result_prunes", "user_jobs", "jobs", "job_owners", "team_tasks",
     "schedules", "subagents", "subagent_prompts", "subagent_settles",
     "flows", "flow_runs", "flow_node_runs", "a2a_instances", "a2a_contexts",

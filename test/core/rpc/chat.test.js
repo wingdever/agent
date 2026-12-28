@@ -8,7 +8,7 @@ import path from "node:path";
 import { RpcRegistry } from "../../../core/rpc/registry.js";
 import defineChatCommands from "../../../core/rpc/handlers/chat.js";
 
-function fixture() {
+function fixture(store = null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chat-preset-"));
   const agentsDir = path.join(dir, "agents");
   const botDir = path.join(agentsDir, "curator");
@@ -22,6 +22,8 @@ function fixture() {
   fs.writeFileSync(path.join(botDir, "loops.json"), JSON.stringify(hooks));
   let captured = null;
   const rpc = new RpcRegistry({
+    store,
+    sessionEvents: { publish: () => {}, publishSessionRow: () => {} },
     agent: { chat: async (ctx) => { captured = ctx; return { ok: true }; } },
   });
   defineChatCommands(rpc, { agentsDir });
@@ -93,6 +95,37 @@ test("chat.send without agentId leaves caller params untouched", async () => {
     assert.equal(ctx.loops, undefined);
     assert.equal(ctx.persona, undefined);
     assert.equal(ctx.instructions, undefined);
+  } finally {
+    fs.rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
+
+test("chat.send without messages resumes the session tail and returns its pointers", async () => {
+  const rows = new Map([[1, { id: 1, deleted_at: null, discarded_at: null }]]);
+  const store = {
+    run: async (op, p = {}) => {
+      if (op === "session.get") return rows.get(p.id) || null;
+      if (op === "session.tail") return { tail_message_id: 9, last_user_message_id: 7 };
+      return null;
+    },
+  };
+  const fx = fixture(store);
+  try {
+    const result = await fx.rpc.handle("chat.send", { sessionId: 1 });
+    assert.equal(fx.ctx().resumeTail, true);
+    assert.equal(fx.ctx().messages, undefined);
+    assert.equal(result.tail_message_id, 9);
+    assert.equal(result.last_user_message_id, 7);
+
+    rows.set(2, { id: 2, deleted_at: null, discarded_at: "now" });
+    await assert.rejects(
+      fx.rpc.handle("chat.send", { sessionId: 2 }),
+      /deleted or discarded/,
+    );
+    await assert.rejects(
+      fx.rpc.handle("chat.send", {}),
+      /messages is required/,
+    );
   } finally {
     fs.rmSync(fx.dir, { recursive: true, force: true });
   }

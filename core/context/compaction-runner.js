@@ -10,8 +10,8 @@ import { cleanMessage } from "./../message-shape.js";
 
 // Message-level surface from storage: append-origin messages with every
 // compaction replacement applied, each node priced with the DSH heuristic.
-// Forked sessions also carry the inherited prefix; originSessionId tells them
-// apart because surface_seq is per-session and collides across sessions.
+// Branches share their prefix; every node is located by its message id on the
+// session's chain.
 async function surfaceNodes(deps, sessionId) {
   const surface = await deps.store.run("session.surface", { session_id: sessionId });
   return surface.nodes.map((node) => ({
@@ -103,10 +103,8 @@ async function pruneToolResults(deps, sessionId) {
   return { count, charsRemoved };
 }
 
-// One compaction transaction against the `compactions` table:
-//   insert running (durable lock) -> summarize -> size check -> succeed with the
-//   [start_seq, end_seq] span. A failed summary marks the row 'failed' and leaves
-//   the surface untouched.
+// One compaction pass: summarize the shadowed prefix and write a compaction
+// anchor covering the boundary message. The original chain stays intact.
 async function runCompaction(deps, { sessionId, trigger, surface, boundary, system, toolDefs, target, onEvent = () => {} }) {
   const boundaryIdx = surface.findIndex(
     (node) => node.originSessionId === sessionId && node.seq === boundary.seq,
@@ -121,19 +119,7 @@ async function runCompaction(deps, { sessionId, trigger, surface, boundary, syst
       .filter((node) => node.originSessionId === sessionId && !node.checkpoint && node.turnSeq != null)
       .map((node) => node.turnSeq),
   );
-  const fork = await deps.store.run("sessionFork.get", { child_session_id: sessionId });
-  const range = { start: fork ? 0 : shadowed[0].seq, end: boundary.seq };
-
-  let record;
-  try {
-    record = await deps.store.run("compaction.start", {
-      session_id: sessionId,
-      trigger,
-      boot: deps.bootId,
-    });
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error) };
-  }
+  const range = { start: shadowed[0].seq, end: boundary.seq };
   onEvent({ type: "compaction", phase: "start", trigger, turns: turnSeqs.size, tokensBefore });
 
   try {
@@ -143,19 +129,15 @@ async function runCompaction(deps, { sessionId, trigger, surface, boundary, syst
     if (tokensAfter >= tokensBefore) {
       throw new Error("summary is not smaller than the shadowed content (" + tokensAfter + " >= " + tokensBefore + ")");
     }
-    const content = await deps.store.run("content.add", { content: summary });
-    await deps.store.run("compaction.succeed", {
-      id: record.id,
-      summary_content_id: content.id,
-      start_seq: range.start,
-      end_seq: range.end,
-      provider: target.provider,
-      model: target.model,
+    const anchor = await deps.store.run("compaction.anchor.add", {
+      covers_until_message_id: boundary.id,
+      summary,
+      trigger,
     });
     onEvent({ type: "compaction", phase: "done", trigger, turns: turnSeqs.size, tokensBefore, tokensAfter });
     return {
       ok: true,
-      compactionId: record.id,
+      compactionId: anchor.id,
       trigger,
       boundary: boundary.seq,
       boundaryTurnSeq: boundary.turnSeq == null ? null : boundary.turnSeq,
@@ -167,11 +149,6 @@ async function runCompaction(deps, { sessionId, trigger, surface, boundary, syst
     };
   } catch (error) {
     const message = String((error && error.message) || error);
-    try {
-      await deps.store.run("compaction.fail", { id: record.id, error: message });
-    } catch (failError) {
-      console.warn("[compaction] marking the compaction row failed:", (failError && failError.message) || failError);
-    }
     onEvent({ type: "compaction", phase: "failed", trigger, error: message });
     return { ok: false, error: message };
   }
@@ -190,8 +167,6 @@ async function compactSession(deps, { sessionId, model, onEvent = () => {} } = {
   const gate = new Promise((resolve) => { releaseGate = resolve; });
   deps.compacting.set(key, gate);
   try {
-    const active = await deps.store.run("compaction.active", { session_id: sessionId, boot: deps.bootId });
-    if (active) return { ok: false, error: "compaction already in progress" };
     const surface = await surfaceNodes(deps, sessionId);
     const boundary = compaction.selectTailBoundary(ownNodes(sessionId, surface));
     if (!boundary) return { ok: false, error: "no compactable history yet" };
@@ -237,11 +212,6 @@ async function maybeCompactStep(deps, { sessionId, conv, system, toolDefs, model
   });
   if (!isOverflow && measurement.total < thresholdTokens) return { conv, changed: false };
 
-  const active = await deps.store.run("compaction.active", { session_id: sessionId, boot: deps.bootId });
-  if (active) {
-    console.warn("[compaction] another compaction holds the lock; skipping automatic pass");
-    return { conv, changed: false };
-  }
   let current = conv;
   let changed = false;
 

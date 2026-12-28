@@ -10,7 +10,7 @@ import defineInteractionCommands from "../../../core/rpc/handlers/interactions.j
 
 function fixture() {
   const sessionEvents = new SessionEvents();
-  const rows = new Map();
+  const rows = new Map([[1, { id: 1, workspace_id: 1, name: "A", updated_at: "t1" }]]);
   const store = {
     run: async (op, p = {}) => {
       if (op === "session.trajectory") return [{ id: 1, seq: 1, status: "succeeded", steps: [] }];
@@ -22,6 +22,16 @@ function fixture() {
       }
       if (op === "session.update") {
         const row = Object.assign({}, rows.get(p.id), p);
+        rows.set(row.id, row);
+        return row;
+      }
+      if (op === "session.discard") {
+        const row = Object.assign({}, rows.get(p.session_id), { discarded_at: "now" });
+        rows.set(row.id, row);
+        return row;
+      }
+      if (op === "session.branch") {
+        const row = { id: 2, workspace_id: 1, name: "A", discarded_at: null, tail_message_id: p.from_message_id, updated_at: "t2" };
         rows.set(row.id, row);
         return row;
       }
@@ -154,4 +164,24 @@ test("interactions.approve broadcasts approval-resolved and chat.stop interrupts
 
   other.cancel();
   await other.promise;
+});
+
+test("session.discard and session.branch broadcast the superseded tail and its replacement", async () => {
+  const fx = fixture();
+  const list = startSubscribe(fx.rpc, { workspace_id: 1 }, "phone");
+  await Promise.resolve();
+  await Promise.resolve();
+
+  const discarded = await fx.rpc.handle("session.discard", { session_id: 1 });
+  assert.equal(discarded.discarded_at, "now");
+  const child = await fx.rpc.handle("session.branch", { session_id: 1, from_message_id: 7 });
+  assert.equal(child.tail_message_id, 7);
+
+  const upserts = list.events.filter((e) => e.type === "session.upsert");
+  assert.deepEqual(upserts.map((e) => e.session.id), [1, 2]);
+  assert.equal(upserts[0].session.discarded_at, "now");
+  assert.equal(upserts[1].session.tail_message_id, 7);
+
+  list.cancel();
+  await list.promise;
 });

@@ -102,7 +102,7 @@ class Store {
   updateWorkspace(p) { return this.repos.workspace.updateWorkspace(p); }
   deleteWorkspace(p) { return this.repos.workspace.deleteWorkspace(p); }
 
-  // ================= 会话树 facade（实现见 repositories/conversation.js）=================
+  // ================= 消息链 facade（实现见 repositories/conversation.js）=================
   listSessions(p) { return this.repos.conversation.listSessions(p); }
   getSession(p) { return this.repos.conversation.getSession(p); }
   createSession(p) { return this.repos.conversation.createSession(p); }
@@ -111,19 +111,17 @@ class Store {
   setSessionProfile(p) { return this.repos.conversation.setSessionProfile(p); }
   deleteSession(p) { return this.repos.conversation.deleteSession(p); }
   restoreSession(p) { return this.repos.conversation.restoreSession(p); }
-
-  addSessionFork(p) { return this.repos.conversation.addSessionFork(p); }
-  getSessionFork(p) { return this.repos.conversation.getSessionFork(p); }
-  listSessionForks(p) { return this.repos.conversation.listSessionForks(p); }
-  deleteSessionFork(p) { return this.repos.conversation.deleteSessionFork(p); }
-  getForkBoundary(p) { return this.repos.conversation.getForkBoundary(p); }
-  forkSession(p) { return this.repos.conversation.forkSession(p); }
+  branchSession(p) { return this.repos.conversation.branchSession(p); }
+  discardSession(p) { return this.repos.conversation.discardSession(p); }
+  tailInfo(p) { return this.repos.conversation.tailInfo(p); }
+  chain(sessionId) { return this.repos.conversation.chain(sessionId); }
+  startGroup(p) { return this.repos.conversation.startGroup(p); }
+  nextGroup(p) { return this.repos.conversation.nextGroup(p); }
+  appendMessage(p) { return this.repos.conversation.appendMessage(p); }
 
   // ================= compaction facade（实现见 repositories/compaction.js）=================
-  startCompaction(p) { return this.repos.compaction.startCompaction(p); }
-  succeedCompaction(p) { return this.repos.compaction.succeedCompaction(p); }
-  failCompaction(p) { return this.repos.compaction.failCompaction(p); }
-  getActiveCompaction(p) { return this.repos.compaction.getActiveCompaction(p); }
+  addCompactionAnchor(p) { return this.repos.compaction.addAnchor(p); }
+  listCompactionAnchors(p) { return this.repos.compaction.listAnchors(p); }
   listCompactions(p) { return this.repos.compaction.listCompactions(p); }
 
   // ---- context facade（实现见 repositories/context.js）----
@@ -144,21 +142,10 @@ class Store {
   getSurface(p) { return this.repos.conversation.getSurface(p); }
   getSessionHistory(p) { return this.repos.conversation.getSessionHistory(p); }
 
-  // ---- conversation tree facade（实现见 repositories/conversation.js）----
+  // ---- message chain facade（实现见 repositories/conversation.js）----
   listTurns(p) { return this.repos.conversation.listTurns(p); }
-  getTurn(p) { return this.repos.conversation.getTurn(p); }
-  createTurn(p) { return this.repos.conversation.createTurn(p); }
-  updateTurn(p) { return this.repos.conversation.updateTurn(p); }
-  deleteTurn(p) { return this.repos.conversation.deleteTurn(p); }
-
   listSteps(p) { return this.repos.conversation.listSteps(p); }
   getStep(p) { return this.repos.conversation.getStep(p); }
-  createStep(p) { return this.repos.conversation.createStep(p); }
-  updateStep(p) { return this.repos.conversation.updateStep(p); }
-  deleteStep(p) { return this.repos.conversation.deleteStep(p); }
-
-  addContent(p) { return this.repos.conversation.addContent(p); }
-  getContent(p) { return this.repos.conversation.getContent(p); }
 
   addMessage(p) { return this.repos.conversation.addMessage(p); }
   getMessage(p) { return this.repos.conversation.getMessage(p); }

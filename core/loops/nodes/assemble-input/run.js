@@ -27,7 +27,8 @@ export default async function run(input, ctx) {
 
   let conv;
   if (session.persist) {
-    conv = await services.context.requestMessages(session.id, ctx.system, [...pendingRefs, pendingUser]);
+    const tail = ctx.resumeTail ? [...pendingRefs] : [...pendingRefs, pendingUser];
+    conv = await services.context.requestMessages(session.id, ctx.system, tail);
   } else {
     conv = [{ role: "system", content: ctx.system }, ...messages];
     if (ctx.catalogMsg) conv.splice(1, 0, ctx.catalogMsg);
@@ -46,6 +47,8 @@ export default async function run(input, ctx) {
   ctx.pendingUser = pendingUser;
   ctx.pendingRefs = pendingRefs;
   ctx.pendingTurnMessages = () =>
-    ctx.turn.steps === 0 && !(ctx.step && ctx.step.userPersisted) ? [...ctx.pendingRefs, ctx.pendingUser] : [];
+    !ctx.resumeTail && ctx.turn.steps === 0 && !(ctx.step && ctx.step.userPersisted)
+      ? [...ctx.pendingRefs, ctx.pendingUser]
+      : [];
   return { output: conv, next: "pre-step" };
 };

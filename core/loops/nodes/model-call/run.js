@@ -19,13 +19,15 @@ export default async function run(input, ctx) {
   const r = ctx.turn.steps;
   ctx.turn.steps = r + 1;
 
-  const step = persist
-    ? await services.store.run("step.create", { turn_id: ctx.turn.row.id, seq: ctx.turn.stepSeq++, status: "running" })
+  const group = persist
+    ? (r === 0 ? ctx.turn.group : await services.store.run("group.next", { group: ctx.turn.group }))
     : null;
+  if (persist) ctx.turn.group = group;
+  const step = persist ? { id: null, seq: group.stepSeq } : null;
   ctx.step = new StepState({ row: step });
   // The instance keeps the step a pause is pinned to; a later continue reopens
-  // exactly this row (docs/runtime/turn-pause.md §4.5).
-  if (agent.pause) agent._pauseStep = step ? { id: step.id, seq: step.seq } : null;
+  // exactly this group (docs/runtime/turn-pause.md §4.5).
+  if (agent.pause) agent._pauseStep = step ? { id: null, seq: step.seq } : null;
   const nextSeq = () => ctx.step.nextSeq();
   ctx.nextSeq = nextSeq;
   if (r > 0) ctx.emit({ type: "step-start", seq: r });
@@ -36,8 +38,8 @@ export default async function run(input, ctx) {
     for (const item of ctx.pendingStepMessages) {
       try {
         const row = await services.store.run("message.add", {
-          step_id: step.id,
-          seq: nextSeq(),
+          session_id: session.id,
+          group,
           role: "user",
           content: item.content,
           source: item.source,
@@ -52,27 +54,29 @@ export default async function run(input, ctx) {
   }
   ctx.pendingStepMessages = [];
 
-  // r=0: persist system / catalog / user before the request. Persistence
-  // failures only warn; the model response is still usable.
+  // r=0: persist system / catalog / user before the request. A resumed tail
+  // already holds its user message at the tail, so only the new assistant chain
+  // is appended. Persistence failures only warn; the model response is usable.
   if (persist && r === 0) {
     try {
       if (ctx.systemIsNew) {
-        await services.store.run("message.add", { step_id: step.id, seq: nextSeq(), role: "system", content: ctx.system });
+        await services.store.run("message.add", { session_id: session.id, group, role: "system", content: ctx.system });
         if (ctx.catalogMsg) {
-          await services.store.run("message.add", { step_id: step.id, seq: nextSeq(), role: "user", content: ctx.catalogMsg.content });
+          await services.store.run("message.add", { session_id: session.id, group, role: "user", content: ctx.catalogMsg.content });
         }
       }
-      const userContent = typeof ctx.pendingUser.content === "string"
-        ? ctx.pendingUser.content
-        : JSON.stringify(ctx.pendingUser.content);
-      await services.store.run("message.add", {
-        step_id: step.id,
-        seq: nextSeq(),
-        role: "user",
-        content: userContent,
-        source: resolveInputSource(ctx),
-      });
-
+      if (!ctx.resumeTail) {
+        const userContent = typeof ctx.pendingUser.content === "string"
+          ? ctx.pendingUser.content
+          : JSON.stringify(ctx.pendingUser.content);
+        await services.store.run("message.add", {
+          session_id: session.id,
+          group,
+          role: "user",
+          content: userContent,
+          source: resolveInputSource(ctx),
+        });
+      }
     } catch (e) {
       ctx.emit({ type: "error", error: "persist step-0 messages failed: " + (e.message || e) });
     }
@@ -98,7 +102,7 @@ export default async function run(input, ctx) {
     request.messages.push({ role: "user", content: notice });
     if (persist && step) {
       try {
-        await services.store.run("message.add", { step_id: step.id, seq: nextSeq(), role: "user", content: notice });
+        await services.store.run("message.add", { session_id: session.id, group, role: "user", content: notice });
       } catch (e) {
         ctx.emit({ type: "error", error: "persist plan-mode notice failed: " + (e.message || e) });
       }
@@ -188,12 +192,13 @@ export default async function run(input, ctx) {
   if (persist) {
     try {
       ctx.step.assistantMsg = await services.store.run("message.add", {
-        step_id: step.id,
-        seq: nextSeq(),
+        session_id: session.id,
+        group,
         role: "assistant",
         content: message.content || "",
         thought: message.reasoning_content || "",
       });
+      if (agent.pause) agent._pauseStep = { id: group.stepId, seq: group.stepSeq };
       if (message.tool_calls) {
         for (let i = 0; i < message.tool_calls.length; i++) {
           const tc = message.tool_calls[i];

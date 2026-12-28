@@ -230,12 +230,22 @@ class AgentRuntime {
       if (input) agent.enqueue({ content: input.content, source: input.source }, ctx.target === "next-step" ? "next-step" : "next-turn");
       return { queued: true, sessionId: agent.sessionId };
     }
-    const opening = await this._openingInput(agent, input);
+    const resumeTail = ctx.resumeTail === true;
+    let opening;
+    if (resumeTail) {
+      // Reuse the user message at the tail instead of appending a new one.
+      const chain = await this.store.run("message.chain", { session_id: agent.sessionId });
+      const lastUser = [...chain].reverse().find((m) => m.role === "user");
+      if (!lastUser) return { queued: false, skipped: true, sessionId: agent.sessionId };
+      opening = { content: lastUser.content, source: lastUser.source || "user" };
+    } else {
+      opening = await this._openingInput(agent, input);
+    }
     if (!opening) {
       // Nothing to open with: the caller supplied no input either.
       return { queued: false, skipped: true, sessionId: agent.sessionId };
     }
-    if (input && opening !== input) {
+    if (!resumeTail && input && opening !== input) {
       // The caller's own input waits behind the opening one.
       agent.enqueue({ content: input.content, source: input.source }, "next-turn");
     }
@@ -248,6 +258,7 @@ class AgentRuntime {
       sessionId: agent.sessionId,
       messages: [{ role: "user", content: opening.content }],
       inputSource: opening.source,
+      resumeTail,
       autonomy: opening.autonomous ? "autonomous" : ctx.autonomy,
       claim: opening.claim || null,
     }, profile));

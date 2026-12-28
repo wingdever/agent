@@ -11,9 +11,10 @@ class ContextRepository {
   // ---- tool-result pruner（模型无关的确定性裁剪，原始消息不动）----
 
   async listToolMessages({ session_id }) {
-    return this.db.prepare(
-      "SELECT t.seq AS turn_seq, m.id AS message_id, c.content AS content FROM turns t JOIN steps s ON s.turn_id=t.id JOIN messages m ON m.step_id=s.id LEFT JOIN contents c ON c.id=m.content_id WHERE t.session_id=$1 AND m.role='tool' ORDER BY t.seq, s.seq, m.seq"
-    ).all(session_id);
+    const chain = await this.store.repos.conversation.chain(session_id);
+    return chain
+      .filter((m) => m.role === "tool")
+      .map((m) => ({ turn_seq: m.turn_seq, message_id: m.id, content: m.content || "" }));
   }
 
   async saveToolResultPrune({ message_id, content, chars_before, chars_after }) {

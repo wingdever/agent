@@ -130,18 +130,32 @@ export default function defineStorageCommands(rpc) {
   read("session.compactions", "session.compactions", bySession);
   read("session.trajectory", "session.trajectory", bySession);
   rpc.define({
-    name: "session.fork",
+    name: "session.discard",
     params: {
       type: "object",
-      properties: {
-        session_id: anyId,
-        boundary: { oneOf: [{ type: "integer" }, { type: "string" }] },
-      },
+      properties: { session_id: anyId },
       required: ["session_id"],
       additionalProperties: false,
     },
     handler: async (core, value) => {
-      const row = await core.store.run("session.fork", value);
+      const row = await core.store.run("session.discard", value);
+      core.sessionEvents.publishSessionRow(row);
+      return row;
+    },
+  });
+  rpc.define({
+    name: "session.branch",
+    params: {
+      type: "object",
+      properties: {
+        session_id: anyId,
+        from_message_id: anyId,
+      },
+      required: ["session_id", "from_message_id"],
+      additionalProperties: false,
+    },
+    handler: async (core, value) => {
+      const row = await core.store.run("session.branch", value);
       core.sessionEvents.publishSessionRow(row);
       return row;
     },
@@ -176,7 +190,7 @@ export default function defineStorageCommands(rpc) {
   });
   read("message.list", "message.list", {
     type: "object",
-    properties: { step_id: anyId },
+    properties: { step_id: anyId, session_id: anyId },
     required: ["step_id"],
     additionalProperties: false,
   });

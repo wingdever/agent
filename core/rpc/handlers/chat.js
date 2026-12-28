@@ -27,7 +27,6 @@ const chatSendParams = {
     inputSource: { type: "string" },
     agentId: { type: "string" },
   },
-  required: ["messages"],
   additionalProperties: false,
 };
 
@@ -50,6 +49,16 @@ export default function defineChatCommands(rpc, { agentsDir = path.join(PROJECT_
     // that omit sessionId.
     handler: async (core, params, { onEvent, uiId } = {}) => {
       const ctx = Object.assign({}, params);
+      const resumeTail = !Array.isArray(params.messages);
+      if (resumeTail) {
+        if (params.sessionId == null) throw new Error("messages is required when sessionId is omitted");
+        const session = await core.store.run("session.get", { id: params.sessionId });
+        if (!session) throw new Error("session not found: " + params.sessionId);
+        if (session.deleted_at != null || session.discarded_at != null) {
+          throw new Error("session is deleted or discarded: " + params.sessionId);
+        }
+        ctx.resumeTail = true;
+      }
       if (params.agentId) {
         // A preset is resolved on the server: the caller picks an id, never the
         // persona/tool whitelist/hooks. Model and effort may still be overridden
@@ -89,12 +98,18 @@ export default function defineChatCommands(rpc, { agentsDir = path.join(PROJECT_
         });
       }
       try {
-        return await core.agent.chat(Object.assign(ctx, {
+        const result = await core.agent.chat(Object.assign(ctx, {
           onEvent: (event) => {
             onEvent(event);
             broadcast(event);
           },
         }));
+        const sid = sessionId();
+        if (sid != null && result && typeof result === "object") {
+          const tail = await core.store.run("session.tail", { session_id: sid }).catch(() => null);
+          if (tail) return Object.assign({}, result, tail);
+        }
+        return result;
       } finally {
         const sid = sessionId();
         if (sid != null) {

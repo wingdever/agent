@@ -13,9 +13,7 @@ test("call.list returns persisted result meta for history projections", async ()
   try {
     await store._insertRow("workspaces", ["id", "folder_path", "folder_name"], [1, dir, "test"]);
     await store._insertRow("sessions", ["id", "workspace_id", "name"], [1, 1, "test"]);
-    await store._insertRow("turns", ["id", "session_id", "seq"], [1, 1, 1]);
-    await store._insertRow("steps", ["id", "turn_id", "seq"], [1, 1, 1]);
-    await store._insertRow("messages", ["id", "step_id", "seq", "role"], [1, 1, 1, "assistant"]);
+    await store._insertRow("messages", ["id", "role", "turn_id", "step_id", "turn_seq", "step_seq"], [1, "assistant", 1, 1, 1, 0]);
     await store._insertRow("calls", ["id", "reply_id", "seq", "name", "status", "category"], [1, 1, 1, "present", "running", "read"]);
     await store.updateCall({
       id: 1,

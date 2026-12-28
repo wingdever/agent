@@ -59,14 +59,11 @@ export default async function run(input, ctx) {
   ctx.cwd = ctx.input.cwd ? path.resolve(baseCwd, ctx.input.cwd) : baseCwd;
 
   if (session.persist && !bare) {
-    const turns = await services.store.run("turn.list", { session_id: session.id });
-    turn.row = await services.store.run("turn.create", {
-      session_id: session.id,
-      seq: turns.length,
-      status: "running",
-    });
-    turn.stepSeq = 0;
-    // The instance carries the same row: a pause records the turn it belongs
+    const group = await services.store.run("group.start", { session_id: session.id });
+    turn.group = group;
+    turn.row = { id: group.turnId, seq: group.turnSeq };
+    turn.stepSeq = group.stepSeq;
+    // The instance carries the same group: a pause records the turn it belongs
     // to on the instance (docs/runtime/turn-pause.md §4.5).
     if (agent.turn) {
       agent.turn.row = turn.row;

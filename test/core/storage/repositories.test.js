@@ -80,16 +80,10 @@ test("conversation ops are served by the conversation repository", async () => {
       workspace_id: workspace.id,
       name: "conversation",
     });
-    const turn = await h.store.run("turn.create", { session_id: session.id, seq: 1, status: "running" });
-    const step = await h.store.run("step.create", { turn_id: turn.id, seq: 1, status: "running" });
-
-    await h.store.addMessage({ step_id: step.id, seq: 1, role: "user", content: "hello", session_id: session.id });
-    const assistant = await h.store.addMessage({
-      step_id: step.id,
-      seq: 2,
-      role: "assistant",
-      content: "checking",
-      session_id: session.id,
+    const group = await h.store.run("group.start", { session_id: session.id });
+    await h.store.run("message.add", { session_id: session.id, group, role: "user", content: "hello" });
+    const assistant = await h.store.run("message.add", {
+      session_id: session.id, group, role: "assistant", content: "checking",
     });
     await h.store.addCall({
       reply_id: assistant.id,
@@ -100,13 +94,10 @@ test("conversation ops are served by the conversation repository", async () => {
       status: "running",
       category: "read",
     });
-    await h.store.addMessage({
-      step_id: step.id,
-      seq: 3,
-      role: "tool",
-      content: "file body",
-      session_id: session.id,
+    const tool = await h.store.run("message.add", {
+      session_id: session.id, group, role: "tool", content: "file body", tool_call_id: "call-1",
     });
+    assert.equal((await h.store.run("session.tail", { session_id: session.id })).tail_message_id, tool.id);
 
     const surface = await h.store.getSurface({ session_id: session.id });
     assert.equal(surface.nodes.length, 3);
@@ -115,6 +106,7 @@ test("conversation ops are served by the conversation repository", async () => {
 
     const trajectory = await h.store.getTrajectory({ session_id: session.id });
     assert.equal(trajectory[0].steps[0].calls[0].name, "read_file");
+    assert.equal(trajectory[0].steps[0].calls[0].result, "file body");
 
     const removed = await h.store.run("session.delete", { id: session.id, hard: true });
     assert.equal(removed.id, session.id);
@@ -138,24 +130,23 @@ test("compaction, context and subagent ops are served by their repositories", as
       name: "context",
     });
 
-    const started = await h.store.run("compaction.start", {
-      session_id: session.id,
+    const group = await h.store.run("group.start", { session_id: session.id });
+    await h.store.run("message.add", { session_id: session.id, group, role: "user", content: "old" });
+    const covered = await h.store.run("message.add", { session_id: session.id, group, role: "assistant", content: "old reply" });
+    await h.store.run("message.add", { session_id: session.id, group, role: "user", content: "new" });
+    const written = await h.store.run("compaction.anchor.add", {
+      covers_until_message_id: covered.id,
+      summary: "summary body",
       trigger: "manual",
-      boot: "boot-1",
     });
-    assert.equal(started.seq, 1);
-    const summary = await h.store.addContent({ content: "summary body" });
-    const succeeded = await h.store.run("compaction.succeed", {
-      id: started.id,
-      summary_content_id: summary.id,
-      start_seq: 1,
-      end_seq: 2,
-      provider: "test",
-      model: "test",
-    });
-    assert.equal(succeeded.status, "succeeded");
-    assert.equal(succeeded.summaryContentId, summary.id);
-    assert.equal(await h.store.run("compaction.active", { session_id: session.id, boot: "boot-1" }), null);
+    assert.equal(written.covers_until_message_id, covered.id);
+    const records = await h.store.run("session.compactions", { session_id: session.id });
+    assert.equal(records.length, 1);
+    assert.equal(records[0].status, "succeeded");
+    assert.equal(records[0].upToMessageId, covered.id);
+    const surface = await h.store.run("session.surface", { session_id: session.id });
+    assert.equal(surface.nodes[0].kind, "checkpoint");
+    assert.equal(surface.nodes.length, 2);
 
     await h.store.run("tokenAnchor.save", {
       session_id: session.id,
@@ -319,43 +310,58 @@ test("router ops are served by the router repository and settle once", async () 
   }
 });
 
-test("session.fork derives a frozen child session from a history boundary", async () => {
+test("session.branch reuses the last user and discard hides the old tail", async () => {
   const h = await harness();
   try {
-    const ws = await h.store.run("workspace.create", { folder_path: h.dir, folder_name: "fork-test" });
+    const ws = await h.store.run("workspace.create", { folder_path: h.dir, folder_name: "branch-test" });
     const parent = await h.store.run("session.create", { workspace_id: ws.id, name: "parent" });
-    const conv = h.store.repos.conversation;
-    const turn1 = await conv.createTurn({ session_id: parent.id, seq: 0, status: "succeeded" });
-    const step1 = await conv.createStep({ turn_id: turn1.id, seq: 0, status: "succeeded" });
-    await conv.addMessage({ step_id: step1.id, seq: 0, role: "user", content: "q1", session_id: parent.id, source: "user" });
-    await conv.addMessage({ step_id: step1.id, seq: 1, role: "assistant", content: "a1", session_id: parent.id });
-    const turn2 = await conv.createTurn({ session_id: parent.id, seq: 1, status: "succeeded" });
-    const step2 = await conv.createStep({ turn_id: turn2.id, seq: 0, status: "succeeded" });
-    await conv.addMessage({ step_id: step2.id, seq: 0, role: "user", content: "q2", session_id: parent.id, source: "user" });
-    await conv.addMessage({ step_id: step2.id, seq: 1, role: "assistant", content: "a2", session_id: parent.id });
+    const group = await h.store.run("group.start", { session_id: parent.id });
+    await h.store.run("message.add", { session_id: parent.id, group, role: "user", content: "q1", source: "user" });
+    await h.store.run("message.add", { session_id: parent.id, group, role: "assistant", content: "a1" });
+    const second = await h.store.run("group.start", { session_id: parent.id });
+    await h.store.run("message.add", { session_id: parent.id, group: second, role: "user", content: "q2", source: "user" });
+    const oldReply = await h.store.run("message.add", { session_id: parent.id, group: second, role: "assistant", content: "a2" });
+    const lastUser = await h.store.run("message.chain", { session_id: parent.id });
+    const q2 = lastUser[lastUser.length - 2];
 
-    const child = await h.store.run("session.fork", { session_id: parent.id, boundary: "before-last-user" });
+    const discarded = await h.store.run("session.discard", { session_id: parent.id });
+    assert.ok(discarded.discarded_at != null);
+    const child = await h.store.run("session.branch", {
+      session_id: parent.id,
+      from_message_id: q2.id,
+    });
     assert.notEqual(child.id, parent.id);
+    assert.equal(child.tail_message_id, q2.id);
     assert.equal(child.workspace_id, parent.workspace_id);
-    const fork = await h.store.run("sessionFork.get", { child_session_id: child.id });
-    assert.equal(fork.parent_session_id, parent.id);
-    assert.equal(fork.parent_boundary_seq, 2);
+    const list = await h.store.run("session.list", { workspace_id: ws.id });
+    assert.deepEqual(list.map((r) => r.id), [child.id]);
+    assert.equal((await h.store.run("session.list", { workspace_id: ws.id, includeDiscarded: true })).length, 2);
 
-    const childSurface = await h.store.run("session.surface", { session_id: child.id });
-    assert.deepEqual(childSurface.nodes.map((n) => n.message.content), ["q1", "a1"]);
-
-    // Parent keeps its old reply and later changes do not affect the child.
-    const turn3 = await conv.createTurn({ session_id: parent.id, seq: 2, status: "succeeded" });
-    const step3 = await conv.createStep({ turn_id: turn3.id, seq: 0, status: "succeeded" });
-    await conv.addMessage({ step_id: step3.id, seq: 0, role: "user", content: "q3", session_id: parent.id, source: "user" });
-    assert.deepEqual(
-      (await h.store.run("session.surface", { session_id: parent.id })).nodes.map((n) => n.message.content),
-      ["q1", "a1", "q2", "a2", "q3"],
-    );
+    const childGroup = await h.store.run("group.start", { session_id: child.id });
+    assert.equal(childGroup.turnSeq, second.turnSeq);
+    assert.equal(childGroup.stepSeq, second.stepSeq);
+    await h.store.run("message.add", { session_id: child.id, group: childGroup, role: "assistant", content: "a2-alt" });
     assert.deepEqual(
       (await h.store.run("session.surface", { session_id: child.id })).nodes.map((n) => n.message.content),
-      ["q1", "a1"],
+      ["q1", "a1", "q2", "a2-alt"],
     );
+    assert.deepEqual(
+      (await h.store.run("session.surface", { session_id: parent.id })).nodes.map((n) => n.message.content),
+      ["q1", "a1", "q2", "a2"],
+    );
+    assert.deepEqual(
+      (await h.store.run("message.list", { step_id: second.stepId, session_id: child.id })).map((m) => m.content),
+      ["q2", "a2-alt"],
+    );
+    assert.deepEqual(
+      (await h.store.run("message.list", { step_id: second.stepId, session_id: parent.id })).map((m) => m.content),
+      ["q2", "a2"],
+    );
+    await assert.rejects(
+      h.store.run("message.add", { session_id: parent.id, group, role: "assistant", content: "late" }),
+      /discarded or deleted/,
+    );
+    assert.ok(oldReply.id > q2.id);
   } finally {
     await cleanup(h);
   }

@@ -172,17 +172,12 @@ class SubagentRuntime {
     return this._launch({ ...spec, delivery: "parent" }, await this._createChild({ ...spec, delivery: "parent" }, parent));
   }
 
-  // fork 委派：子会话继承父会话到最后一个已完成轮次为止的历史。
+  // fork 委派：子会话从父会话尾巴处分出，共享前缀。
   // 父可以是主会话，也可以是子会话，多层树由 subagent_fork 成立。
   async spawnFork(spec) {
     const parent = await this._loadParent(spec.parentSessionId);
-    const boundary = await this.store.run("sessionFork.boundary", { session_id: spec.parentSessionId });
-    const created = await this._createChild({ ...spec, delivery: "parent" }, parent);
-    await this.store.run("sessionFork.add", {
-      child_session_id: created.childId,
-      parent_session_id: spec.parentSessionId,
-      parent_boundary_seq: boundary,
-    });
+    const tail = await this.store.run("session.tail", { session_id: spec.parentSessionId });
+    const created = await this._createChild({ ...spec, delivery: "parent" }, parent, tail.tail_message_id);
     return this._launch({ ...spec, delivery: "parent" }, created);
   }
 
@@ -579,13 +574,14 @@ class SubagentRuntime {
 
   // 两种委派共用的子会话创建：同 workspace、kind=subagent、分配名称并写委派关联。
   // Profile 从直接发起者的 session snapshot 派生；hooks 固定为空、translate 关闭。
-  async _createChild(spec, parent) {
+  async _createChild(spec, parent, tailMessageId = null) {
     const agentName = await this._allocateAgentName(spec.parentSessionId, spec.name);
     const parentProfile = await this._parentProfile(parent, spec);
     const child = await this.store.run("session.create", {
       workspace_id: parent.workspace_id,
       name: spec.description || "subagent",
       kind: "subagent",
+      tail_message_id: tailMessageId,
     });
     const profile = deriveChildProfile(parentProfile, {
       id: `child:${parentProfile.id || MAIN_PROFILE_ID}:${agentName}`,
@@ -770,12 +766,11 @@ class SubagentRuntime {
   // ---- best-effort association-table backfills (never block settlement) ----
   async _lastMessageId(sessionId, role, source) {
     try {
-      const base = "SELECT m.id FROM messages m JOIN steps s ON s.id=m.step_id JOIN turns t ON t.id=s.turn_id WHERE t.session_id=$1 AND m.role=$2";
-      // pg-micro 的 get/all 返回 Promise，必须 await。
-      const row = source == null
-        ? await this.store.db.prepare(base + " ORDER BY m.surface_seq DESC LIMIT 1").get(sessionId, role)
-        : await this.store.db.prepare(base + " AND m.source=$3 ORDER BY m.surface_seq DESC LIMIT 1").get(sessionId, role, source);
-      return row ? row.id : null;
+      const chain = await this.store.run("message.chain", { session_id: sessionId });
+      for (let i = chain.length - 1; i >= 0; i--) {
+        if (chain[i].role === role && (source == null || chain[i].source === source)) return chain[i].id;
+      }
+      return null;
     } catch (_) { return null; }
   }
 

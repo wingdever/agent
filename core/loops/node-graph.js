@@ -169,7 +169,7 @@ class NodeGraphEngine {
         sessionId: agent.sessionId,
         onEvent,
       }),
-      turn: { row: turnHandle.turn.row || null, startedAt: Date.now(), stepSeq: turnHandle.turn.stepSeq || 0, steps: 0, toolsUsed: 0 },
+      turn: { row: turnHandle.turn.row || null, group: null, startedAt: Date.now(), stepSeq: turnHandle.turn.stepSeq || 0, steps: 0, toolsUsed: 0 },
       step: null,
       pendingStepMessages: [],
       pendingTurnMessages: () => [],
@@ -222,6 +222,12 @@ class NodeGraphEngine {
     const nctx = this._context(core, agent, turnHandle, { messages: [] }, onEvent);
     nctx.resume = { step: stepInfo, pausedAt: pause.pausedAt };
     nctx.turn.row = turnRow;
+    nctx.turn.group = {
+      turnId: turnRow.id,
+      stepId: stepInfo ? stepInfo.id : null,
+      turnSeq: turnRow.seq,
+      stepSeq: stepInfo ? stepInfo.seq : 0,
+    };
     nctx.turn.stepSeq = stepInfo ? stepInfo.seq : 0;
     let status = "succeeded";
     let reason = "resumed";
@@ -311,14 +317,6 @@ class NodeGraphEngine {
       errorText = String((err && err.message) || err);
       if (reason === "unexpected-exception" && err && err.stack) {
         console.error("[turn] unexpected exception:", err.stack);
-      }
-      if (persist && nctx.turn.row) {
-        try {
-          if (nctx.step && nctx.step.row) await core.store.run("step.update", { id: nctx.step.row.id, status: "failed" });
-        } catch (_) {}
-        try {
-          await core.store.run("turn.update", { id: nctx.turn.row.id, status: "failed" });
-        } catch (_) {}
       }
       return { role: "assistant", content: "", error: errorText, stopReason: reason };
     } finally {

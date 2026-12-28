@@ -309,10 +309,11 @@ export default async function run(input, ctx) {
         } catch (e) { ctx.emit({ type: "error", error: "call.update failed: " + (e.message || e) }); }
         try {
           await services.store.run("message.add", {
-            step_id: ctx.step.row.id,
-            seq: ctx.nextSeq(),
+            session_id: session.id,
+            group: ctx.turn.group,
             role: "tool",
             content: result.text,
+            tool_call_id: callId,
           });
         } catch (e) { ctx.emit({ type: "error", error: "message.add failed: " + (e.message || e) }); }
       }
@@ -341,9 +342,5 @@ export default async function run(input, ctx) {
     await finish(result, result.isError === true ? "failed" : "succeeded");
   }
 
-  if (persist) {
-    try { await services.store.run("step.update", { id: ctx.step.row.id, status: "succeeded" }); }
-    catch (e) { ctx.emit({ type: "error", error: "step.update failed: " + (e.message || e) }); }
-  }
   return { output: response, next: "decide-next" };
 };

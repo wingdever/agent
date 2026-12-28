@@ -62,11 +62,9 @@ class SubagentRepository {
   async getSubagentBySettle({ settle_id }) {
     const link = await this.db.prepare("SELECT output_id FROM subagent_settles WHERE settle_id=$1").get(settle_id);
     if (!link || link.output_id == null) return undefined;
-    const owner = await this.db.prepare(
-      "SELECT t.session_id FROM messages m JOIN steps s ON s.id=m.step_id JOIN turns t ON t.id=s.turn_id WHERE m.id=$1"
-    ).get(link.output_id);
+    const owner = await this.store.repos.conversation.sessionForMessage({ message_id: link.output_id });
     if (!owner) return undefined;
-    return this.db.prepare("SELECT * FROM subagents WHERE sub_sess_id=$1").get(owner.session_id);
+    return this.db.prepare("SELECT * FROM subagents WHERE sub_sess_id=$1").get(owner.id);
   }
 
   // Remove links that point at a message or its calls before the message is

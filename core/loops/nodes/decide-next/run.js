@@ -26,12 +26,6 @@ export default async function run(input, ctx) {
   // closes normally and carries `stopReason` so the UI can tell it apart.
   if (ctx.signal && ctx.signal.aborted) {
     ctx.emit({ type: "done", message: response, stopReason: "interrupted" });
-    if (persist) {
-      try { await services.store.run("step.update", { id: ctx.step.row.id, status: "succeeded" }); }
-      catch (e) { ctx.emit({ type: "error", error: "step.update failed: " + (e.message || e) }); }
-      try { await services.store.run("turn.update", { id: ctx.turn.row.id, status: "succeeded" }); }
-      catch (e) { ctx.emit({ type: "error", error: "turn.update failed: " + (e.message || e) }); }
-    }
     return { output: response, done: true };
   }
 
@@ -53,12 +47,6 @@ export default async function run(input, ctx) {
       return { output: response, next: "pre-step" };
     }
     ctx.emit({ type: "done", message: response });
-    if (persist) {
-      try { await services.store.run("step.update", { id: ctx.step.row.id, status: "succeeded" }); }
-      catch (e) { ctx.emit({ type: "error", error: "step.update failed: " + (e.message || e) }); }
-      try { await services.store.run("turn.update", { id: ctx.turn.row.id, status: "succeeded" }); }
-      catch (e) { ctx.emit({ type: "error", error: "turn.update failed: " + (e.message || e) }); }
-    }
     return { output: response, done: true };
   }
 
