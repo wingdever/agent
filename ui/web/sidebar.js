@@ -3,7 +3,7 @@
 // 抽为独立 <script>，向 window.App 挂载。原闭包内 var 提升为 App.xxx，跨域调用走 App.fn(...)。
 // DOM 根引用（treeList/deletedList 等）在 initSidebar() 内取（DOMContentLoaded 阶段）。
 //
-// 归属：工作区列表渲染、会话项渲染、新建/改名/删除、回收站、会话名搜索过滤。
+// 归属：工作区列表渲染、按 agent → workspace → 会话分组、新建/改名/删除、回收站、会话名搜索过滤。
 
 (function () {
   var App = (window.App = window.App || {});
@@ -12,14 +12,14 @@
   App.getSessionMode = function getSessionMode() { return App.currentSessionId ? "persisted" : "bare"; };
   App.isBare = function isBare() { return App.getSessionMode() === "bare"; };
 
-  // 过滤范围：会话名 + 所在工作区名（输工作区名时能看到该工作区下全部会话）。
+  // 过滤范围：会话名 + 分组名 + 工作区路径。
   // 过滤后整棵树没有任何可见会话时，显示一条空态，而不是留一片空白。
   function applySessionFilter(q) {
     var query = (q || "").toLowerCase();
     var anyShown = false;
     document.querySelectorAll(".workspace-item").forEach(function (wsNode) {
       var wsLabel = wsNode.querySelector(".workspace-name-label");
-      var wsName = wsLabel ? wsLabel.textContent.toLowerCase() : "";
+      var wsName = wsLabel ? (wsLabel.textContent + " " + (wsLabel.querySelector(".workspace-path-tip") || {}).textContent).toLowerCase() : "";
       var wsMatch = !!query && wsName.indexOf(query) !== -1;
       var shownInWs = 0;
       wsNode.querySelectorAll(".session-item").forEach(function (n) {
@@ -35,6 +35,10 @@
       var hideWs = !!query && shownInWs === 0 && (hasSessions || !wsMatch);
       wsNode.style.display = hideWs ? "none" : "";
       if (shownInWs > 0) anyShown = true;
+    });
+    document.querySelectorAll(".agent-group").forEach(function (group) {
+      var visible = group.querySelectorAll('.workspace-item:not([style*="display: none"])').length > 0;
+      group.style.display = visible ? "" : "none";
     });
 
     var treeList = document.querySelector(".workspace-session-tree-list");
@@ -118,6 +122,12 @@
     return text;
   }
 
+  function samePath(a, b) {
+    var x = humanizePath(a).replace(/\/+$/, "");
+    var y = humanizePath(b).replace(/\/+$/, "");
+    return !!x && x === y;
+  }
+
   // 目录末段名：优先从完整路径取最后一段，取不到再退回 folder_name。
   function workspaceBaseName(ws) {
     function base(p) {
@@ -127,11 +137,22 @@
     return base(workspacePath(ws)) || ws.folder_name || "（未命名）";
   }
 
-  function renderWorkspace(ws, treeList) {
+  // 会话的智能预设 id：空串表示主智能。
+  function sessionAgentId(sess) {
+    var preset = App.getSessionAgent ? App.getSessionAgent(sess.id) : null;
+    return preset && preset.id ? String(preset.id) : "";
+  }
+
+  function renderWorkspace(ws, treeList, opts) {
+    opts = opts || {};
+    var agentId = opts.agentId || "";
+    var flattened = opts.flattened === true;
     var node = document.createElement("div");
     node.className = "workspace-item";
     node.setAttribute("data-name", "workspace-item");
     node.setAttribute("data-id", String(ws.id));
+    node.setAttribute("data-agent-id", agentId);
+    node.setAttribute("data-flattened", flattened ? "1" : "0");
 
     var header = document.createElement("div");
     header.className = "workspace-header";
@@ -145,7 +166,7 @@
     var labelText = document.createElement("span");
     labelText.className = "workspace-name-text";
     labelText.setAttribute("data-name", "workspace-name-text");
-    labelText.textContent = workspaceBaseName(ws);
+    labelText.textContent = flattened ? (opts.agentName || "主智能") : workspaceBaseName(ws);
     var pathTip = document.createElement("span");
     pathTip.className = "workspace-path-tip";
     pathTip.setAttribute("data-name", "workspace-path-tip");
@@ -175,24 +196,101 @@
     node.appendChild(sessionList);
     treeList.appendChild(node);
 
+    // 分组内新建会话直接采用该分组的智能预设，不弹命名与预设选择器。
     addBtn.addEventListener("click", async function () {
-      var name = await App.uiPrompt("新建会话");
-      if (!name) return;
-      var preset = await new Promise(function (resolve) { App.openAgentPicker(resolve); });
-      await App.addSession(ws.id, sessionList, name, preset);
+      var preset = agentId ? { id: agentId, name: opts.agentName || agentId } : null;
+      await App.addSession(ws.id, sessionList, "新会话", preset, "research");
     });
 
-    App.loadSessions(ws.id, sessionList);
-    return node;
+    return App.loadSessions(ws.id, sessionList, agentId);
   }
   App.renderWorkspace = renderWorkspace;
 
+  function renderAgentGroup(agentId, agentName, workspaces, treeList) {
+    var group = document.createElement("div");
+    group.className = "agent-group";
+    group.setAttribute("data-name", "agent-group");
+    group.setAttribute("data-agent-id", agentId);
+    var header = document.createElement("div");
+    header.className = "agent-group-header";
+    header.setAttribute("data-name", "agent-group-header");
+    header.textContent = agentName;
+    group.appendChild(header);
+    treeList.appendChild(group);
+    return Promise.all(workspaces.map(function (ws) {
+      return renderWorkspace(ws, group, { agentId: agentId, agentName: agentName, flattened: false });
+    }));
+  }
+
+  // 会话列表按 agent → workspace → 会话三层组织。
+  // agent 与 workspace 唯一绑定（该 agent 只用这一个工作区，且该工作区只有该 agent 的会话）
+  // 时合并成一组，直接以 agent 名作组标题，悬停显示工作区路径。
   App.loadWorkspaces = async function loadWorkspaces() {
     try {
-      var list = await window.AgentClient.call("workspace.list", {});
+      var results = await Promise.all([
+        window.AgentClient.call("workspace.list", {}),
+        window.AgentClient.call("agent.list", {}),
+        window.AgentClient.call("session.list", {}),
+      ]);
+      var workspaces = results[0] || [];
+      var agentData = results[1] || {};
+      var mainProfile = agentData.main || null;
+      var agents = agentData.agents || [];
+      var sessions = results[2] || [];
+      App.workspaceList = workspaces;
+      App.agentProfiles = agents;
+      App.mainAgentProfile = mainProfile;
+      App.sessionListCache = {};
+      workspaces.forEach(function (ws) { App.sessionListCache[ws.id] = []; });
+      sessions.forEach(function (s) {
+        if (App.sessionListCache[s.workspace_id]) App.sessionListCache[s.workspace_id].push(s);
+      });
+
+      var byWorkspaceId = {};
+      workspaces.forEach(function (ws) { byWorkspaceId[String(ws.id)] = ws; });
+      var wsAgentMap = {};
+      var agentWsMap = {};
+      sessions.forEach(function (s) {
+        var aid = sessionAgentId(s);
+        var wid = String(s.workspace_id);
+        (wsAgentMap[wid] = wsAgentMap[wid] || {})[aid] = true;
+        (agentWsMap[aid] = agentWsMap[aid] || {})[wid] = true;
+      });
+      // 没有会话的工作区仍挂在「主智能」下，便于新建会话。
+      workspaces.forEach(function (ws) {
+        var wid = String(ws.id);
+        if (!wsAgentMap[wid]) {
+          ((wsAgentMap[wid] = {}))[""] = true;
+          ((agentWsMap[""] = agentWsMap[""] || {}))[wid] = true;
+        }
+      });
+
+      var agentOrder = [{ id: "", name: (mainProfile && mainProfile.name) || "主智能" }];
+      agents.forEach(function (a) { agentOrder.push({ id: String(a.id), name: a.name || a.id }); });
+      Object.keys(agentWsMap).forEach(function (aid) {
+        if (!agentOrder.some(function (a) { return a.id === aid; })) agentOrder.push({ id: aid, name: aid });
+      });
+
       var treeList = document.querySelector(".workspace-session-tree-list");
-      if (treeList) treeList.innerHTML = "";
-      (list || []).forEach(function (ws) { renderWorkspace(ws, treeList); });
+      if (!treeList) return;
+      treeList.innerHTML = "";
+      var renders = [];
+      agentOrder.forEach(function (a) {
+        var wsIds = Object.keys(agentWsMap[a.id] || {});
+        if (!wsIds.length) return;
+        var agentWs = wsIds.map(function (id) { return byWorkspaceId[id]; }).filter(Boolean);
+        agentWs.sort(function (x, y) { return workspaces.indexOf(x) - workspaces.indexOf(y); });
+        if (!agentWs.length) return;
+        var uniqueBinding = wsIds.length === 1 && Object.keys(wsAgentMap[wsIds[0]] || {}).length === 1;
+        if (uniqueBinding) {
+          renders.push(renderWorkspace(agentWs[0], treeList, {
+            agentId: a.id, agentName: a.name, flattened: true,
+          }));
+        } else {
+          renders.push(renderAgentGroup(a.id, a.name, agentWs, treeList));
+        }
+      });
+      await Promise.all(renders);
     } catch (e) {
       console.error("load workspaces failed:", e);
       if (App.reportError) App.reportError("加载工作区失败", e);
@@ -206,18 +304,20 @@
       var ws = await window.AgentClient.call("workspace.create", {
         payload: { folder_path: folderPath, folder_name: name },
       });
-      var treeList = document.querySelector(".workspace-session-tree-list");
-      renderWorkspace(ws, treeList);
+      await App.loadWorkspaces();
+      return ws;
     } catch (e) {
       console.error("add workspace failed:", e);
       if (App.reportError) App.reportError("添加工作区失败", e);
     }
   };
 
-  function findSessionList(wsId) {
+  function findSessionList(wsId, agentId) {
     var items = document.querySelectorAll(".workspace-item");
     for (var i = 0; i < items.length; i++) {
-      if (String(items[i].getAttribute("data-id")) === String(wsId)) return items[i].querySelector(".session-list");
+      if (String(items[i].getAttribute("data-id")) !== String(wsId)) continue;
+      if (agentId !== undefined && String(items[i].getAttribute("data-agent-id") || "") !== String(agentId || "")) continue;
+      return items[i].querySelector(".session-list");
     }
     return null;
   }
@@ -227,8 +327,7 @@
     var list = await window.AgentClient.call("workspace.list", {});
     if (list && list.length) return list[0];
     var ws = await window.AgentClient.call("workspace.create", { payload: { folder_path: ".", folder_name: "默认工作区" } });
-    var treeList = document.querySelector(".workspace-session-tree-list");
-    renderWorkspace(ws, treeList);
+    await App.loadWorkspaces();
     return ws;
   };
 
@@ -260,18 +359,36 @@
   }
   App.renderSession = renderSession;
 
-  App.loadSessions = async function loadSessions(workspaceId, container) {
+  function renderSessionRows(rows, workspaceId, agentId, container) {
+    var shown = agentId !== undefined
+      ? rows.filter(function (s) { return sessionAgentId(s) === String(agentId); })
+      : rows;
+    container.innerHTML = "";
+    shown.forEach(function (s) { renderSession(s, workspaceId, container); });
+  }
+
+  App.loadSessions = async function loadSessions(workspaceId, container, agentId) {
     try {
       var list = await window.AgentClient.call("session.list", { workspace_id: workspaceId });
       App.sessionListCache = App.sessionListCache || {};
       App.sessionListCache[workspaceId] = list || [];
-      container.innerHTML = "";
-      (list || []).forEach(function (s) { renderSession(s, workspaceId, container); });
+      renderSessionRows(list || [], workspaceId, agentId, container);
     } catch (e) {
       console.error("load sessions failed:", e);
       if (App.reportError) App.reportError("加载会话失败", e);
     }
   };
+
+  function refreshGroupLists() {
+    document.querySelectorAll(".workspace-item[data-id]").forEach(function (item) {
+      var list = item.querySelector(".session-list");
+      if (!list) return;
+      var wsId = item.getAttribute("data-id");
+      var agentId = item.getAttribute("data-agent-id") || "";
+      var rows = (App.sessionListCache || {})[wsId] || [];
+      renderSessionRows(rows, wsId, agentId, list);
+    });
+  }
 
   App.applySessionUpsert = function applySessionUpsert(session) {
     if (!session || session.id == null) return;
@@ -281,23 +398,22 @@
     var rows = App.sessionListCache[wsId].filter(function (r) {
       return String(r.id) !== String(session.id);
     });
-    if (session.deleted_at == null) rows.push(session);
+    if (session.deleted_at == null && session.discarded_at == null) rows.push(session);
     rows.sort(function (a, b) {
       return String(b.updated_at || "").localeCompare(String(a.updated_at || ""));
     });
     App.sessionListCache[wsId] = rows;
-    var list = App.findSessionList ? App.findSessionList(wsId) : null;
-    if (!list) return;
-    list.innerHTML = "";
-    rows.forEach(function (s) { renderSession(s, wsId, list); });
+    refreshGroupLists();
   };
 
-  App.addSession = async function addSession(workspaceId, container, name, preset) {
+  App.addSession = async function addSession(workspaceId, container, name, preset, activity) {
     if (!name) return;
     try {
-      var sess = await window.AgentClient.call("session.create", { payload: { workspace_id: workspaceId, name: name, activity: App.selectedInitialActivity } });
+      var sess = await window.AgentClient.call("session.create", { payload: { workspace_id: workspaceId, name: name, activity: activity || "research" } });
       if (preset && preset.id) App.setSessionAgent(sess.id, preset.id, preset.name);
-      var node = renderSession(sess, workspaceId, container);
+      // 按新的 agent/workspace 绑定重建分组，避免重复会话行
+      await App.loadWorkspaces();
+      var node = document.querySelector('.session-item[data-id="' + sess.id + '"]');
       App.selectSession(sess, node);
     } catch (e) {
       console.error("add session failed:", e);
@@ -311,6 +427,7 @@
     try {
       var sess = await window.AgentClient.call("session.update", { payload: { id: sessionId, name: name } });
       label.textContent = (sess && sess.name) || name;
+      refreshGroupLists();
     } catch (e) {
       console.error("rename session failed:", e);
       if (App.reportError) App.reportError("重命名失败", e);
@@ -321,7 +438,7 @@
     if (!(await App.uiConfirm("删除该会话？"))) return;
     try {
       await window.AgentClient.call("session.delete", { payload: { id: sessionId } });
-      if (node && node.parentNode) node.parentNode.removeChild(node);
+      await App.loadWorkspaces();
       // 软删除：可到回收站恢复，告诉用户一句，避免以为丢数据
       if (App.toast) App.toast("会话已移入回收站（🗑 可恢复）");
     } catch (e) {
@@ -334,7 +451,7 @@
     if (!(await App.uiConfirm("删除该工作区及其下所有会话？"))) return;
     try {
       await window.AgentClient.call("workspace.delete", { payload: { id: workspaceId } });
-      if (node && node.parentNode) node.parentNode.removeChild(node);
+      await App.loadWorkspaces();
       if (App.toast) App.toast("工作区已删除");
     } catch (e) {
       console.error("delete workspace failed:", e);
@@ -377,17 +494,13 @@
     var newSessionBtn = document.querySelector(".new-session-button");
     if (newSessionBtn) {
       newSessionBtn.addEventListener("click", async function () {
-        var name = await App.uiPrompt("新建会话");
-        if (!name) return;
         await new Promise(function (resolve) {
           App.openActivityMenu(function (a) { App.selectedInitialActivity = a; resolve(); });
         });
         var preset = await new Promise(function (resolve) { App.openAgentPicker(resolve); });
         try {
           var ws = await App.ensureDefaultWorkspace();
-          var container = findSessionList(ws.id);
-          if (!container) { await App.loadWorkspaces(); container = findSessionList(ws.id); }
-          await App.addSession(ws.id, container, name, preset);
+          await App.addSession(ws.id, null, "新会话", preset, App.selectedInitialActivity);
           App.showView("chat"); // 新建会话是聊天页的动作，右栏其它页面切回聊天
         } catch (e) { console.error("new session failed:", e); }
       });

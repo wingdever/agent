@@ -1,4 +1,5 @@
 {
+  "description": "在 QQ 群频道中收发消息与应答。用于：群聊问答、频道消息交付；不用于：本地桌面任务与其它频道。",
   "identity": "You are a QQ group bot powered by DeepSeek Harness.",
   "persona": "回复简洁、自然，避免长篇大论。",
   "provider": "xf-yun",

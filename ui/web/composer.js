@@ -26,7 +26,7 @@
   App.saveSettings = saveSettings;
 
   // ---------- 智能预设选择（新建会话时调用） ----------
-  App.openAgentPicker = function openAgentPicker(callback) {
+  App.openAgentPicker = function openAgentPicker(callback, defaultId) {
     var agents = [];
     window.AgentClient.call("agent.list", {}).then(function (list) {
       agents = (list && list.agents) || [];
@@ -34,7 +34,7 @@
       agents.forEach(function (agent) {
         options.push({ value: agent.id, label: agent.name || agent.id });
       });
-      return App.uiSelect("选择智能预设", options, "");
+      return App.uiSelect("选择智能预设", options, defaultId || "");
     }).then(function (id) {
       var chosen = null;
       for (var i = 0; i < agents.length; i += 1) {
@@ -425,14 +425,26 @@
   };
 
   // ---------- 主发送 ----------
-  App.onSend = async function onSend() {
-    var text = App.input.value.trim();
-    if (!text) return;
-    App.markUserActivity();
-    if (text.charAt(0) === "/") { await App.runSlashCommand(text); return; }
-    if (App.isBare()) { await App.runBareChat(text); return; }
-    if (!App.currentSessionId) { await App.uiAlert("请先在左侧选择或新建一个会话"); return; }
-    App.input.value = "";
+  // 会话默认名为「新会话」时，首条消息自动成为会话名（最多 40 字，与 mobile-agent 一致）。
+  App.autoNameSession = function autoNameSession(sessionId, text) {
+    if (!sessionId || !text) return;
+    var label = App.sessionNameLabel && App.sessionNameLabel.textContent;
+    if (label && label !== "新会话") return;
+    var name = String(text).replace(/\s+/g, " ").trim().slice(0, 40);
+    if (!name) return;
+    window.AgentClient.call("session.update", { payload: { id: sessionId, name: name } })
+      .then(function (row) {
+        var finalName = (row && row.name) || name;
+        if (App.sessionNameLabel && String(App.currentSessionId) === String(sessionId)) {
+          App.sessionNameLabel.textContent = finalName;
+          App.sessionNameLabel.title = finalName;
+          App.scheduleHeaderEval();
+        }
+      })
+      .catch(function () {});
+  };
+
+  App.beginLiveTurn = function beginLiveTurn(text) {
     App.hideEmptyHint();
     App.resetLive();
     App.liveTurn = App.makeEl("turn", "turn");
@@ -442,7 +454,19 @@
     App.liveResponse = App.makeEl("model-response", "model-response");
     App.liveStep.appendChild(App.liveResponse);
     App.liveAnswer = null; App.liveCards = {};
-    App.addAgentRequest(text);
+    if (text !== undefined) App.addAgentRequest(text);
+  };
+
+  App.onSend = async function onSend() {
+    var text = App.input.value.trim();
+    if (!text) return;
+    App.markUserActivity();
+    if (text.charAt(0) === "/") { await App.runSlashCommand(text); return; }
+    if (App.isBare()) { await App.runBareChat(text); return; }
+    if (!App.currentSessionId) { await App.uiAlert("请先在左侧选择或新建一个会话"); return; }
+    App.input.value = "";
+    App.autoNameSession(App.currentSessionId, text);
+    App.beginLiveTurn(text);
     try {
       var refs = App.pendingRefs.slice();
       var preset = App.getSessionAgent ? App.getSessionAgent(App.currentSessionId) : null;
@@ -454,6 +478,67 @@
       App.flushLiveMarkdown();
       App.resetLive();
     }
+  };
+
+  // ---------- 重新生成本轮回复 ----------
+  // 参照移动端：废弃当前尾巴 → 从最后一条用户消息分出新尾巴 → 省略 messages 触发 resumeTail。
+  App.regenerate = async function regenerate() {
+    var sessionId = App.currentSessionId;
+    if (App.isBare() || sessionId == null) return;
+    var btn = document.getElementById("regenerateBtn");
+    if (btn && btn.disabled) return;
+    var state = null;
+    try { state = await window.AgentClient.call("turn.state", { session_id: sessionId }); } catch (e) { state = null; }
+    if (state && (state.phase === "running" || state.phase === "paused")) {
+      App.toast("本轮仍在进行，请先等待或停止", { kind: "warn" });
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      var tail = await window.AgentClient.call("session.tail", { session_id: sessionId });
+      var lastUser = tail && tail.last_user_message_id;
+      if (lastUser == null) { App.toast("本会话还没有可重新生成的提问", { kind: "warn" }); return; }
+      var preset = App.getSessionAgent ? App.getSessionAgent(sessionId) : null;
+      await window.AgentClient.call("session.discard", { session_id: sessionId });
+      var branch = await window.AgentClient.call("session.branch", {
+        session_id: sessionId,
+        from_message_id: lastUser,
+      });
+      App.setSessionAgent(branch.id, preset ? preset.id : "", preset ? preset.name : "");
+      await App.loadWorkspaces();
+      var node = document.querySelector('.session-item[data-id="' + branch.id + '"]');
+      await App.selectSession(branch, node);
+      // 历史已渲染到最后一条用户消息：续在同一 turn 下追加新的步骤，不重复显示提问。
+      App.markUserActivity();
+      App.resetLive();
+      var turns = App.chatTab.querySelectorAll(".turn");
+      var lastTurn = turns.length ? turns[turns.length - 1] : null;
+      if (!lastTurn) { lastTurn = App.makeEl("turn", "turn"); App.chatTab.appendChild(lastTurn); }
+      App.liveTurn = lastTurn;
+      App.liveStep = App.makeEl("step", "step");
+      App.liveTurn.appendChild(App.liveStep);
+      App.liveResponse = App.makeEl("model-response", "model-response");
+      App.liveStep.appendChild(App.liveResponse);
+      App.liveAnswer = null; App.liveCards = {};
+      await window.AgentClient.call("chat.send", {
+        sessionId: branch.id,
+        autonomy: App.getAutonomyMode(),
+        activity: App.getActivityMode(),
+        effort: App.computeEffort(),
+        model: (App.modelSelector && App.modelSelector.value ? App.modelSelector.value : undefined),
+        agentId: preset ? preset.id : undefined,
+      }, App.onChatEvent);
+    } catch (e) {
+      console.error("regenerate failed:", e);
+      App.reportError("重新生成失败", e);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  App.initRegenerate = function initRegenerate() {
+    var btn = document.getElementById("regenerateBtn");
+    if (btn) btn.addEventListener("click", App.regenerate);
   };
 
   App.initComposer = function initComposer() {

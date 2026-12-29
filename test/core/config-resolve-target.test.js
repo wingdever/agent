@@ -12,6 +12,12 @@ const PROVIDERS = [
     api_key: "k",
     models: [{ name: "fallback-model", enabled: true }],
   },
+  {
+    name: "other",
+    base_url: "http://other",
+    api_key: "k2",
+    models: [{ name: "other-model", enabled: true }],
+  },
 ];
 
 test("resolveTarget uses the fallback provider's own model when both provider and model are unmatched", () => {
@@ -38,4 +44,16 @@ test("resolveTarget resolves an explicit provider and its enabled model", () => 
   });
   assert.equal(target.provider, fallback.name);
   assert.equal(target.model, wanted);
+});
+
+test("resolveTarget never pairs a provider with a model from another provider", () => {
+  const target = resolveTarget({
+    provider: "fallback",
+    model: "other-model",
+    providers: PROVIDERS,
+    settings: {},
+  });
+  assert.equal(target.provider, "other");
+  assert.equal(target.model, "other-model");
+  assert.equal(target.baseUrl, "http://other");
 });

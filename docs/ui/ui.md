@@ -60,21 +60,23 @@
 | **sidebar-header** | 会话栏头部 |
 | **agent-badge** | 当前 Agent 标识 |
 | **left-collapse-button** | 折叠当前视图的侧栏；折叠状态按视图分别记忆 |
-| **new-session-button** | 新建会话按钮 |
+| **new-session-button** | 新建会话按钮：不要求命名，默认名为「新会话」，首条消息自动作为会话名（最多 40 字）；仍可选活动与智能预设 |
 | **workspace-bar** | 工作区工具条（搜索/视图/新增/回收站 + 搜索输入框） |
 | **search-btn** | 工作区搜索按钮：切换搜索输入框，按会话名过滤 `session-item` |
 | **search-input** | 过滤输入框（hidden 默认，点击 search-btn 显示）：按会话名与工作区名过滤；无匹配时在树底部显示空态 |
 | **trash-btn** | 回收站按钮：切换 `deleted-sessions-list` 已软删会话视图 |
 | **deleted-sessions-list** | 回收站：列出 `deleted_at` 非空的会话，提供 恢复 / 彻底删除 |
 | **add-workspace-btn** | 新增工作区按钮 → folder-selector |
-| **workspace-session-tree-list** | 工作区/会话树列表（仅未软删会话） |
-| **workspace** | 工作区节点，可重复 |
+| **workspace-session-tree-list** | 会话树列表（仅未软删、未废弃会话）：按 agent → workspace → 会话分组；agent 与 workspace 唯一绑定时合并成一组，以 agent 名作标题 |
+| **agent-group** | 智能预设分组（含 agent-group-header 与下属 workspace-item），用于同一 agent 下有多个工作区的情形 |
+| **agent-group-header** | 智能预设分组标题（agent 名称） |
+| **workspace** | 工作区节点，可重复（`data-flattened="1"` 表示与 agent 合并的组，标题显示 agent 名，悬停显示工作区路径） |
 | **workspace-header** | 工作区头部 |
 | **workspace-name-label** | 工作区名称 |
 | **workspace-menu-btn** | 工作区行内「⋯」菜单开关（次要操作收纳） |
 | **row-menu** | 行内下拉菜单（workspace-header / session-item 内），点菜单外关闭 |
 | **row-menu-item*** | 单个菜单项（danger 修饰用于删除类操作） |
-| **add-session-btn** | 新增会话按钮 → name-prompt |
+| **add-session-btn** | 分组内新增会话按钮：直接采用所属分组的智能预设新建会话（默认名「新会话」），不弹命名与预设选择器 |
 | **session** | 会话节点，可重复 |
 | **session-name-label** | 会话名称标签 |
 | **session-menu-btn** | 会话行内「⋯」菜单开关；菜单含「重命名…」与「删除会话…」（软删除：标记 deleted_at，保留历史，可从回收站恢复） |
@@ -94,7 +96,7 @@
 | **view-dirty-badge** | 当前页「未保存」标记（左组，仅该页有未保存改动时显示）；切页前有未保存改动会弹确认，选「确定」后放弃改动 |
 | **header-controls-group** | 右侧控件组（chat-header：含 view-header-slot / session-header-controls；由 margin-left:auto 推到右侧，窄视口下组内横向滚动；按自身 scrollWidth 与 clientWidth 的溢出判定选三档，见 composer.js 的 ResizeObserver） |
 | **view-header-slot** | 表头右槽：由当前主视图声明内容（聊天/轨迹放会话控制组，各页放自己的指示器与页级入口，见 §3.7） |
-| **session-header-controls** | 会话控制组（view-header-slot 内，仅 chat 显示）：session-mode-indicator / activity-indicator / presence-mode-switch / autonomy-mode-switch |
+| **session-header-controls** | 会话控制组（view-header-slot 内，仅 chat 显示）：session-mode-indicator / session-agent-indicator / regenerate-btn / activity-indicator / presence-mode-switch / autonomy-mode-switch |
 | **right-collapse-button** | 右侧上下文面板折叠按钮（chat-header 直接子元素，固定在最右、不参与组内滚动）；折叠时显示 «、展开时显示 »，与左侧栏共用 0.15s ease 伸缩动画 |
 | **main-view** | 主视图容器（main-view 内同一时刻只显示一页；data-view 标记当前页） |
 | **chat-view** | 聊天页容器：tab-body + composer |
@@ -139,6 +141,8 @@
 | **autonomy-mode-switch** | 自主度开关（**session-header-controls**：supervised / autonomous，用户显式提权/降权） |
 | **activity-indicator** | 当前活动指示器（session-header-controls：点击打开切换菜单；显示 `活动: <当前活动>` 与完成态 `✓`；建会话时选定初始活动，运行后可自然流转或强制切换（未完成强制切需二次确认））。取值（9）：plan-mode / intent-recog / goal-mode / build-code / discuss-doc / research / review-proj / human-learn / diagnose，默认 `research`。其中 plan-mode 驱动内置计划态（POLICY + exit_plan_mode），其余为占位枚举由模型自判。注：`bare-chat` 不是 activity 取值，而是会话模式（session mode：bare = 未选会话 / persisted = 选中会话），由 `currentSessionId` 派生，见 `docs/agent-mode.md` 会话模式层 |
 | **session-mode-indicator** | 会话模式指示器（session-header-controls，只读；显示 `模式: bare-chat` / `模式: turn-step`，附 `data-mode` 着色与 title 说明；由 `currentSessionId` 派生 `getSessionMode()`，不提供切换，进入方式仍为「不选/选会话」） |
+| **session-agent-indicator** | 当前会话的智能预设（session-header-controls，只读；由 localStorage 的 `agent.sessionAgents` 按 sessionId 派生） |
+| **regenerate-btn** | 重新生成本轮回复（仅持久化会话显示）：废弃当前尾巴、从最后一条用户消息分出新尾巴，再以 `resumeTail` 重跑；本轮运行中禁用 |
 | **send-or-stop-btn** | 发送/停止按钮 |
 | **shortcut-handler** | 全局快捷键处理器（shortcuts.js，document 级 keydown） |
 | **chat-footer** | 全局状态条（shell 底部，跨视图常驻；DSH 风格三段，活动/权限/自主度由各自控件承载，不重复） |
@@ -196,7 +200,7 @@
 | **agents-editor** | 右侧编辑区：标题 + agents-tabs + 三个面板 + 共享页脚 |
 | **agents-tabs** | 配置 / 提示词 / 流程图三 tab 条（agents-tab*） |
 | **agents-tab*** | 单个标签：配置 / 提示词 / 流程图；切换只显隐面板，不重建 DOM |
-| **agents-config-panel** | 配置面板：id（非主档）/ 名称 / provider / 模型 / 推理等级 / 工具范围三态（空集 / 选集 / 全集）/ 工具白名单 |
+| **agents-config-panel** | 配置面板：id（非主档）/ 名称 / 用途说明 / provider / 模型 / 推理等级 / 工具范围三态（空集 / 选集 / 全集）/ 工具白名单 / 预加载技能 |
 | **agents-prompt-panel** | 提示词面板：identity / persona / instructions；instructions 分前置说明、Policy、Workflow、Output 四个输入框，空块不注入 |
 | **agents-graph-panel** | 流图面板：节点流图只读预览 + hooks 编辑表；主档另含恢复默认 hooks |
 | **agents-topology** | 节点流图预览：复用 loops.js 的 `App.renderLoopTopology`，显示静态 next 链、回环与该档 hooks 虚线边、builtin 列表与当前引擎 |
@@ -288,7 +292,8 @@
 | **meta-detail-drawer-close** | 收起详情抽屉按钮 |
 | **meta-codegraph-detail** | 选中节点的明细（路径、层级、行数；入边列表「谁依赖我」与出边列表「我依赖谁」，可点击跳转）；选中边时显示类型与命中的运行时规则 |
 | **meta-side-item*** | 明细中的文件项按钮（点击选中并居中对应节点） |
-| **settings-page** | 设置页（主视图一页；运行时设置：流式开关 + 供应者/模型选择） |
+| **settings-page** | 设置页（主视图一页；运行时设置：流式开关 + 自动压缩 + 推理参数控件 + 外观） |
+| **appearance 设置** | settings-page 的「外观」下拉：`system`（跟随系统，默认）/ `light`（浅色）/ `dark`（深色），持久化到 `localStorage["theme"]`；在 `document.documentElement` 上写 `data-theme="light"` 或 `"dark"`，`system` 时监听 `prefers-color-scheme` 自动切换 |
 | **skills-page** | 技能浏览页（主视图一页；只读） |
 | **tools-page** | 工具浏览页（主视图一页；只读浏览当前可用工具：按 group 分组，展示 name / description / parameters / prompt / 读写特性；对应 `AgentClient.call("tools.list")` 返回的工具清单） |
 | **view-actions** | 页级「更多」菜单容器（view-header-slot 内，排列在指示器/输入框之后） |
@@ -412,6 +417,22 @@ shell
 │  │  ├─ add-workspace-btn
 │  │  └─ trash-btn
 │  ├─ workspace-session-tree-list
+│  │  ├─ agent-group*
+│  │  │  ├─ agent-group-header
+│  │  │  └─ workspace-item*
+│  │  └─ workspace-item*             （唯一绑定时与 agent 合并，data-flattened="1"）
+│  │     ├─ workspace-header
+│  │     │  ├─ workspace-name-label
+│  │     │  ├─ add-session-btn
+│  │     │  └─ workspace-menu-btn
+│  │     │     └─ row-menu?
+│  │     │        └─ row-menu-item*
+│  │     └─ session-list
+│  │        └─ session-item*
+│  │           ├─ session-name-label
+│  │           └─ session-menu-btn
+│  │              └─ row-menu?
+│  │                 └─ row-menu-item*
 │  ├─ deleted-sessions-list
 │  │  └─ workspace*
 │  │      ├─ workspace-header
@@ -450,6 +471,8 @@ shell
 │  │     ├─ view-header-slot
 │  │     │  ├─ session-header-controls?          （chat）
 │  │     │  │  ├─ session-mode-indicator
+│  │     │  │  ├─ session-agent-indicator
+│  │     │  │  ├─ regenerate-btn?
 │  │     │  │  ├─ activity-indicator
 │  │     │  │  ├─ presence-mode-switch
 │  │     │  │  └─ autonomy-mode-switch
@@ -796,7 +819,7 @@ skill-ref-selector
 左栏是唯一导航：点击任一带 `data-view` 的按钮 → `App.showView(name)`，右侧「表头内容 + 内容区」整体切页。
 
 add-workspace-btn -> folder-selector -> add-workspace(folder)
-add-session-btn -> name-prompt -> add-session(worksapce,name)
+add-session-btn -> add-session(workspace, agent = 分组预设)
 chat-view-btn -> chat-view
 context-tab -> context-page（detail / web / terminal）
 models-btn -> models-page
@@ -889,7 +912,7 @@ agents-tab(click) -> 切换配置 / 提示词 / 流程图面板；只改显隐�
 agents-hook-row 的 on/slot/target 变更或增删 -> 实时刷新 agents-topology（复用 App.renderLoopTopology）；流图 tab 标签显示当前档 hook 数
 agents-reset-hooks(click, 仅主档) -> uiConfirm -> loops.upsert({hooks:默认两条 translate hook}) -> 重新加载
 agents-save-btn(click) -> 主档 agent.upsert(config) 后 loops.upsert(hooks) 写 agents/main/loops.json；其它档 agent.upsert 带 id 写 agents/<id>/{config.json,instructions.md,tools.json,loops.json}（旧 prompt 仍兼容）；loops.upsert 带 id 可单独改任意档 hooks
-主档字段含 identity/persona/instructions/provider/model/effort/tools；provider 下拉来自 providers.json，留空表示自动选择；非主档的 instructions 写入 instructions.md
+主档字段含 name/description/identity/persona/instructions/provider/model/effort/tools/preloadedSkills；用途说明写「一句话职责。用于：…；不用于：…」，供自动选择参考；provider 下拉来自 providers.json，留空表示自动选择；预加载技能每行一个技能名，会话首轮注入系统提示并从技能目录与 skill 工具去重；非主档的 instructions 写入 instructions.md
 composer 的 model-selector / effort-selector 变更 -> agent.get({}) + agent.upsert 写回主档（不写 settings.json）
 agents-delete-btn(click) -> uiConfirm -> agent.delete({id}) -> 只针对其它档；被通道绑定时后端拒绝
 配置档只在新的平台会话生效；已有会话继续使用 session.prompt 中已存的 system prompt
@@ -971,7 +994,7 @@ channels-page
 agents-page
    children: agents-body
    arrange: body 横向（agents-list 固定 176px + agents-editor 自适应）
-   note: 主档存 agents/main/{config.json,instructions.md,tools.json,loops.json}（id 为 main），通用基座存 agent/，其它代理存 agents/<id>/（目录名即 id；旧 prompt 兼容）。右栏 agents-tabs 分配置 / 提示词 / 流程图三个面板，共享页脚保存/删除；配置为 name/provider/model/effort/tools（非主档另有 id），提示词为 identity/persona/instructions（Policy/Workflow/Output 三块，另有兼容前置说明），流程图显示当前档 hooks 与节点拓扑（主档 hooks 由 loops.upsert 写，其它档 hooks 由 agent.upsert 的 loops 字段写；loops.upsert 也支持 id 单独写任意档）。主档为空时从 assets/agent/config.json 物化一次。工具白名单按配置档裁剪请求工具清单（前缀缓存随之失效）。未绑定实例用主档；绑定只影响新会话，被绑定的档拒绝删除
+   note: 主档存 agents/main/{config.json,instructions.md,tools.json,loops.json}（id 为 main），通用基座存 agent/，其它代理存 agents/<id>/（目录名即 id；旧 prompt 兼容）。右栏 agents-tabs 分配置 / 提示词 / 流程图三个面板，共享页脚保存/删除；配置为 name/description/provider/model/effort/tools（非主档另有 id），提示词为 identity/persona/instructions（Policy/Workflow/Output 三块，另有兼容前置说明），流程图显示当前档 hooks 与节点拓扑（主档 hooks 由 loops.upsert 写，其它档 hooks 由 agent.upsert 的 loops 字段写；loops.upsert 也支持 id 单独写任意档）。主档为空时从 assets/agent/config.json 物化一次。工具白名单按配置档裁剪请求工具清单（前缀缓存随之失效）。未绑定实例用主档；绑定只影响新会话，被绑定的档拒绝删除
 
 chat-header
    contains: left-collapse-button, session-name? / view-title?, header-controls-group

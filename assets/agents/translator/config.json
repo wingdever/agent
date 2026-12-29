@@ -1,5 +1,6 @@
 {
   "name": "翻译智能",
+  "description": "在中文与英文之间互译。用于：翻译词、句或段落；不用于：其它问答（只输出译文）。",
   "toolsMode": "none",
   "translate": {
     "enabled": true

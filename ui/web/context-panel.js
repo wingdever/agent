@@ -62,6 +62,8 @@
       var preset = App.getSessionAgent ? App.getSessionAgent(App.currentSessionId) : null;
       App.setLabels(agentEl, "预设: " + (preset ? preset.name : "主智能"), preset ? preset.name : "主档");
     }
+    var regenBtn = document.getElementById("regenerateBtn");
+    if (regenBtn) regenBtn.hidden = App.isBare();
   };
 
   App.switchActivity = function switchActivity(target) {

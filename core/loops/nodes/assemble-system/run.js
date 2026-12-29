@@ -5,6 +5,7 @@
 import _mod0 from "./../../../skills/index.js";
 const { isModelInvocable } = _mod0;
 import { LANGUAGE_POLICY } from "./../../../translation.js";
+import { renderSkillContent } from "./../../../../lib/skill-content/index.js";
 
 export default async function run(input, ctx) {
   const { services, session, request } = ctx;
@@ -19,11 +20,27 @@ export default async function run(input, ctx) {
   const systemIsNew = bare || !system;
   let catalogMsg = null;
 
+  let injectedPreloaded = [];
   if (systemIsNew) {
+    const preloadedNames = bare || !services.skills
+      ? []
+      : (Array.isArray(ctx.preloadedSkills) ? ctx.preloadedSkills : []);
+    const preloadedBlocks = [];
+    const loadedNames = new Set();
+    for (const name of preloadedNames) {
+      const skill = await services.skills.get(name, { cwd: ctx.cwd });
+      if (!skill || !isModelInvocable(skill)) {
+        console.warn("[skills] preloaded skill unavailable: " + name);
+        continue;
+      }
+      loadedNames.add(skill.name);
+      preloadedBlocks.push(renderSkillContent(skill));
+    }
+    injectedPreloaded = [...loadedNames];
     const skills = bare
       ? []
       : (services.skills
-        ? (await services.skills.list({ cwd: ctx.cwd })).filter((s) => isModelInvocable(s))
+        ? (await services.skills.list({ cwd: ctx.cwd })).filter((s) => isModelInvocable(s) && !loadedNames.has(s.name))
         : []);
     const assembled = services.context.assembleSystem({
       // 带 agentId 的会话由预设提供第一段身份；缺省时回退主档/全局 identity。
@@ -44,6 +61,7 @@ export default async function run(input, ctx) {
       cwd: ctx.cwd,
       model: request.model,
       skills,
+      preloadedSkills: preloadedBlocks,
       catalogDescriptionMaxLength: settings.skills ? settings.skills.catalogDescriptionMaxLength : undefined,
       // Names must match the live resource tools; a server that is down is not
       // advertised, so the model never gets a name it cannot use.
@@ -58,5 +76,6 @@ export default async function run(input, ctx) {
   ctx.system = system;
   ctx.systemIsNew = systemIsNew;
   ctx.catalogMsg = catalogMsg;
+  if (systemIsNew) ctx.preloadedSkills = injectedPreloaded;
   return { output: system, next: "assemble-input" };
 };

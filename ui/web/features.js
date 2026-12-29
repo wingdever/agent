@@ -43,6 +43,7 @@ window.AppFeatures = {
     "initReasoningControl",
     "initSwitches",
     "initComposer",        // composer.js：发送按钮 / 输入框
+    "initRegenerate",      // composer.js：重新生成本轮回复
     "initPauseUi",         // pause-ui.js：暂停 / 继续
     "initRemoteUI",        // remote-ui.js：手机远程访问的配对请求提示（任何视图下）
     "initSessionSync",     // session-sync.js：多 UI 会话与列表变更订阅

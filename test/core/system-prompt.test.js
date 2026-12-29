@@ -70,3 +70,59 @@ test("a deployment can replace the baseline text but not accidentally add it twi
   assert.doesNotMatch(out.system, new RegExp(BASE_POLICY.split("\n")[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.equal(out.sections.filter((section) => section.name === "base:policy").length, 1);
 });
+
+test("preloaded skills sit in a stable section and keep literal template braces", () => {
+  const out = assemble({
+    instructions: "Follow the rules.",
+    preloadedSkills: ['<skill_content name="kb-tree-core">\n{{tools}}\n</skill_content>'],
+  });
+  assert.deepEqual(out.sections.map((section) => section.name), [
+    "harness:identity", "base:policy", "agent:instructions", "preloaded:skills", "runtime:context",
+  ]);
+  assert.match(out.system, /already active/);
+  assert.match(out.system, /\{\{tools\}\}/);
+});
+
+test("assemble-system preloads skills once and keeps them out of the catalog and skill tool", async () => {
+  const { default: assembleSystem } = await import("../../core/loops/nodes/assemble-system/run.js");
+  const { run: skillToolRun } = await import("../../tools/skill/skill/run.js");
+  const { SkillRegistry } = await import("../../core/skills/registry.js");
+  const { setSkillsRegistry } = await import("../../lib/skill-instance/index.js");
+
+  const registry = new SkillRegistry();
+  registry.register({ name: "kb-tree-core", description: "Core rules.", content: "Core body." });
+  registry.register({ name: "kb-tree-aux", description: "Aux rules.", content: "Aux body." });
+  setSkillsRegistry(registry);
+  try {
+    const emitted = [];
+    const services = {
+      config: { readSettings: () => ({ identity: "test identity", skills: {} }) },
+      store: { run: async () => null },
+      skills: registry,
+      context: { assembleSystem: assembleSystemPrompt },
+      mcp: { resourceServerNames: () => [], serverInstructions: () => [] },
+    };
+    const ctx = {
+      services,
+      session: { id: 1, persist: true },
+      request: { selected: [] },
+      cwd: "/tmp",
+      identity: "You are kb-answer.",
+      preloadedSkills: ["kb-tree-core", "kb-tree-aux"],
+      emit: (event) => emitted.push(event),
+    };
+    await assembleSystem({}, ctx);
+    assert.match(ctx.system, /<skill_content name="kb-tree-core">/);
+    assert.match(ctx.system, /Core body\./);
+    assert.match(ctx.system, /Aux body\./);
+    assert.deepEqual(ctx.preloadedSkills, ["kb-tree-core", "kb-tree-aux"]);
+    assert.equal(ctx.catalogMsg, null, "preloaded skills are excluded from the session catalog");
+    assert.equal(emitted.length, 1);
+    assert.match(
+      await skillToolRun({ name: "kb-tree-core" }, { preloadedSkills: ctx.preloadedSkills }),
+      /already preloaded/
+    );
+  } finally {
+    setSkillsRegistry(null);
+  }
+});

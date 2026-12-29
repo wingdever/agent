@@ -370,6 +370,7 @@ export const COMMAND_POLICIES = {
   "session.restore": uiOnly("session.restore", { summary: "恢复会话", scopes: ["session.write"] }),
   "session.compactions": agentRead("session.compactions", { summary: "读取会话压缩记录" }),
   "session.trajectory": agentRead("session.trajectory", { summary: "读取会话轨迹" }),
+  "session.tail": read("session.tail", { summary: "读取会话尾巴", expose: { ui: true, agent: false, remote: false } }),
   "session.subscribe": read("session.subscribe", { summary: "订阅会话与列表变更事件", expose: { ui: true, agent: false, remote: false } }),
   "turn.list": agentRead("turn.list", { summary: "列出轮次" }),
   "step.list": read("step.list", { summary: "列出步骤", expose: { ui: true, agent: false, remote: false } }),

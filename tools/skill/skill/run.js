@@ -15,6 +15,10 @@ async function run(args, exec = {}) {
   if (!isSkillName(name)) {
     throw new Error(`invalid skill name "${name}"`);
   }
+  const preloaded = Array.isArray(exec.preloadedSkills) ? exec.preloadedSkills : [];
+  if (preloaded.includes(name)) {
+    return `Skill "${name}" is already preloaded in the system prompt; follow its instructions directly.`;
+  }
   const lookup = { cwd: exec.cwd, signal: exec.signal };
   const registry = getSkillsRegistry();
 

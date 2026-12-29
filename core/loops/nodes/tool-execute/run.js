@@ -148,6 +148,7 @@ export default async function run(input, ctx) {
       agent,
       goals: services.goals,
       context: services.context,
+      preloadedSkills: ctx.preloadedSkills || [],
       registry: ctx.runtime && ctx.runtime.registry ? ctx.runtime.registry : null,
       deferContext: createDeferContext(agent.turn ? agent.turn.deferred : null),
       isPlanMode: () => agent.planPolicyActive(),

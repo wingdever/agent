@@ -117,26 +117,28 @@ function resolveTarget({ provider, model, baseUrl, apiKey, settings, providers }
   const wantedProvider = provider || st.provider || null;
   const wantedModel = model || st.model || null;
 
-  let chosen = null;
-  if (wantedProvider) chosen = list.find((p) => p.name === wantedProvider) || null;
-  if (!chosen && wantedModel) {
-    chosen = list.find((p) => enabledModels(p).some((m) => m.name === wantedModel)) || null;
-  }
-  // Both wantedProvider and wantedModel were unmatched: the fallback provider
-  // must keep its own enabled model, since wantedModel may be a preset
-  // placeholder (e.g. local-mock / mock-model) that no real provider serves.
-  let fallback = false;
-  if (!chosen) {
-    fallback = true;
-    chosen = list.find((p) => enabledModels(p).length > 0) || null;
-  }
+  // Resolve a known model to its serving provider before honoring the wanted
+  // provider: the composer may override the session profile's model while the
+  // profile still pins the old provider. Never send a model name to a provider
+  // that does not serve it.
+  const modelProvider = wantedModel
+    ? list.find((p) => enabledModels(p).some((m) => m.name === wantedModel)) || null
+    : null;
+  const chosen =
+    modelProvider ||
+    (wantedProvider ? list.find((p) => p.name === wantedProvider) || null : null) ||
+    list.find((p) => enabledModels(p).length > 0) ||
+    null;
   if (!chosen) {
     throw new Error("no provider configured: add an enabled model to user/providers.json");
   }
 
+  // When both provider and model are unmatched, the fallback provider keeps
+  // its own enabled model: wantedModel may be a preset placeholder (e.g.
+  // local-mock / mock-model) that no real provider serves.
   const enabled = enabledModels(chosen);
-  const modelName = !fallback || enabled.some((m) => m.name === wantedModel)
-    ? (wantedModel || (enabled[0] && enabled[0].name))
+  const modelName = enabled.some((m) => m.name === wantedModel)
+    ? wantedModel
     : (enabled[0] && enabled[0].name);
   if (!modelName) {
     throw new Error('provider "' + chosen.name + '" has no enabled model');

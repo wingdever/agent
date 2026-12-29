@@ -318,6 +318,7 @@ test("a profile snapshot round-trips hooks, tools and permissions", () => {
     tools: { mode: "none", names: [] },
     hooks: { mode: "none", entries: [], scope: "tree" },
     permissions: { autonomy: "autonomous", tools: { bash: "allow", read: "deny" } },
+    preloadedSkills: ["kb-tree-core", "kb-tree-aux"],
     meta: {
       name: "worker", description: "worker profile", version: "0.2.0",
       skills: [{ id: "code", name: "Code", description: "" }],
@@ -334,6 +335,7 @@ test("a profile snapshot round-trips hooks, tools and permissions", () => {
   assert.equal(restored.workspace, "/srv/project");
   assert.equal(restored.meta.version, "0.2.0");
   assert.equal(restored.meta.skills[0].id, "code");
+  assert.deepEqual(restored.preloadedSkills, ["kb-tree-core", "kb-tree-aux"]);
   assert.equal(restored.instructions, "do work");
 });
 
@@ -352,9 +354,11 @@ test("profile write-back emits workspace, AgentCard metadata and tool permission
     tools: { mode: "selected", names: ["bash"] },
     hooks: { mode: "none", entries: [], scope: "tree" },
     permissions: { autonomy: "autonomous", tools: { bash: "allow" } },
+    preloadedSkills: ["kb-tree-core"],
     meta: { name: "Coder", description: "Writes code", version: "1.2.3", skills: [{ id: "code", name: "Code", description: "" }] },
   });
   assert.equal(files.config.workspace, "/srv/project");
+  assert.deepEqual(files.config.preloadedSkills, ["kb-tree-core"]);
   assert.equal(files.config.version, "1.2.3");
   assert.equal(files.config.description, "Writes code");
   assert.deepEqual(files.config.permissions, { autonomy: "autonomous", tools: { bash: "allow" } });

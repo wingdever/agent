@@ -202,6 +202,60 @@ test("agent upsert validates id and effort", async () => {
   }
 });
 
+test("description is a first-class profile field in config.json, agent.get and agent.list", async () => {
+  const fx = fixture();
+  try {
+    const rpc = fx.rpc();
+    const mainDescription = "通用问答，在其它专门智能体都不匹配时兜底。";
+    await rpc.handle("agent.upsert", { payload: { name: "主智能", description: mainDescription } });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(fx.mainDir, "config.json"), "utf8")).description, mainDescription);
+    assert.equal((await rpc.handle("agent.get", {})).description, mainDescription);
+    assert.equal((await rpc.handle("agent.list", {})).main.description, mainDescription);
+
+    const botDescription = "知识库问答。用于：查知识点；不用于：其它请求。";
+    await rpc.handle("agent.upsert", {
+      payload: { id: "kb-answer", name: "知识库问答", description: botDescription },
+    });
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(fx.agentsDir, "kb-answer", "config.json"), "utf8")).description,
+      botDescription
+    );
+    assert.equal((await rpc.handle("agent.get", { id: "kb-answer" })).description, botDescription);
+    assert.equal((await rpc.handle("agent.list", {})).agents[0].description, botDescription);
+
+    await assert.rejects(
+      rpc.handle("agent.upsert", { payload: { id: "kb-answer", name: "知识库问答", description: 42 } }),
+      /payload\.description.*must be a string/
+    );
+  } finally {
+    fs.rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
+
+test("preloadedSkills is a first-class profile field in config.json, agent.get and agent.list", async () => {
+  const fx = fixture();
+  try {
+    const rpc = fx.rpc();
+    const skills = ["kb-tree-core", "kb-tree-aux"];
+    await rpc.handle("agent.upsert", {
+      payload: { id: "kb-answer", name: "知识库问答", preloadedSkills: skills },
+    });
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(path.join(fx.agentsDir, "kb-answer", "config.json"), "utf8")).preloadedSkills,
+      skills
+    );
+    assert.deepEqual((await rpc.handle("agent.get", { id: "kb-answer" })).preloadedSkills, skills);
+    assert.deepEqual((await rpc.handle("agent.list", {})).agents[0].preloadedSkills, skills);
+
+    await assert.rejects(
+      rpc.handle("agent.upsert", { payload: { id: "kb-answer", name: "知识库问答", preloadedSkills: "kb-tree-core" } }),
+      /payload\.preloadedSkills.*must be a array/
+    );
+  } finally {
+    fs.rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
+
 test("a profile bound to a channel cannot be deleted", async () => {
   const fx = fixture();
   try {

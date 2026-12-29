@@ -39,14 +39,15 @@
     return String(old.updated_at) !== String(session.updated_at)
       || String(old.name) !== String(session.name)
       || String(old.workspace_id) !== String(session.workspace_id)
-      || String(old.deleted_at || "") !== String(session.deleted_at || "");
+      || String(old.deleted_at || "") !== String(session.deleted_at || "")
+      || String(old.discarded_at || "") !== String(session.discarded_at || "");
   }
 
   function refreshAllSessionLists() {
     if (!App.loadSessions) return;
     Array.prototype.forEach.call(document.querySelectorAll(".workspace-item"), function (item) {
       var list = item.querySelector(".session-list");
-      if (list) App.loadSessions(item.getAttribute("data-id"), list);
+      if (list) App.loadSessions(item.getAttribute("data-id"), list, item.getAttribute("data-agent-id") || "");
     });
   }
 

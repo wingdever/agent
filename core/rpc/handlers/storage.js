@@ -129,6 +129,7 @@ export default function defineStorageCommands(rpc) {
   });
   read("session.compactions", "session.compactions", bySession);
   read("session.trajectory", "session.trajectory", bySession);
+  read("session.tail", "session.tail", bySession);
   rpc.define({
     name: "session.discard",
     params: {

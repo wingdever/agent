@@ -74,6 +74,8 @@ const SECTION_ORDERS = {
   // Agent-owned operating policy. Unlike persona, this can change decisions,
   // tool use and output format.
   AGENT_INSTRUCTIONS: 100,
+  // Profile-owned skills frozen into the system prompt once at session start.
+  PRELOADED_SKILLS: 120,
   // Per-channel/group overlay, added by the instance layer when one exists.
   INSTANCE_INSTRUCTIONS: 150,
   TRANSLATION_LANGUAGE: 500,
@@ -224,7 +226,7 @@ function sectionPromptVars(sectionName, tools) {
   return packs[0].promptVars || null;
 }
 
-function assembleSystemPrompt({ identity, persona = "", instructions = "", instancePolicy = "", basePolicy = BASE_POLICY, languagePolicy = "", tools = [], executorMode = "native", sdkTools = [], cwd, model, now = new Date(), skills, catalogDescriptionMaxLength, mcpResourceServers = [], mcpInstructions = [] } = {}) {
+function assembleSystemPrompt({ identity, persona = "", instructions = "", instancePolicy = "", basePolicy = BASE_POLICY, languagePolicy = "", tools = [], executorMode = "native", sdkTools = [], cwd, model, now = new Date(), skills, catalogDescriptionMaxLength, preloadedSkills = [], mcpResourceServers = [], mcpInstructions = [] } = {}) {
   // Identity is deployment configuration (agent/config.json), never a constant
   // in code. Fail loudly when the configuration chain cannot supply one.
   if (typeof identity !== "string" || !identity.trim()) {
@@ -238,6 +240,16 @@ function assembleSystemPrompt({ identity, persona = "", instructions = "", insta
   prompt.section({ name: "base:policy", order: prompt.getSectionOrder("BASE_POLICY"), text: basePolicy });
   prompt.section({ name: "deployment:persona", order: prompt.getSectionOrder("DEPLOYMENT_PERSONA"), text: persona });
   prompt.section({ name: "agent:instructions", order: prompt.getSectionOrder("AGENT_INSTRUCTIONS"), text: normalizeInstructions(instructions) });
+  const preloaded = (Array.isArray(preloadedSkills) ? preloadedSkills : [])
+    .filter((text) => typeof text === "string" && text.trim());
+  if (preloaded.length) {
+    prompt.section({
+      name: "preloaded:skills",
+      order: prompt.getSectionOrder("PRELOADED_SKILLS"),
+      interpolate: false,
+      text: "The following skills are preloaded for this session and already active; follow them directly without calling the `skill` tool.\n\n" + preloaded.join("\n\n"),
+    });
+  }
   prompt.section({ name: "instance:instructions", order: prompt.getSectionOrder("INSTANCE_INSTRUCTIONS"), text: instancePolicy });
   // The English-immersion instruction is contributed only while translation
   // is enabled; the text comes from the translation feature, not from here.

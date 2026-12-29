@@ -23,8 +23,9 @@ import { loadNodes, loopsConfig } from "./../../loops/index.js";
 const ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 const EFFORTS = new Set(["low", "medium", "high"]);
 const FIELDS = [
-  "name", "identity", "persona", "instructions", "provider", "model", "effort",
+  "name", "description", "identity", "persona", "instructions", "provider", "model", "effort",
   "stream", "reasoningControl", "translate", "toolsMode", "tools",
+  "workspace", "workspaceInstructions", "preloadedSkills",
 ];
 const PROFILE_FILES = ["instructions.md", "prompt", "tools.json", "loops.json"];
 
@@ -41,6 +42,7 @@ const payloadObject = {
       properties: {
         id: { type: "string" },
         name: { type: "string" },
+        description: { type: "string" },
         identity: { type: "string" },
         persona: { type: "string" },
         instructions: { type: "string" },
@@ -52,6 +54,9 @@ const payloadObject = {
         translate: { type: "object" },
         toolsMode: { type: "string", enum: ["none", "selected", "all"] },
         tools: { type: "array", items: { type: "string" } },
+        workspace: { type: "string" },
+        workspaceInstructions: { type: "boolean" },
+        preloadedSkills: { type: "array", items: { type: "string" } },
         prompt: { type: "string" },
         loops: { type: "array" },
       },
@@ -81,6 +86,7 @@ function validate(id, config) {
   if (id && !ID_PATTERN.test(id)) issues.push("id must be lower-case letters, digits and hyphens, starting with a letter");
   if (id && id !== MAIN_PROFILE_ID && (!config.name || typeof config.name !== "string")) issues.push("name is required for an optional agent");
   if (config.name != null && typeof config.name !== "string") issues.push("name must be a string");
+  if (config.description != null && typeof config.description !== "string") issues.push("description must be a string");
   if (config.identity != null && typeof config.identity !== "string") issues.push("identity must be a string");
   if (config.persona != null && typeof config.persona !== "string") issues.push("persona must be a string");
   if (config.instructions != null && typeof config.instructions !== "string") issues.push("instructions must be a string");
@@ -96,6 +102,15 @@ function validate(id, config) {
   }
   if (config.translate != null && (typeof config.translate !== "object" || Array.isArray(config.translate))) {
     issues.push("translate must be an object");
+  }
+  if (config.workspace != null && typeof config.workspace !== "string") {
+    issues.push("workspace must be a string");
+  }
+  if (config.workspaceInstructions != null && typeof config.workspaceInstructions !== "boolean") {
+    issues.push("workspaceInstructions must be a boolean");
+  }
+  if (config.preloadedSkills != null && (!Array.isArray(config.preloadedSkills) || config.preloadedSkills.some((name) => typeof name !== "string"))) {
+    issues.push("preloadedSkills must be an array of skill names");
   }
   return issues;
 }

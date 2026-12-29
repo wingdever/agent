@@ -236,6 +236,7 @@ class ConversationRepository {
     });
     await this.db.prepare("DELETE FROM calls WHERE reply_id=$1").run(msg.id);
     await this.db.prepare("DELETE FROM tool_result_prunes WHERE message_id=$1").run(msg.id);
+    await this.db.prepare("DELETE FROM compaction_anchors WHERE covers_until_message_id=$1").run(msg.id);
     await this.store._delete("messages", id);
   }
 

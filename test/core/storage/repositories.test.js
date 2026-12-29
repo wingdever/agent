@@ -108,11 +108,16 @@ test("conversation ops are served by the conversation repository", async () => {
     assert.equal(trajectory[0].steps[0].calls[0].name, "read_file");
     assert.equal(trajectory[0].steps[0].calls[0].result, "file body");
 
+    await h.store.run("compaction.anchor.add", {
+      covers_until_message_id: assistant.id,
+      summary: "tail summary",
+    });
     const removed = await h.store.run("session.delete", { id: session.id, hard: true });
     assert.equal(removed.id, session.id);
     assert.equal(await h.store.getSession({ id: session.id }), undefined);
     assert.deepEqual(await h.store.listTurns({ session_id: session.id }), []);
     assert.equal(await h.store.getMessage({ id: assistant.id }), undefined);
+    assert.deepEqual(await h.store.repos.conversation.listCompactionAnchors(), []);
   } finally {
     await cleanup(h);
   }

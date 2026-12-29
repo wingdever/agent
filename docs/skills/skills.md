@@ -512,3 +512,9 @@ dsh 的 UI 只有只读目录（`ctx.sessionSkillCatalog`）与 `skill` 工具�
 **`type:"skill"` 引用解析**：`core/user-input/user-references.js` 的 `resolveReferences` 新增 `type:"skill"` 分支（与 `file`/`session` 同源，走 `references` 参数而非文本手势）。对每个 `name`，经 `core.skills.list({ cwd })` 查找、`isUserInvocable` 门控、`core.skills.get(name, { cwd })` 取正文，用共享 `renderSkillContent` 渲染成 `<skill_content>` 块，收集到 `skillParts` 并拼在「引用上下文」合并消息末尾（指令最靠近回答）。该分支仅在持久会话注入（与 `file`/`session` 引用同一 `persist && core.store` 闸门）；bare 模式不注入。门控与渲染模板与 `/name` 手势一致，但触发来源是引用参数而非手打文本，因此**不引入 dsh 的 gesture 概念**。
 
 面板与 `@` 菜单的 `skills.list` 调用暂不传 `cwd`，作用域默认为进程 cwd；若需严格反映当前会话可见技能，可改用选中会话的 workspace cwd（多一次 store 查询），列为后续增强。
+
+### 5.9 预加载技能（本项目扩展）
+
+`agents/<id>/config.json` 的 `preloadedSkills: string[]` 列出会话首轮就注入系统提示的技能名（按书写顺序、去重、校验 `isSkillName`）。`core/loops/nodes/assemble-system/run.js` 在系统提示新建时按名读取完整定义、经 `isModelInvocable` 门控后用共享 `renderSkillContent` 渲染为 `<skill_content>` 块，作为 `preloaded:skills` 段落在 `AGENT_INSTRUCTIONS` 之后、`INSTANCE_INSTRUCTIONS` 之前进入系统提示；该段 `interpolate: false`，技能正文中的 `{{...}}` 不参与变量替换。已注入的技能从会话目录消息中剔除，模型若再调用 `skill` 工具取同名技能，工具直接返回「已预加载」提示，避免重复注入。技能缺失或不可模型调用时输出警告并跳过，不阻断会话。
+
+`preloadedSkills` 随 agent profile 一起冻结进 `profile_snapshot`，并通过 `ctx.preloadedSkills` 传给 tool-execute 供 `skill` 工具去重；会话后续轮次复用 `session.prompt`，不再重复加载。常用于稳定、高频、需要进入输入缓存前缀的技能规范，避免每轮调用 `skill` 工具。

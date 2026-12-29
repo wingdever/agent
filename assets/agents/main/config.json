@@ -8,5 +8,6 @@
   ],
   "provider": "local-mock",
   "model": "mock-model",
-  "name": "主智能"
+  "name": "主智能",
+  "description": "通用问答与日常对话，在其它专门智能体都不匹配时兜底。用于：一般提问、解释、写作、出主意；不用于：翻译、知识库问答、RAG 采集策展。"
 }

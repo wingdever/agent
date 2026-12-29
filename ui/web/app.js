@@ -132,7 +132,7 @@ async function boot() {
   // ---------- 4) 跨域胶水：选择会话 ----------
   // 原闭包内 selectSession（行 2145）：切换 currentSessionId/currentActivity，
   // 重置轨迹缓存，渲染消息与各指示器，同步 plan-mode，清空状态栏。
-  App.selectSession = function selectSession(sess, node) {
+  App.selectSession = async function selectSession(sess, node) {
     App.currentSessionId = sess.id;
     App.currentActivity = (sess && sess.activity) || "research";
     if (App.terminalPanel) App.terminalPanel.setSession(sess.id);
@@ -146,7 +146,7 @@ async function boot() {
     App.showView("chat");     // 点会话即回到聊天页（主视图由左栏切换，选会话是聊天页的动作）
     document.querySelectorAll(".session-item").forEach(function (n) { n.classList.remove("active"); });
     if (node) node.classList.add("active");
-    App.renderSessionMessages(sess.id);
+    var rendered = App.renderSessionMessages(sess.id);
     if (App.sessionSync) App.sessionSync.setSession(sess.id);
     App.currentActivityCompleted = false;
     App.renderActivityIndicator();
@@ -154,6 +154,7 @@ async function boot() {
     App.syncPlanModeFromActivity();
     App.resetStatusBar(); // 切换会话清空上一轮 token / 耗时统计
     if (App.input) App.input.focus();
+    await rendered;
   };
 
   // ---------- 5) 启动渲染（声明在 features.js，按注册表顺序执行） ----------

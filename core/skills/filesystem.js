@@ -229,20 +229,28 @@ async function discoverRoot(root, providerName, warn) {
   const candidates = [];
   for (const entry of entries) {
     if (entry.name.startsWith(".")) continue;
-    if (entry.isDirectory()) {
+    const full = path.join(root.path, entry.name);
+    // Commons skills are symlinks into ~/.agents/skills; stat() follows them.
+    let st;
+    try {
+      st = await fsp.stat(full);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) {
       const name = entry.name;
       if (!isSkillName(name)) continue;
       const skPath = path.join(root.path, name, "SKILL.md");
       try {
-        const st = await fsp.stat(skPath);
-        if (!st.isFile()) continue;
+        const skSt = await fsp.stat(skPath);
+        if (!skSt.isFile()) continue;
       } catch {
         continue;
       }
       const parsed = await parseSkillFile(skPath, warn);
       if (!parsed) continue;
       candidates.push(toCandidate(parsed, root, providerName, { path: skPath, directory: path.join(root.path, name) }));
-    } else if (entry.isFile() && entry.name.endsWith(".md")) {
+    } else if (st.isFile() && entry.name.endsWith(".md")) {
       const baseName = entry.name.slice(0, -3);
       if (!isSkillName(baseName)) continue;
       const skPath = path.join(root.path, entry.name);

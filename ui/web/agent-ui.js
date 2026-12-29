@@ -191,6 +191,9 @@
       idInput.disabled = !isNew;
       var nameInput = input("input", "agent-name-input", "agents-input", agent && agent.name);
       nameInput.placeholder = "显示名称，如 客服助手";
+      var descriptionInput = input("textarea", "agent-description-input", "agents-textarea", agent && agent.description);
+      descriptionInput.placeholder = "一句话职责。用于：…；不用于：…";
+      descriptionInput.rows = 3;
       var identityInput = input("textarea", "agent-identity-input", "agents-textarea", agent && agent.identity);
       identityInput.placeholder = "系统提示身份段；留空使用内置默认";
       identityInput.rows = 3;
@@ -218,6 +221,9 @@
       });
       var toolsInput = input("textarea", "agent-tools-input", "agents-textarea", agent && Array.isArray(agent.tools) ? agent.tools.join("\n") : "");
       toolsInput.rows = 6;
+      var preloadedSkillsInput = input("textarea", "agent-preloaded-skills-input", "agents-textarea", agent && Array.isArray(agent.preloadedSkills) ? agent.preloadedSkills.join("\n") : "");
+      preloadedSkillsInput.placeholder = "每行一个技能名；会话首轮注入系统提示";
+      preloadedSkillsInput.rows = 3;
       var initialToolsMode = toolsModeOf(agent, isMain);
       var toolsModeBox = el("div", "agents-radio-group", null, "agent-tools-mode");
       var toolsModeRadios = {};
@@ -320,11 +326,13 @@
 
       var configFields = [
         ["名称", nameInput],
+        ["用途说明", descriptionInput],
         ["provider", providerInput],
         ["模型", modelInput],
         ["推理等级", effortInput],
         ["工具范围", toolsModeBox],
         ["工具白名单", toolsInput],
+        ["预加载技能", preloadedSkillsInput],
       ];
       if (!isMain) configFields.unshift(["id", idInput]);
       var promptFields = [
@@ -395,6 +403,7 @@
       save.addEventListener("click", function () {
         var payload = {
           name: nameInput.value.trim(),
+          description: descriptionInput.value.trim(),
           identity: identityInput.value,
           persona: personaInput.value,
           instructions: joinInstructions({
@@ -410,6 +419,7 @@
           tools: currentToolsMode() === "selected"
             ? toolsInput.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean)
             : [],
+          preloadedSkills: preloadedSkillsInput.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean),
         };
         var hooks = collectHooks();
         var request;

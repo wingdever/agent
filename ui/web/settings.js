@@ -31,13 +31,23 @@
     return e;
   }
 
-  var overlay = null, streamSwitchEl = null, autoCompactSwitchEl = null, reasoningControlSel = null;
+  var overlay = null, streamSwitchEl = null, autoCompactSwitchEl = null, reasoningControlSel = null, appearanceSel = null;
   var state = { stream: false, reasoningControl: "think-switch", autoCompact: true };
   var AGENT_FIELDS = ["identity", "persona", "instructions", "provider", "model", "effort", "toolsMode", "tools"];
   var providers = [];
 
   function getSettings() { return state; }
   window.getSettings = getSettings;
+
+  // 外观：跟随系统 / 浅色 / 深色，持久化在 localStorage（与 mobile-agent 同源），
+  // 默认跟随系统，通过 document.documentElement 的 data-theme 驱动 CSS 变量。
+  function applyAppearance(setting) {
+    var dark = setting === "dark" || (setting === "system" && window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    try { localStorage.setItem("theme", setting); } catch (e) { /* storage disabled */ }
+  }
+  window.App.applyAppearance = applyAppearance;
 
   async function loadSettings() {
     try {
@@ -160,8 +170,18 @@
       window.dispatchEvent(new CustomEvent("reasoning-control-changed", { detail: state.reasoningControl }));
     });
 
+    appearanceSel = el("select", {
+      className: "settings-appearance-select", dataset: { name: "appearance-selector" },
+    }, [
+      el("option", { value: "system" }, "跟随系统"),
+      el("option", { value: "light" }, "浅色"),
+      el("option", { value: "dark" }, "深色"),
+    ]);
+    appearanceSel.addEventListener("change", function () { applyAppearance(appearanceSel.value); });
+
     var card = el("div", { className: "settings-card" }, [
       el("h3", null, "设置"),
+      el("div", { className: "settings-row" }, [el("span", null, "外观"), appearanceSel]),
       el("div", { className: "settings-row" }, [el("span", null, "流式输出"), streamSwitchEl]),
       el("div", { className: "settings-row" }, [el("span", null, "自动压缩"), autoCompactSwitchEl]),
       el("div", { className: "settings-note" },
@@ -199,6 +219,10 @@
     if (reasoningControlSel) {
       reasoningControlSel.value = state.reasoningControl || "think-switch";
     }
+    if (appearanceSel) {
+      try { appearanceSel.value = localStorage.getItem("theme") || "system"; }
+      catch (e) { appearanceSel.value = "system"; }
+    }
   }
   function closeSettings() {
     if (overlay) overlay.hidden = true;
@@ -234,6 +258,19 @@
   }
 
   ready(function () {
+    var saved = "system";
+    try { saved = localStorage.getItem("theme") || "system"; } catch (e) {}
+    applyAppearance(saved);
+    if (window.matchMedia) {
+      var media = window.matchMedia("(prefers-color-scheme: dark)");
+      var onChange = function () {
+        var current = "system";
+        try { current = localStorage.getItem("theme") || "system"; } catch (e) {}
+        if (current === "system") applyAppearance("system");
+      };
+      if (media.addEventListener) media.addEventListener("change", onChange);
+      else if (media.addListener) media.addListener(onChange);
+    }
     initComposerMode();
     loadSettings().catch(function () {});
     var btn = document.getElementById("settingsBtn");

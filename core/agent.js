@@ -340,6 +340,7 @@ class AgentRuntime {
       else delete next.toolNames;
     }
     if (profile.hooks) next.loops = profile.hooks.mode === "none" ? [] : profile.hooks.entries.slice();
+    if (Array.isArray(profile.preloadedSkills)) next.preloadedSkills = profile.preloadedSkills.slice();
     if (profile.permissions && profile.permissions.autonomy && profile.permissions.autonomy !== "default" && ctx.autonomy === undefined) {
       next.autonomy = profile.permissions.autonomy;
     }

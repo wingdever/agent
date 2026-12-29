@@ -22,6 +22,7 @@ export default async function run(input, ctx) {
     references: turnInput.references,
     sessionId: session.id,
     persist: session.persist,
+    skipWorkspaceInstructions: ctx.profile && ctx.profile.workspaceInstructions === false,
   });
   const pendingRefs = prepared.refs;
 
