@@ -12,6 +12,10 @@
         "prefix": "launcher.js"
       },
       {
+        "layer": "entry",
+        "prefix": "host.js"
+      },
+      {
         "layer": "core",
         "prefix": "core/"
       },
@@ -109,7 +113,8 @@
       "severity": "error",
       "description": "The launcher coordinates (selects UI, starts transport); it must not depend on tools or individual UI modules except through the UIS registry.",
       "from": [
-        "launcher.js"
+        "launcher.js",
+        "host.js"
       ],
       "deny": [
         "tools/**"

@@ -6,6 +6,7 @@
 
 - 默认关闭。在 设备 页的「手机远程访问」开关（`remote.setEnabled`）当场起停并写入 `user/settings.json` 的 `remote.enabled`；也可直接改该字段，`remote.port`（默认 `18766`）、`remote.host`（默认 `0.0.0.0`）可改；环境变量 `AGENT_REMOTE_PORT` 也会开启并覆盖端口。
 - 监听归 `core.remote` 管：launcher 交给它一个建监听的函数（`setListener`），启动时按设置开启；之后 `startListener` / `stopListener` 由开关调用。失败只记日志，不影响本地应用。`remote.status` 返回开关、地址、主机指纹、配对窗口（开着时含配对码）、待批请求与已配对设备，供 UI 一次读取。
+- 无界面常驻可用 `host.js`（`pnpm host`，见 `docs/ops/headless-host.md`）：设置 `AGENT_REMOTE_PORT` 即启用远程监听，`AGENT_REMOTE_URL` 覆盖配对载荷里的公网地址；配对请求由终端提示或本地回环 `remote.pairing.answer` 审批。
 - 监听只收 HTTPS（`core/transports/remote.js`），路径与本地相同：`POST /api/call`，普通命令回 JSON，流式命令回 SSE（共用 `core/transports/http.js` 的 `serveApiCall`）。
 
 ## 2. 密钥与文件

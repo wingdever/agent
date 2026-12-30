@@ -27,7 +27,7 @@ const OUT_FILE = path.join(ROOT, "ui", "web", "graph-data.json");
 const ALLOW_ARCH_ERRORS = process.argv.includes("--allow-arch-errors");
 
 // Scan roots relative to ROOT. Anything reachable from these is a graph node.
-const SCAN_ROOTS = ["launcher.js", "lib", "core", "tools", "ui", "providers", "accounts", "proxies", "scripts"];
+const SCAN_ROOTS = ["launcher.js", "host.js", "lib", "core", "tools", "ui", "providers", "accounts", "proxies", "scripts"];
 
 // Excluded paths (relative to ROOT, forward slashes). Generator output and
 // third-party vendor bundles are not part of the project's dependency graph.
@@ -150,7 +150,7 @@ function expandTarget(target, files) {
 }
 
 function layerOf(rel) {
-  if (rel === "launcher.js") return "entry";
+  if (rel === "launcher.js" || rel === "host.js") return "entry";
   if (rel.startsWith("lib/")) return "lib";
   if (rel.startsWith("core/")) return "core";
   if (rel.startsWith("tools/")) return "tools";

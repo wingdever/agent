@@ -117,7 +117,7 @@ agent/
 
 ## 生态
 
-本项目是 agent 生态的核心与集成中心，rag（检索引擎）与 kb-tree（结构化知识库）作为独立仓库通过 MCP 对接；skills-hub（技能库）与 netseeker（信息抓取）在规划中。生态成员、分工与 roadmap 目标的关系见 [docs/path/ecosystem.md](docs/path/ecosystem.md)。
+本项目是 agent 生态的核心与集成中心，rag（检索引擎）与 kb-tree（结构化知识库）作为独立仓库通过 MCP 对接，skills-hub（技能库）提供技能真值源，netseeker（信息抓取）为规划接入。生态成员、分工与连接关系见 agent-specs 的 [`ECOSYSTEM.md`](../agent-specs/ECOSYSTEM.md)，生态的愿景与价值观见 [people-intelligence](../people-intelligence/README.md)。
 
 ## 配置
 

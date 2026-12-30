@@ -82,7 +82,7 @@ export function createRemoteTransport(options = {}) {
         server.on("error", reject);
         server.listen(port, host, () => {
           const actual = server.address().port;
-          remote.url = "https://" + (host === "0.0.0.0" ? lanAddress() : host) + ":" + actual;
+          remote.url = options.publicUrl || ("https://" + (host === "0.0.0.0" ? lanAddress() : host) + ":" + actual);
           console.log("[remote] listening on " + remote.url + " (host key " + remote.hostKey().fingerprint + ")");
           resolve(server);
         });
