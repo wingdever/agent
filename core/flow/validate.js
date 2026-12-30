@@ -10,7 +10,7 @@
 // Cycles are NOT rejected: they are how a graph loops, and the executor's
 // (node, visit-count) guard is what stops a runaway one.
 
-import { getNodeType } from "./nodes.js";
+import { getNodeType, STAGES } from "./nodes.js";
 
 const REACHABLE_GUARD = 10000;
 
@@ -46,6 +46,9 @@ function validateFlow(definition) {
     const type = getNodeType(node.type);
     if (!type) violations.push(`${where}.type "${String(node.type)}" is not a known node type`);
     if (node.data !== undefined && !isObject(node.data)) violations.push(`${where}.data must be an object`);
+    if (node.stage !== undefined && !Object.prototype.hasOwnProperty.call(STAGES, node.stage)) {
+      violations.push(`${where}.stage "${String(node.stage)}" is not a known stage`);
+    }
     if (isObject(node.position)) {
       if (typeof node.position.x !== "number" || typeof node.position.y !== "number") {
         violations.push(`${where}.position must carry numeric x and y`);
@@ -73,6 +76,9 @@ function validateFlow(definition) {
       return;
     }
     if (typeof edge.id !== "string" || !edge.id.trim()) violations.push(`${where}.id must be a non-empty string`);
+    if (edge.background !== undefined && typeof edge.background !== "boolean") {
+      violations.push(`${where}.background must be a boolean`);
+    }
     const source = byId.get(edge.source);
     const target = byId.get(edge.target);
     if (!source) violations.push(`${where}.source "${String(edge.source)}" is not a node in this flow`);
@@ -104,6 +110,7 @@ function validateFlow(definition) {
     type: node.type,
     position: isObject(node.position) ? { x: node.position.x, y: node.position.y } : { x: 0, y: 0 },
     data: isObject(node.data) ? node.data : {},
+    ...(node.stage !== undefined ? { stage: node.stage } : {}),
   }));
   const normalizedEdges = edges.map((edge) => ({
     id: edge.id,
@@ -111,6 +118,7 @@ function validateFlow(definition) {
     sourcePort: edge.sourcePort,
     target: edge.target,
     targetPort: edge.targetPort,
+    ...(edge.background === true ? { background: true } : {}),
     ...(isObject(edge.data) ? { data: edge.data } : {}),
   }));
   const normalized = { nodes: normalizedNodes, edges: normalizedEdges };

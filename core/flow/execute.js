@@ -8,6 +8,11 @@
 // branch; nothing downstream is pushed. This is what makes a condition node's
 // untaken port terminate instead of skipping.
 //
+// Edges marked `background: true` split a branch into a second, silent stack.
+// The foreground stack runs to completion and returns its answer first; the
+// background stack is handed back as `backgroundWork` for the caller to run
+// separately without streaming node events to the user.
+//
 // Two guards keep a cyclic graph finite:
 //   - every node may run at most `MAX_VISITS_PER_NODE` times per run;
 //   - an identical (node, input) pair repeated back-to-back is a stall and
@@ -21,14 +26,14 @@ import { getNodeType } from "./nodes.js";
 const MAX_VISITS_PER_NODE = 10000;
 
 /**
- * Execute a validated flow definition.
+ * Execute the foreground half of a validated flow definition.
  * @param {object} options
  * @param {object} options.definition validated { nodes, edges, workdir? }
  * @param {unknown} options.input the run input value
  * @param {object} options.ctx { stream, resolveTarget, tools, runTool }
- * @param {Function} [options.onEvent] receives flow-node-start / flow-node-end
+ * @param {Function} [options.onEvent] receives foreground flow-node-* events
  * @param {AbortSignal} [options.signal]
- * @returns {Promise<{ status, output, error?, nodes: Array }>}
+ * @returns {Promise<{ status, output, error?, nodes: Array, backgroundWork?: object }>}
  */
 async function executeFlow({ definition, input, ctx, onEvent = () => {}, signal }) {
   const nodes = new Map(definition.nodes.map((node) => [node.id, node]));
@@ -38,8 +43,9 @@ async function executeFlow({ definition, input, ctx, onEvent = () => {}, signal 
     outgoing.get(edge.source).push(edge);
   }
   const start = definition.nodes.find((node) => node.type === "start");
-  const stack = [{ nodeId: start.id, input }];
   const visits = new Map();
+  const stack = [{ nodeId: start.id, input }];
+  const backgroundStack = [];
   const records = [];
   let lastSignature = null;
   let lastNodeId = null;
@@ -117,28 +123,129 @@ async function executeFlow({ definition, input, ctx, onEvent = () => {}, signal 
     });
 
     if (node.type === "end") output = item.input;
-    if (result.port === null) {
-      // The branch stops here: nothing downstream is pushed.
-      lastSignature = signature;
-      lastNodeId = node.id;
-      continue;
-    }
-
-    const targets = (outgoing.get(node.id) || []).filter((edge) => edge.sourcePort === result.port);
-    for (let index = targets.length - 1; index >= 0; index -= 1) {
-      stack.push({ nodeId: targets[index].target, input: result.output === undefined ? null : result.output });
-    }
     lastSignature = signature;
     lastNodeId = node.id;
+    if (result.port === null) continue;
+
+    const targets = (outgoing.get(node.id) || []).filter((edge) => edge.sourcePort === result.port);
+    const nextInput = result.output === undefined ? null : result.output;
+    for (let index = targets.length - 1; index >= 0; index -= 1) {
+      const edge = targets[index];
+      const targetStack = edge.background === true ? backgroundStack : stack;
+      targetStack.push({ nodeId: edge.target, input: nextInput });
+    }
   }
 
   if (output === undefined) {
-    // Every branch stopped before an end node: the graph ran but produced no
-    // result, which is a property of the graph, not a normal outcome.
     return {
       status: "failed",
       output: null,
       error: "the flow produced no output: no branch reached an end node",
+      nodes: records,
+    };
+  }
+
+  const result = { status: "succeeded", output, nodes: records };
+  if (backgroundStack.length > 0) {
+    result.backgroundWork = {
+      input: backgroundStack.length === 1
+        ? backgroundStack[0].input
+        : backgroundStack.slice().reverse().map((item) => item.input),
+      execute: (backgroundSignal) => runBackground(backgroundStack, { nodes, outgoing, visits, ctx, backgroundSignal }),
+    };
+  }
+  return result;
+}
+
+// A background branch runs in its own stack, without event emission, and
+// records its own rows under a separate flow_runs entry.
+async function runBackground(initialStack, { nodes, outgoing, visits, ctx, backgroundSignal }) {
+  const bgCtx = ctx.backgroundStream ? { ...ctx, stream: ctx.backgroundStream } : ctx;
+  const stack = [...initialStack];
+  const records = [];
+  let lastSignature = null;
+  let lastNodeId = null;
+  let output;
+  let seq = 0;
+
+  while (stack.length > 0) {
+    if (backgroundSignal && backgroundSignal.aborted) {
+      return { status: "cancelled", output: null, error: "background run cancelled", nodes: records };
+    }
+    const item = stack.pop();
+    const node = nodes.get(item.nodeId);
+    const type = getNodeType(node.type);
+    const count = (visits.get(node.id) || 0) + 1;
+    visits.set(node.id, count);
+    if (count > MAX_VISITS_PER_NODE) {
+      return {
+        status: "failed",
+        output: null,
+        error: `node "${node.id}" ran ${count} times; the background branch looks like an endless loop`,
+        nodes: records,
+      };
+    }
+
+    const signature = node.id + "|" + stableStringify(item.input);
+    if (signature === lastSignature && lastNodeId === node.id) {
+      return {
+        status: "failed",
+        output: null,
+        error: `node "${node.id}" received the same input twice in a row; the background branch looks like an endless loop`,
+        nodes: records,
+      };
+    }
+
+    seq += 1;
+    const startedAt = new Date().toISOString();
+    let result;
+    try {
+      result = await type.run(item.input, node.data || {}, bgCtx);
+    } catch (error) {
+      const message = (error && error.message) || String(error);
+      records.push({
+        nodeId: node.id,
+        nodeType: node.type,
+        seq,
+        status: "failed",
+        input: item.input,
+        output: null,
+        error: message,
+        startedAt,
+        endedAt: new Date().toISOString(),
+      });
+      return { status: "failed", output: null, error: `node "${node.id}" failed: ${message}`, nodes: records };
+    }
+
+    records.push({
+      nodeId: node.id,
+      nodeType: node.type,
+      seq,
+      status: result.port === null ? "skipped" : "succeeded",
+      input: item.input,
+      output: result.output === undefined ? null : result.output,
+      error: null,
+      startedAt,
+      endedAt: new Date().toISOString(),
+    });
+
+    if (node.type === "end") output = item.input;
+    lastSignature = signature;
+    lastNodeId = node.id;
+    if (result.port === null) continue;
+
+    const targets = outgoing.get(node.id) || [];
+    const nextInput = result.output === undefined ? null : result.output;
+    for (let index = targets.length - 1; index >= 0; index -= 1) {
+      stack.push({ nodeId: targets[index].target, input: nextInput });
+    }
+  }
+
+  if (output === undefined) {
+    return {
+      status: "failed",
+      output: null,
+      error: "the background branch produced no output: no branch reached an end node",
       nodes: records,
     };
   }

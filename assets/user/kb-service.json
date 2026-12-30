@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "host": "127.0.0.1",
+  "port": 18767,
+  "queueLimit": 8,
+  "queueWaitMs": 30000,
+  "requestTimeoutMs": 120000
+}

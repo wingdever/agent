@@ -81,8 +81,17 @@ function render(template, input) {
  * @param {unknown} input
  * @returns {unknown}
  */
+const WHOLE_PLACEHOLDER = /^\{\{\s*([^{}]*?)\s*\}\}$/;
+
 function renderDeep(value, input) {
-  if (typeof value === "string") return render(value, input);
+  if (typeof value === "string") {
+    // A string leaf that is nothing but one placeholder keeps the native type
+    // of the referenced value, so tool args like `queries: "{{keywords}}"`
+    // receive an array instead of its JSON text.
+    const whole = WHOLE_PLACEHOLDER.exec(value);
+    if (whole) return readPath(input, whole[1].trim());
+    return render(value, input);
+  }
   if (Array.isArray(value)) return value.map((entry) => renderDeep(entry, input));
   if (value && typeof value === "object") {
     const out = {};

@@ -17,12 +17,13 @@ class ConversationRepository {
 
   // ---- sessions ----
 
-  listSessions({ workspace_id, includeDeleted, includeDiscarded } = {}) {
+  listSessions({ workspace_id, includeDeleted, includeDiscarded, includeFlow } = {}) {
     let sql = "SELECT * FROM sessions WHERE 1=1";
     const params = [];
     let i = 0;
     if (!includeDeleted) { sql += " AND deleted_at IS NULL"; }
     if (!includeDiscarded) { sql += " AND discarded_at IS NULL"; }
+    if (!includeFlow) { sql += " AND (kind IS NULL OR kind != 'flow')"; }
     if (workspace_id != null) { sql += ` AND workspace_id=$${++i}`; params.push(workspace_id); }
     sql += " ORDER BY updated_at DESC";
     return this.db.prepare(sql).all(...params);
@@ -68,7 +69,7 @@ class ConversationRepository {
     if (seen.has(id)) return { id };
     seen.add(id);
     const own = new Set((await this.chain(id)).map((m) => m.id));
-    const others = (await this.listSessions({ includeDeleted: true, includeDiscarded: true }))
+    const others = (await this.listSessions({ includeDeleted: true, includeDiscarded: true, includeFlow: true }))
       .filter((s) => s.id !== id);
     for (const other of others) {
       for (const m of await this.chain(other.id)) own.delete(m.id);
@@ -284,7 +285,7 @@ class ConversationRepository {
 
   // Find the session whose tail chain owns a message (for subagent backlinks).
   async sessionForMessage({ message_id }) {
-    for (const s of await this.listSessions({ includeDeleted: true, includeDiscarded: true })) {
+    for (const s of await this.listSessions({ includeDeleted: true, includeDiscarded: true, includeFlow: true })) {
       if ((await this.chain(s.id)).some((m) => m.id === message_id)) return s;
     }
     return null;

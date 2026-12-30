@@ -13,9 +13,16 @@
 // A thrown error fails the node and therefore the run.
 
 import { render, renderDeep, readPath } from "./templating.js";
+import { runKbQuery, runKbRetrieve, runKbWriteback } from "./kb-nodes.js";
 
 const FIELDS = {
   string: (description, extra) => ({ type: "string", description, ...(extra || {}) }),
+};
+
+// Optional visual grouping for nodes on one canvas, with no execution effect.
+const STAGES = {
+  retrieve: { label: "知识检索与写回" },
+  answer: { label: "用户回答" },
 };
 
 // ---- llm ----
@@ -228,6 +235,46 @@ const NODE_TYPES = {
     },
     run: runCondition,
   },
+  "kb-query": {
+    type: "kb-query",
+    label: "KB Query",
+    description: "Query the kb-tree index with keywords, read the top node md, and emit structured results.",
+    inputs: ["in"],
+    outputs: ["out"],
+    fields: {
+      keywords: FIELDS.string("Optional template for search keywords; defaults to input.keywords or input.q."),
+      top: { type: "number", description: "Number of top results to request (default 3)." },
+    },
+    run: runKbQuery,
+  },
+  "kb-retrieve": {
+    type: "kb-retrieve",
+    label: "KB Retrieve",
+    description: "Tree-aware retrieval: a bounded model + whitelisted kb tools loop ending with kb_finish, sharing its message chain with later llm nodes.",
+    inputs: ["in"],
+    outputs: ["out"],
+    fields: {
+      system: FIELDS.string("Optional system message overriding the default tree-retrieval instructions."),
+      prompt: FIELDS.string("Optional user prompt template; defaults to the user's question."),
+      maxRounds: { type: "number", description: "Maximum model rounds (default 8)." },
+      maxToolCalls: { type: "number", description: "Maximum tool calls in total (default 16)." },
+      maxTokens: { type: "number", description: "Optional token ceiling per model round (default 2048)." },
+    },
+    run: runKbRetrieve,
+  },
+  "kb-writeback": {
+    type: "kb-writeback",
+    label: "KB Writeback",
+    description: "Write questions, keywords, knowledge or mysteries into the kb-tree and rebuild its index.",
+    inputs: ["in"],
+    outputs: ["out"],
+    fields: {
+      mode: { type: "string", enum: ["auto", "questions", "knowledge", "mysteries"], description: "Write-back mode; auto follows input.verdict." },
+      path: FIELDS.string("Optional template for the target node directory; defaults to input.path or input.topPath."),
+      buildIndex: { type: "string", enum: ["auto", "yes", "no"], description: "Whether to run build_index.py after writing." },
+    },
+    run: runKbWriteback,
+  },
   end: {
     type: "end",
     label: "End",
@@ -259,6 +306,6 @@ function getNodeType(type) {
   return Object.prototype.hasOwnProperty.call(NODE_TYPES, type) ? NODE_TYPES[type] : null;
 }
 
-const __exports = { NODE_TYPES, describeNodeTypes, getNodeType, OPERATORS, parseStructuredInput, checkSchemaValue };
-export { NODE_TYPES, describeNodeTypes, getNodeType, OPERATORS, parseStructuredInput, checkSchemaValue };
+const __exports = { NODE_TYPES, STAGES, describeNodeTypes, getNodeType, OPERATORS, parseStructuredInput, checkSchemaValue };
+export { NODE_TYPES, STAGES, describeNodeTypes, getNodeType, OPERATORS, parseStructuredInput, checkSchemaValue };
 export default __exports;

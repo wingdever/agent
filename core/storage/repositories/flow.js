@@ -29,8 +29,8 @@ class FlowRepository {
     return this.store._delete("flows", id);
   }
 
-  createFlowRun({ flow_id, input }) {
-    return this.store._create("flow_runs", { flow_id, input, status: "running" }, ["flow_id", "input", "status"]);
+  createFlowRun({ flow_id, session_id, input }) {
+    return this.store._create("flow_runs", { flow_id, session_id, input, status: "running" }, ["flow_id", "session_id", "input", "status"]);
   }
 
   finishFlowRun({ id, status, output, error }) {

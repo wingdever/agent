@@ -24,6 +24,7 @@ import { createChannelHistoryManager } from "./lib/channel-history/manager.js";
 import { PROJECT_ROOT } from "./lib/paths/index.js";
 import { startTransport, startRemoteTransport } from "./core/transport.js";
 import { readSettings } from "./core/config/index.js";
+import { readKbServiceConfig, startKbService } from "./core/flow/kb-service.js";
 
 const AGENT_UI = process.env.AGENT_UI || "electron";
 const TRANSPORT = process.env.AGENT_TRANSPORT || "http";
@@ -64,16 +65,19 @@ async function loadUI(name) {
 let server = null;
 let core = null;
 let ui = null;
+let kbService = null;
 
 function ensureProjectCwdAndUserConfig() {
   // Packaged builds are portable: keep relative data/ paths beside the app
-  // and seed an editable provider skeleton on first launch.
+  // and seed editable config skeletons on first launch.
   if (app.isPackaged) process.chdir(PROJECT_ROOT);
   const userDir = path.join(PROJECT_ROOT, "user");
-  const providersFile = path.join(userDir, "providers.json");
-  if (!existsSync(providersFile)) {
-    mkdirSync(userDir, { recursive: true });
-    copyFileSync(path.join(PROJECT_ROOT, "assets", "user", "providers.json"), providersFile);
+  for (const name of ["providers.json", "kb-service.json"]) {
+    const target = path.join(userDir, name);
+    if (!existsSync(target)) {
+      mkdirSync(userDir, { recursive: true });
+      copyFileSync(path.join(PROJECT_ROOT, "assets", "user", name), target);
+    }
   }
 }
 
@@ -142,6 +146,17 @@ app.whenReady()
         console.error("[launcher] remote access failed to start:", (e && e.message) || e);
       }
     }
+    // Dedicated kb-answer HTTP service (user/kb-service.json is its config truth).
+    // A broken or missing config must not stop the main app.
+    try {
+      const kbConfig = readKbServiceConfig();
+      if (kbConfig.enabled) {
+        kbService = await startKbService({ core, config: kbConfig });
+        console.log(`[launcher] kb-service listening on http://${kbConfig.host}:${kbService.port}`);
+      }
+    } catch (e) {
+      console.error("[launcher] kb-service failed to start:", (e && e.message) || e);
+    }
     ui = await loadUI(AGENT_UI);
     return server;
   })
@@ -178,6 +193,13 @@ app.on("before-quit", async () => {
   stopAllA2AListeners();
   stopAllListeners();
   if (server && server.close) server.close();
+  if (kbService && typeof kbService.close === "function") {
+    try {
+      await kbService.close();
+    } catch (e) {
+      console.error("[launcher] kb-service close failed:", (e && e.message) || e);
+    }
+  }
   if (core && core.remote) core.remote.stopListener().catch(() => {});
   // Core owns service cleanup in reverse construction order. The launcher only
   // stops inbound listeners, writes snapshots, and closes the transport.

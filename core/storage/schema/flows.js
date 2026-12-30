@@ -19,6 +19,7 @@ export const FLOWS_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS flow_runs (
     id         integer PRIMARY KEY,
     flow_id    integer NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+    session_id integer REFERENCES sessions(id) ON DELETE SET NULL,
     status     text    NOT NULL DEFAULT 'running',
     input      text,
     output     text,

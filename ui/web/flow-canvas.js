@@ -93,6 +93,45 @@
   var NODE_W = 180;
   var HEADER_H = 30;
   var PORT_ROW_H = 22;
+  var STAGE_LABELS = { retrieve: "知识检索与写回", answer: "用户回答" };
+
+  function nodeRows(node) {
+    var type = state.types[node.type] || { inputs: [], outputs: [] };
+    return Math.max(type.inputs.length, type.outputs.length);
+  }
+
+  function nodeHeight(node) {
+    return HEADER_H + PORT_ROW_H * nodeRows(node) + 8;
+  }
+
+  function renderStages(def) {
+    var boxes = {};
+    def.nodes.forEach(function (node) {
+      if (!Object.prototype.hasOwnProperty.call(STAGE_LABELS, node.stage)) return;
+      var box = boxes[node.stage] || (boxes[node.stage] = {
+        minX: node.position.x, minY: node.position.y,
+        maxX: node.position.x + NODE_W, maxY: node.position.y + nodeHeight(node),
+      });
+      box.minX = Math.min(box.minX, node.position.x);
+      box.minY = Math.min(box.minY, node.position.y);
+      box.maxX = Math.max(box.maxX, node.position.x + NODE_W);
+      box.maxY = Math.max(box.maxY, node.position.y + nodeHeight(node));
+    });
+    Object.keys(boxes).forEach(function (stage) {
+      var box = boxes[stage];
+      var pad = 18;
+      var labelH = 24;
+      dom.world.appendChild(el("div", {
+        className: "flow-stage flow-stage-" + stage,
+        style: {
+          left: (box.minX - pad) + "px",
+          top: (box.minY - pad - labelH) + "px",
+          width: (box.maxX - box.minX + pad * 2) + "px",
+          height: (box.maxY - box.minY + pad * 2 + labelH) + "px",
+        },
+      }, [el("div", { className: "flow-stage-label" }, STAGE_LABELS[stage])]));
+    });
+  }
 
   function portPoint(node, port, kind) {
     var ports = state.types[node.type] ? state.types[node.type][kind === "in" ? "inputs" : "outputs"] : [];
@@ -114,7 +153,11 @@
   function renderCanvas() {
     if (!dom.world) return;
     dom.world.innerHTML = "";
+    dom.edges.innerHTML = "";
+    dom.world.appendChild(dom.edges);
     var def = definition();
+
+    renderStages(def);
 
     // edges first (so nodes paint above)
     def.edges.forEach(function (edge) {
@@ -127,7 +170,8 @@
       var d = "M" + a.x + "," + a.y + " C" + (a.x + dx) + "," + a.y + " " + (b.x - dx) + "," + b.y + " " + b.x + "," + b.y;
       var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
       path.setAttribute("d", d);
-      path.setAttribute("class", "flow-edge" + (state.selected && state.selected === edge.id ? " selected" : ""));
+      path.setAttribute("class", "flow-edge" + (edge.background ? " background" : "") + (state.selected && state.selected === edge.id ? " selected" : ""));
+      if (edge.background) path.setAttribute("title", "后台分支（静默执行）");
       path.addEventListener("click", function (ev) {
         ev.stopPropagation();
         state.selected = edge.id;
@@ -153,7 +197,7 @@
     ]));
 
     var body = el("div", { className: "flow-node-ports" });
-    var rows = Math.max(type.inputs.length, type.outputs.length);
+    var rows = nodeRows(node);
     for (var i = 0; i < rows; i += 1) {
       var row = el("div", { className: "flow-port-row" });
       var inName = type.inputs[i];
@@ -315,6 +359,21 @@
       if (!edge) { dom.panel.appendChild(el("div", { className: "flow-panel-hint" }, "已选中对象已不存在")); return; }
       dom.panel.appendChild(el("h3", null, "连线"));
       dom.panel.appendChild(el("div", { className: "flow-kv" }, edge.source + "." + edge.sourcePort + " → " + edge.target + "." + edge.targetPort));
+      var bgLabel = el("label", { className: "flow-field" });
+      var bgInput = el("input", { type: "checkbox" });
+      bgInput.checked = !!edge.background;
+      bgInput.addEventListener("change", function () {
+        var def = definition();
+        var target = def.edges.filter(function (e) { return e.id === edge.id; })[0];
+        if (!target) return;
+        if (bgInput.checked) target.background = true;
+        else delete target.background;
+        markFlowDirty();
+        renderAll();
+      });
+      bgLabel.appendChild(bgInput);
+      bgLabel.appendChild(document.createTextNode(" 后台分支（静默执行）"));
+      dom.panel.appendChild(bgLabel);
       dom.panel.appendChild(el("button", {
         className: "flow-btn danger",
         onclick: function () {
@@ -331,6 +390,25 @@
     var type = state.types[node.type] || { fields: {} };
     dom.panel.appendChild(el("h3", null, type.label || node.type));
     dom.panel.appendChild(el("div", { className: "flow-kv" }, "id: " + node.id));
+
+    var stageLabel = el("label", { className: "flow-field" }, "阶段分组");
+    var stageSelect = el("select", { className: "flow-input" });
+    var blank = el("option", { value: "" }, "（无）");
+    if (!node.stage) blank.selected = true;
+    stageSelect.appendChild(blank);
+    Object.keys(STAGE_LABELS).forEach(function (key) {
+      var opt = el("option", { value: key }, STAGE_LABELS[key]);
+      if (node.stage === key) opt.selected = true;
+      stageSelect.appendChild(opt);
+    });
+    stageSelect.addEventListener("change", function () {
+      if (stageSelect.value) node.stage = stageSelect.value;
+      else delete node.stage;
+      markFlowDirty();
+      renderAll();
+    });
+    stageLabel.appendChild(stageSelect);
+    dom.panel.appendChild(stageLabel);
 
     Object.keys(type.fields || {}).forEach(function (fieldName) {
       var field = type.fields[fieldName];
