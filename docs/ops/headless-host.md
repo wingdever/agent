@@ -2,6 +2,10 @@
 
 `host.js` 是不依赖 Electron 的无界面入口：同一套 `core`，只起本地回环 HTTP 与远程 mTLS 监听，供常驻服务器或手机远程控制使用。
 
+## 定位
+
+`host.js` 运行 agent 云端节点（server 节点），是个人 agent 三节点中的常驻侧：没有图形界面，常驻公网，供已配对的 `mobile-agent` 远程控制，也承载持续运行的任务与远程开发/学习的工作区。当前生态主线是「手机在外面远程连接 server 节点进行开发与学习」；节点间相互委托任务与分享能力属于后续阶段，不在本文件范围。
+
 范围：core、回环 HTTP（本地管理/调试）、远程访问（`core/remote` 与 `core/transports/remote.js`）。channels、A2A、kb-service 与静态 Web 页面暂不由 `host.js` 启动；需要一个 core 进程独占同一份 `data/` 与 `user/`。
 
 ## 启动
