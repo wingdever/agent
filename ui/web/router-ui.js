@@ -56,7 +56,7 @@
     var state = {
       area: null, workers: [], tasks: [], progress: {}, refreshing: false,
       timer: null, expanded: {}, stream: null, streamCancel: null,
-      chatSessionId: null, chatMessages: [], workspaces: [], bridgeError: null,
+      chatSessionId: null, chatMessages: [], workspaces: [],
     };
 
     function el(tag, cls, text, name) {
@@ -92,10 +92,6 @@
       return !!(worker && worker.bridge && worker.bridge.online);
     }
 
-    function startCommand(worker) {
-      return "node services/worker-bridge/cli.js --worker codebuddy";
-    }
-
     // Offline workers cannot take dispatches or chat sessions. Keep controls
     // usable while the worker catalog is still empty.
     function syncWorkerAvailability() {
@@ -107,42 +103,16 @@
       }
     }
 
-    function anyActiveAssignments() {
-      return state.tasks.some(function (row) { return groupOf(row) === "working"; });
-    }
-
     function renderBridgePanel() {
       if (!bridgeListEl) return;
       bridgeListEl.innerHTML = "";
       var online = state.workers.some(function (worker) { return worker.bridge && worker.bridge.online; });
       var row = el("div", "route-bridge-row", null, "route-bridge-row");
-      row.appendChild(el("span", "route-bridge-name", "CodeBuddy 网桥", "route-bridge-name"));
+      row.appendChild(el("span", "route-bridge-name", "CodeBuddy 服务", "route-bridge-name"));
       row.appendChild(el("span", "route-worker-status" + (online ? " online" : " offline"), online ? "在线" : "离线", "route-bridge-status"));
-
-      var startBtn = el("button", "route-bridge-start", "启动", "route-bridge-start");
-      startBtn.type = "button";
-      startBtn.disabled = online;
-      startBtn.addEventListener("click", startBridge);
-      row.appendChild(startBtn);
-
-      var active = anyActiveAssignments();
-      var stopBtn = el("button", "route-bridge-stop", "停止", "route-bridge-stop");
-      stopBtn.type = "button";
-      stopBtn.disabled = !online || active;
-      stopBtn.title = active ? "有进行中的任务，请先取消" : "";
-      stopBtn.addEventListener("click", stopBridge);
-      row.appendChild(stopBtn);
       bridgeListEl.appendChild(row);
-
-      if (state.bridgeError) {
-        var line = el("div", "route-bridge-hint", state.bridgeError.message, "route-bridge-hint");
-        var retry = el("button", "route-bridge-retry", "重试", "route-bridge-retry");
-        retry.type = "button";
-        retry.addEventListener("click", state.bridgeError.retry === "stop" ? stopBridge : startBridge);
-        line.appendChild(retry);
-        bridgeListEl.appendChild(line);
-      } else if (active) {
-        bridgeListEl.appendChild(el("div", "route-bridge-hint", "有进行中的任务，停止前请先取消。", "route-bridge-hint"));
+      if (!online) {
+        bridgeListEl.appendChild(el("div", "route-bridge-hint", "服务离线，请检查 codebuddy-service。", "route-bridge-hint"));
       }
     }
 
@@ -157,40 +127,6 @@
         bridgeWorkspaceEl.appendChild(option);
       });
       if (state.workspaces.some(function (ws) { return String(ws.id) === selected; })) bridgeWorkspaceEl.value = selected;
-    }
-
-    // systemctl start/stop wait for the job to finish; with Type=notify the
-    // start job completes only after the bridge sends READY=1.
-    // ready/inactive, so a single probe after the RPC is enough: no timer and
-    // no "starting, refresh later" hint that goes stale until a page switch.
-    function probeBridgeOnly() {
-      return call("router.workers", {}).then(function (workers) {
-        state.workers = Array.isArray(workers) ? workers : [];
-        renderBridgePanel();
-        return null;
-      }).catch(function () { return null; });
-    }
-
-    function startBridge() {
-      state.bridgeError = null;
-      renderBridgePanel();
-      call("router.bridge_start", {}).then(function () {
-        return probeBridgeOnly();
-      }).catch(function (err) {
-        state.bridgeError = { message: "启动超时，请检查日志或重试：" + (err && err.message || err), retry: "start" };
-        renderBridgePanel();
-      });
-    }
-
-    function stopBridge() {
-      state.bridgeError = null;
-      renderBridgePanel();
-      call("router.bridge_stop", {}).then(function () {
-        return probeBridgeOnly();
-      }).catch(function (err) {
-        state.bridgeError = { message: "停止超时，请检查日志或重试：" + (err && err.message || err), retry: "stop" };
-        renderBridgePanel();
-      });
     }
 
     function createInstance() {
@@ -371,7 +307,7 @@
           row.appendChild(el("span", "route-worker-desc", worker.description || worker.command, "route-worker-desc"));
           workerListEl.appendChild(row);
           if (!online) {
-            workerListEl.appendChild(el("div", "route-worker-hint", "启动：" + startCommand(worker), "route-worker-hint"));
+            workerListEl.appendChild(el("div", "route-worker-hint", "服务离线，请检查 codebuddy-service", "route-worker-hint"));
           }
         });
       });
@@ -414,10 +350,6 @@
         return call("router.workers", {});
       }).then(function (workers) {
         state.workers = Array.isArray(workers) ? workers : [];
-        if (state.bridgeError && state.bridgeError.retry === "start"
-            && state.workers.some(function (worker) { return worker.bridge && worker.bridge.online; })) {
-          state.bridgeError = null;
-        }
         renderWorkers();
         return call("workspace.list", {});
       }).then(function (workspaces) {

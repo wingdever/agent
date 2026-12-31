@@ -242,14 +242,4 @@ export default function defineRouterCommands(rpc) {
       workspace: params.workspace,
     }),
   });
-
-  rpc.define({
-    name: "router.bridge_start",
-    handler: async (core) => core.router.bridgeStart(),
-  });
-
-  rpc.define({
-    name: "router.bridge_stop",
-    handler: async (core) => core.router.bridgeStop(),
-  });
 }

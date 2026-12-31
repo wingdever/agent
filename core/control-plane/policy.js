@@ -257,20 +257,6 @@ export const COMMAND_POLICIES = {
     scopes: ["router.write"],
     confirmation: "explicit",
   }),
-  "router.bridge_start": uiOnly("router.bridge_start", {
-    summary: "启动 worker 网桥",
-    kind: "destructive",
-    scopes: ["router.write"],
-    confirmation: "explicit",
-    audit: { mode: "full" },
-  }),
-  "router.bridge_stop": uiOnly("router.bridge_stop", {
-    summary: "停止 worker 网桥",
-    kind: "destructive",
-    scopes: ["router.write"],
-    confirmation: "explicit",
-    audit: { mode: "full" },
-  }),
   "router.instance_create": uiOnly("router.instance_create", {
     summary: "从工作区创建 worker 实例",
     scopes: ["router.write"],

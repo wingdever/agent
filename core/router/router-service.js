@@ -6,6 +6,7 @@
 // work itself lives in the router_* tables.
 
 import config from "./../config/index.js";
+import codebuddyService from "../../lib/codebuddy-service/mode.js";
 
 const HOLDERS = new Set(["agent", "human"]);
 
@@ -16,39 +17,45 @@ export class RouterService {
     this._now = deps.now || (() => new Date());
     this._read = deps.readRouter || config.readRouterRaw;
     this._write = deps.writeRouter || config.writeRouterState;
-    this._readWorkers = deps.readWorkers || config.readWorkersRaw;
+    this._service = deps.service || codebuddyService;
   }
 
-  _workers() {
-    return this._readWorkers().map((worker) => ({
+  async _workers() {
+    const endpoint = this._service.serviceEndpoint();
+    const bridgeToken = this._service.serviceToken();
+    const instances = await this._service.listInstances();
+    return instances.map((worker) => ({
       id: worker.id,
-      type: worker.type,
+      type: worker.type || "codebuddy",
       workspace_id: Number(worker.workspace_id || 0),
       instance: Number(worker.instance || 0),
       workspace: worker.workspace || "",
-      name: worker.name,
-      description: worker.description,
-      command: worker.command,
+      name: worker.name || worker.id,
+      description: worker.description || "",
+      command: worker.command || "",
       args: (worker.args || []).slice(),
-      endpoint: worker.endpoint || "",
-      host: worker.host || "127.0.0.1",
-      bridgePort: Number(worker.bridgePort || 0),
-      user: worker.user || "",
-      bridgeToken: worker.bridgeToken || "",
+      endpoint,
+      host: "127.0.0.1",
+      bridgePort: 0,
+      user: "",
+      bridgeToken: bridgeToken || "",
     }));
   }
 
-  // The public RPC surface never carries the bridge bearer token. It is used
+  // The public RPC surface never carries the service bearer token. It is used
   // here only for the one-shot health probe, which stays inside the main process.
   async listWorkers() {
-    return Promise.all(this._workers().map(async ({ bridgeToken, ...worker }) => ({
+    const workers = await this._workers();
+    let online = false;
+    try { online = await this._service.health(); } catch (_) { online = false; }
+    return workers.map(({ bridgeToken, ...worker }) => ({
       ...worker,
-      bridge: { online: await this.core.router.bridgeHealth({ ...worker, bridgeToken }) },
-    })));
+      bridge: { online },
+    }));
   }
 
-  workerById(workerId) {
-    const workers = this._workers();
+  async workerById(workerId) {
+    const workers = await this._workers();
     if (!workers.length) return null;
     if (workerId == null) return workers[0];
     const wanted = String(workerId);
@@ -57,15 +64,16 @@ export class RouterService {
 
   // Instances are numbered within a workspace, so callers address one with
   // the pair (workspace_id, instance) rather than a global id.
-  workerByKey({ workspace_id, instance, type = "codebuddy" } = {}) {
+  async workerByKey({ workspace_id, instance, type = "codebuddy" } = {}) {
     const ws = Number(workspace_id);
     const n = Number(instance);
     if (!Number.isSafeInteger(ws) || !Number.isSafeInteger(n)) return null;
-    return this._workers().find((worker) => worker.type === type && worker.workspace_id === ws && worker.instance === n) || null;
+    const workers = await this._workers();
+    return workers.find((worker) => worker.type === type && worker.workspace_id === ws && worker.instance === n) || null;
   }
 
-  createInstance(spec = {}) {
-    return config.createWorkerInstance(spec);
+  async createInstance(spec = {}) {
+    return this._service.createInstance(spec);
   }
 
   state() {

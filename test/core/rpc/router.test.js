@@ -51,10 +51,17 @@ async function fixture() {
     { id: "codebuddy:1:1", type: "codebuddy", workspace_id: 1, instance: 1, workspace: "/ws/one", name: "CodeBuddy #1", description: "default", command: "codebuddy", args: ["--acp"], bridgeToken: "secret-token" },
     { id: "codebuddy:1:2", type: "codebuddy", workspace_id: 1, instance: 2, workspace: "/ws/two", name: "CodeBuddy #2", description: "alternate", command: "codebuddy", args: ["--acp"] },
   ];
+  const service = {
+    serviceEndpoint: () => "http://bridge.test",
+    serviceToken: () => "service-token",
+    listInstances: async () => workers,
+    createInstance: async () => workers[0],
+    health: async () => true,
+  };
   core.routerService = new RouterService(core, {
     readRouter: () => ({ ...state }),
     writeRouter: (patch) => { state = { ...state, ...(patch || {}) }; return { ...state }; },
-    readWorkers: () => workers,
+    service,
   });
   const rpc = new RpcRegistry(core);
   defineRouterCommands(rpc);

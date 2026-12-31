@@ -9,12 +9,23 @@
 
 import crypto from "node:crypto";
 import { createBridgeClient } from "./bridge-client.js";
-import { createBridgeManager } from "./bridge-manager.js";
-import config from "./../config/index.js";
-import { fallbackReport } from "../../lib/worker-driver/fallback.js";
 import { normalizeCwd, outboundCwd } from "./cwd.js";
 
 const REPORT_INPUT_SOURCE = "router-report";
+
+// Used only when the worker service itself cannot be reached or rejects the
+// assignment; normal worker turns are reported by the service from its ACP
+// final output.
+export function fallbackReport(result, error) {
+  if (error) return { status: "failed", summary: error.message || String(error) };
+  if (result && result.stopReason === "cancelled") {
+    return { status: "failed", summary: "The worker was cancelled before it produced output." };
+  }
+  if (result && result.stopReason === "max_tokens") {
+    return { status: "blocked", summary: "The worker ran out of room before producing output." };
+  }
+  return { status: "blocked", summary: "The service ended without producing a final output." };
+}
 
 function settlementText(workerId, report, meta = {}) {
   const lines = [`Router worker ${workerId} finished with status ${report.status}.`];
@@ -36,15 +47,12 @@ export class RouterRuntime {
     this.active = new Map(); // assignmentId -> { taskId, spec, workerId, instanceName, reported, promise }
     this._starting = new Set(); // taskId currently between guard and active registration
     this._bridges = new Map(); // endpoint -> { client, controller, promise, lastSeq }
-    this._healthClients = new Map(); // endpoint -> lightweight client for one-shot health probes
     this._subscribers = new Set(); // router.subscribe listeners for progress/report/chat frames
     this._chatSessions = new Map(); // sessionId -> { client, workerId }
-    this.bridgeManager = deps.bridgeManager || createBridgeManager();
     this._deps = {
       now: deps.now || (() => new Date()),
       logger: deps.logger || console,
       createBridgeClient: deps.createBridgeClient || createBridgeClient,
-      bridgeManager: this.bridgeManager,
       resumeParent: deps.resumeParent || ((coreRef, ctx) => coreRef.agent.chat(ctx)),
     };
   }
@@ -56,35 +64,6 @@ export class RouterRuntime {
     return false;
   }
 
-  async bridgeStart() {
-    return this.bridgeManager.start();
-  }
-
-  async bridgeStop() {
-    if (this.hasActiveAssignments(null)) {
-      throw new Error("active assignments exist; cancel them before stopping the bridge");
-    }
-    return this.bridgeManager.stop();
-  }
-
-  // Health probes use their own cached clients: ensureBridge() also starts the
-  // SSE watch loop, which would make an offline worker spam retry warnings just
-  // because the UI asked whether it is online.
-  async bridgeHealth(worker) {
-    const endpoint = worker && worker.endpoint;
-    if (!endpoint) return false;
-    let client = this._healthClients.get(endpoint);
-    if (!client) {
-      client = this._deps.createBridgeClient({
-        endpoint,
-        token: worker.bridgeToken || config.readBridgeToken(),
-        log: () => {},
-      });
-      this._healthClients.set(endpoint, client);
-    }
-    return client.healthStatus();
-  }
-
   async ensureBridge(worker) {
     const endpoint = worker.endpoint;
     if (!endpoint) throw new Error(`worker "${worker.id}" has no bridge endpoint`);
@@ -93,7 +72,7 @@ export class RouterRuntime {
 
     const client = this._deps.createBridgeClient({
       endpoint,
-      token: worker.bridgeToken || config.readBridgeToken(),
+      token: worker.bridgeToken || "",
       log: (...parts) => this._deps.logger.warn?.("[bridge]", ...parts),
     });
     const controller = new AbortController();
@@ -145,8 +124,8 @@ export class RouterRuntime {
       throw new Error("router dispatch is paused: human holds the router role");
     }
     const worker = spec.workspace_id != null || spec.instance != null
-      ? pages.workerByKey({ workspace_id: spec.workspace_id, instance: spec.instance })
-      : pages.workerById(spec.workerId);
+      ? await pages.workerByKey({ workspace_id: spec.workspace_id, instance: spec.instance })
+      : await pages.workerById(spec.workerId);
     if (!worker) throw new Error("unknown worker instance; create one from a workspace first");
     const cwd = normalizeCwd(spec.cwd);
     const bridge = await this.ensureBridge(worker);
@@ -214,7 +193,7 @@ export class RouterRuntime {
     const active = [...this.active.values()].find((record) => record.taskId === taskId && !record.reported);
     if (active) throw new Error(`router task already has an active assignment: ${active.assignmentId}`);
 
-    const worker = pages.workerById(spec.workerId || task.workerId);
+    const worker = await pages.workerById(spec.workerId || task.workerId);
     if (!worker) throw new Error("unknown worker: " + (spec.workerId || task.workerId || "default"));
     if (task.workerId && worker.id !== task.workerId) {
       throw new Error(`router task ${taskId} belongs to worker ${task.workerId}, not ${worker.id}`);
@@ -273,7 +252,7 @@ export class RouterRuntime {
     if (!task) throw new Error(`router task not found: ${id}`);
     if (task.workerId && this.core.routerService) {
       try {
-        const worker = this.core.routerService.workerById(task.workerId);
+        const worker = await this.core.routerService.workerById(task.workerId);
         if (worker) {
           const bridge = await this.ensureBridge(worker);
           await bridge.client.closeTaskSession(`task:${id}`);
@@ -321,7 +300,7 @@ export class RouterRuntime {
   async chatOpen(spec = {}) {
     const pages = this.core.routerService;
     if (!pages) throw new Error("router state is unavailable");
-    const worker = pages.workerByKey({ workspace_id: spec.workspace_id, instance: spec.instance });
+    const worker = await pages.workerByKey({ workspace_id: spec.workspace_id, instance: spec.instance });
     if (!worker) throw new Error("unknown worker instance; create one from a workspace first");
     const cwd = normalizeCwd(spec.cwd);
     const bridge = await this.ensureBridge(worker);
@@ -463,5 +442,5 @@ export class RouterRuntime {
 }
 
 const __exports = { RouterRuntime, REPORT_INPUT_SOURCE, settlementText, fallbackReport };
-export { REPORT_INPUT_SOURCE, settlementText, fallbackReport };
+export { REPORT_INPUT_SOURCE, settlementText };
 export default __exports;

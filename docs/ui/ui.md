@@ -53,7 +53,7 @@
 | **toast*** | 单条提示（kind：info / warn / error；自动消失，点击可关） |
 | **thread-sidebar** | 左侧栏容器：按当前主视图切换 .sidebar-pane；无专属 pane 的视图自动收起 |
 | **sidebar-pane** | 每视图侧栏 pane：chat / models / tools / skills / agents / flow / permissions / channels / meta / router / android；由 App.mountSidebarPane(view, node) 填充 |
-| **router-sidebar** | 路由页侧栏：CodeBuddy bridge 面板（状态/启停/新建实例）+ worker 目录（标题/刷新/实例列表）；主区只留治理、派工、Task 与对话 |
+| **router-sidebar** | 路由页侧栏：CodeBuddy 服务面板（在线/离线状态，无启停，离线提示检查 codebuddy-service）+ 新建实例 + worker 目录（标题/刷新/实例列表）；主区只留治理、派工、Task 与对话 |
 | **meta-sidebar-page** | 本体侧栏随子页切换：meta-control 显示管理命令目录，meta-graph 暂时留空；由 App.mountMetaSidebarPage / App.showMetaSidebarPage 管理 |
 | **android-tabs-host** | 设备页侧栏顶部的子页入口（`android-tabs`）：「USB连接」「远程访问」两个 `meta-page-btn` |
 | **android-sidebar-page** | 设备页侧栏随子页切换：wired 放 USB 连接胶囊按钮（连接 USB / 断开）、状态行与「刷新」，remote 放远程访问胶囊按钮与状态行；由 App.mountAndroidSidebarPage / App.showAndroidSidebarPage 管理 |
