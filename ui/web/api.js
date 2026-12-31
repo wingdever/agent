@@ -1,6 +1,7 @@
 // 浏览器/Electron 通用客户端：默认 HTTP(SSE)，若 preload 提供了 ipc 桥则优先用 ipc
 (function () {
-  var BASE = window.AGENT_API_BASE || "http://127.0.0.1:18765";
+  var PAGE_ORIGIN = (location.protocol === "http:" || location.protocol === "https:") ? location.origin : "";
+  var BASE = window.AGENT_API_BASE || PAGE_ORIGIN || "http://127.0.0.1:18765";
   var UI_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
   // The HTTP transport admits pages only with a token (see core/transports/http.js);
   // the Electron preload hands the per-launch one over.
@@ -23,12 +24,17 @@
         controllers[callId] = controller;
         var promise = fetch(BASE + "/api/call", {
           method: "POST",
+          credentials: "same-origin",
           headers: UI_TOKEN
             ? { "Content-Type": "application/json", "X-Agent-Token": UI_TOKEN }
             : { "Content-Type": "application/json" },
           body: JSON.stringify({ fn: fn, params: params || {}, callId: callId, uiId: UI_ID }),
           signal: controller.signal,
         }).then(function (res) {
+          if (res.status === 401 && PAGE_ORIGIN && !UI_TOKEN) {
+            window.location.href = "/login";
+            throw new Error("unauthorized");
+          }
           var ct = res.headers.get("content-type") || "";
           if (ct.indexOf("text/event-stream") !== -1) {
             var reader = res.body.getReader();

@@ -6,7 +6,7 @@
 
 `host.js` 运行 agent 云端节点（server 节点），是个人 agent 三节点中的常驻侧：没有图形界面，常驻公网，供已配对的 `mobile-agent` 远程控制，也承载持续运行的任务与远程开发/学习的工作区。当前生态主线是「手机在外面远程连接 server 节点进行开发与学习」；节点间相互委托任务与分享能力属于后续阶段，不在本文件范围。
 
-范围：core、回环 HTTP（本地管理/调试）、远程访问（`core/remote` 与 `core/transports/remote.js`）。channels、A2A、kb-service 与静态 Web 页面暂不由 `host.js` 启动；需要一个 core 进程独占同一份 `data/` 与 `user/`。
+范围：core、回环 HTTP（本地管理、调试与自托管 Web UI）、远程访问（`core/remote` 与 `core/transports/remote.js`）。channels、A2A、kb-service 不由 `host.js` 启动；需要一个 core 进程独占同一份 `data/` 与 `user/`。
 
 ## 启动
 
@@ -22,9 +22,42 @@ AGENT_REMOTE_PORT=18766 pnpm host
 |---|---|---|
 | `AGENT_PORT` | `18765` | 本地回环 HTTP 端口，固定绑定 `127.0.0.1` |
 | `AGENT_API_TOKEN` | 空 | 配置后本地 `/api/call` 需要 Bearer token；不配置时仅回环非浏览器调用可信 |
+| `AGENT_AUTH_TOKEN` | 空 | 自托管 Web 登录令牌；配置后 `/` 需要先经 `/login` 换取签名 cookie |
+| `AGENT_PUBLIC_ORIGIN` | 空 | 公网 HTTPS origin（如 `https://agent.example.com`），用于同源校验与 `Secure` cookie |
 | `AGENT_REMOTE_PORT` | 设置文件的 `remote.port` 或 `18766` | 设置即启用远程监听 |
 | `AGENT_REMOTE_HOST` | 设置文件的 `remote.host` 或 `0.0.0.0` | 远程监听地址 |
 | `AGENT_REMOTE_URL` | 自动推导 | 写进配对载荷与 `remote.status` 的公网地址，如 `https://203.0.113.10:18766` |
+
+## 自托管 Web 入口
+
+`host.js` 同时把仓库的 `ui/web` 目录作为静态页面提供，桌面浏览器与手机浏览器/PWA 用同一套页面，不需要单独安装客户端。
+
+- 静态服务只解析 `ui/web` 内的文件（拒绝 `..` 与符号链接逃逸）；HTML 不缓存，其余资源可缓存。
+- 配置 `AGENT_AUTH_TOKEN` 后，未携带有效 cookie 访问 `/` 会跳转到 `/login`：输入令牌经 `POST /api/login` 换取 HMAC 签名的 `HttpOnly`、`SameSite=Strict` cookie（`AGENT_PUBLIC_ORIGIN` 为 `https://` 时带 `Secure`），有效期 7 天；`POST /api/logout` 清除。登录失败按 IP 每 60 秒最多 5 次。
+- `/api/call` 接受同源 cookie，或 `Authorization: Bearer`（`AGENT_API_TOKEN`）；带 cookie 的浏览器调用要求 `Origin` 与 `AGENT_PUBLIC_ORIGIN` 或当前 `Host` 一致。`/api/auth` 返回是否已登录，`/healthz` 公开返回 `{ ok: true }`。
+- 页面里的 `ui/web/api.js` 在 http/https 页面下以 `location.origin` 为 API 基址并自动带 cookie；401 时跳转 `/login`。Electron 下仍走 preload 提供的 IPC / 启动令牌。
+- `18765` 仍只绑回环：公网访问由宿主反向代理终止 TLS 后转发到 `127.0.0.1:18765`，只放行 443，不要把 18765 直接暴露到公网。反代需保留 `Host`、`X-Forwarded-*` 并支持 SSE 长连接（关闭代理缓冲）。
+
+nginx 最小示例（TLS 证书与域名自行准备，`AGENT_PUBLIC_ORIGIN` 与之保持一致）：
+
+```nginx
+server {
+  listen 443 ssl http2;
+  server_name agent.example.com;
+  ssl_certificate /path/fullchain.pem;
+  ssl_certificate_key /path/privkey.pem;
+  location / {
+    proxy_pass http://127.0.0.1:18765;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+  }
+}
+```
+
+不需要公网入口时，用 `ssh -L 18765:127.0.0.1:18765` 在本地浏览器访问 `http://127.0.0.1:18765` 也能打开同一套页面（此时不要设置 `AGENT_PUBLIC_ORIGIN=https://...`，否则 `Secure` cookie 不会在 http 下发送）。
 
 ## 手机配对与审批
 
@@ -69,6 +102,8 @@ After=network-online.target
 Type=simple
 WorkingDirectory=/home/wing/Projects/agent
 Environment=AGENT_REMOTE_PORT=18766
+Environment=AGENT_AUTH_TOKEN=<随机长令牌>
+Environment=AGENT_PUBLIC_ORIGIN=https://agent.example.com
 ExecStart=/usr/bin/env pnpm host
 Restart=on-failure
 RestartSec=3
@@ -81,7 +116,8 @@ WantedBy=default.target
 
 ## 安全边界
 
-- 公网只需放行远程端口（或 L4 透传的 443）；`18765` 只绑回环，不对外。
+- 公网只需放行远程端口（或 L4 透传的 443）与 Web 反代端口（443）；`18765` 只绑回环，不对外。
+- 自托管 Web 令牌只通过 `/login` 表单提交，不放进 URL 或 localStorage；未配置 `AGENT_AUTH_TOKEN` 时静态页可直接打开但 `/api/call` 的浏览器调用仍会被拒绝。
 - 远程监听是双向 TLS：客户端证书公钥在 `user/remote/authorized_keys` 才被识别为已配对设备；未配对客户端只能调用 `remote.pair`，其余一律 `401 unpaired`。
 - 已配对设备与电脑本机 UI 同权（含工具执行与权限审批）；只配对自己的设备，撤销用 `remote.revoke` 或删 `authorized_keys` 行。
 - `user/` 不进 git，模型 key、主机私钥与授权设备表只留在运行机器上。

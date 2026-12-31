@@ -10,6 +10,8 @@
 // Environment:
 //   AGENT_PORT           local HTTP port (default 18765, loopback only)
 //   AGENT_API_TOKEN      optional bearer token for /api/call
+//   AGENT_AUTH_TOKEN     self-hosted web login token; enables signed-cookie login
+//   AGENT_PUBLIC_ORIGIN  public https origin behind the TLS reverse proxy
 //   AGENT_REMOTE_PORT    remote mTLS port; setting it also enables the listener
 //   AGENT_REMOTE_HOST    remote bind host (default 0.0.0.0)
 //   AGENT_REMOTE_URL     public URL written into pairing payloads (e.g. https://host:18766)
@@ -100,6 +102,8 @@ export async function startHost(options = {}) {
     host: "127.0.0.1",
     port: httpPort,
     token: options.apiToken === undefined ? (process.env.AGENT_API_TOKEN || "") : String(options.apiToken || ""),
+    authToken: options.authToken === undefined ? (process.env.AGENT_AUTH_TOKEN || "") : String(options.authToken || ""),
+    publicOrigin: options.publicOrigin || process.env.AGENT_PUBLIC_ORIGIN || "",
   });
 
   const remoteSettings = readSettings().remote || {};
