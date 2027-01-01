@@ -30,8 +30,8 @@ export default async function run(input, ctx) {
       contents.map((content) => ({ role: "user", content }))
     );
   }
-  // An entry node bypasses turn-start and assemble-input, which normally set
-  // these. Initialize them so downstream nodes and hooks see a valid context.
+  // This entry runs before turn-start and assemble-input, which set these
+  // later in the chain. Initialize them so early hooks see a valid context.
   if (ctx.request && (!Array.isArray(ctx.request.messages) || !ctx.request.messages.length)) {
     ctx.request.messages = [{ role: "system", content: ctx.system || "" }]
       .concat(ctx.input.messages || []);

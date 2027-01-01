@@ -1,6 +1,6 @@
 {
   "id": "builtin.channel-listen",
-  "next": "resolve-target",
+  "next": "turn-start",
   "type": "builtin",
   "kind": "entry",
   "hooks": { "before": [], "after": [], "onError": [] },

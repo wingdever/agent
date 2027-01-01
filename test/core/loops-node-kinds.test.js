@@ -68,6 +68,11 @@ test("entry is configurable through ctx.entryNode", async () => {
   assert.equal(result && result.error && /unknown entry node/.test(result.error), false);
 });
 
+test("channel-listen entry chains through turn-start to open the turn group", () => {
+  const nodes = loadNodes();
+  assert.equal(nodes.get("builtin.channel-listen").next, "turn-start");
+});
+
 test("channel-listen entry initializes turn-start fields for downstream hooks", async () => {
   const ctx = {
     input: { messages: [] },
