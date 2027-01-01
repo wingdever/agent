@@ -12,15 +12,9 @@ import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { app, BrowserWindow } from "electron";
 import { createCore } from "./core/index.js";
 import { createProxies } from "./proxies/registry.js";
-import { createSessionBinder } from "./lib/channel-consumer/sessions.js";
-import { createConnectionManager } from "./lib/channel-consumer/connections.js";
-import { attach as attachChannelListen } from "./core/loops/builtins/channel-listen/run.js";
+import { createChannelConsumer } from "./core/channel-consumer/index.js";
 import { attachAll as attachA2AListeners, stopAllA2AListeners } from "./core/a2a/listen.js";
 import { stopAllListeners } from "./lib/channel-listen/index.js";
-import {
-  discoverConsumerTargets, discoverHistoryTargets, serviceRepoRoot,
-} from "./lib/channel-service/mode.js";
-import { createChannelHistoryManager } from "./lib/channel-history/manager.js";
 import { PROJECT_ROOT } from "./lib/paths/index.js";
 import { startTransport, startRemoteTransport } from "./core/transport.js";
 import { readSettings } from "./core/config/index.js";
@@ -34,12 +28,6 @@ const LOOP_ENGINE = "node-graph";
 // configured AGENT_API_TOKEN a fresh one is minted per launch and handed to
 // the window through preload (never via env, so child processes don't see it).
 const UI_TOKEN = process.env.AGENT_API_TOKEN || randomBytes(32).toString("hex");
-// Consumer-side state (sessions, dedupe, read-only history) lives in the
-// channel-service repo data root, beside the service's own runtime files.
-const DATA_ROOT = process.env.CHANNEL_SERVICE_DATA_DIR
-  ? path.resolve(process.env.CHANNEL_SERVICE_DATA_DIR)
-  : serviceRepoRoot();
-
 // Keep Chromium state (localStorage, caches) with the portable app data.
 app.setPath("userData", path.join(PROJECT_ROOT, "data", "electron"));
 
@@ -88,31 +76,11 @@ app.whenReady()
     const proxies = await createProxies();
     console.log(`[launcher] proxies=${proxies.length}`);
     core = await createCore({ proxies, channels: null });
-    core.channelServices = new Map();
-    const historyTargets = discoverHistoryTargets({ dataRoot: DATA_ROOT });
-    const historyManager = createChannelHistoryManager({ targets: historyTargets });
-    core.channelHistoryManager = historyManager;
-
-    const sessions = createSessionBinder({
-      store: core.store,
-      file: path.join(DATA_ROOT, "channels", "sessions.json"),
-      workspaceFolder: PROJECT_ROOT,
-    });
-
     // A channel is only connected when its service answers /health as running.
     // Unreachable services are recorded as unavailable — no listener, no retry.
     // The channel page's "reconnect" button re-probes on user request.
-    const connections = createConnectionManager({
-      core,
-      targets: discoverConsumerTargets(),
-      sessions,
-      dataRoot: DATA_ROOT,
-      historyManager,
-      attach: attachChannelListen,
-      log: (line) => console.log(line),
-    });
-    core.channelConnections = connections;
-    await connections.start();
+    const channels = createChannelConsumer({ core, log: (line) => console.log(line) });
+    await channels.start();
 
     // A2A is a protocol edge like a channel, not a second core.
     try {

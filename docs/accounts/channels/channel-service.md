@@ -48,7 +48,7 @@ channel-service 的数据根默认本仓库根（`packages/host` 上溯两级）
 
 旧格式 `{ "wing-bot": "qq-bot" }` 仍可读，等价于 `agent` 模式 + `connected: true`。缺省是 `agent` + 主 profile + 已连接。`connected: false` 是独立的连接开关（与 mode 正交）：该实例不建任何 listener，manual 的 UI 订阅也被禁用；通道页点「连接 service」才恢复。
 
-- `agent` 模式：listener 收到消息后由 `profileFor(instanceId)` 选 profile 跑 turn，经 `/proactive` 自动回复
+- `agent` 模式：listener 收到消息后由 `profileFor(instanceId)` 选 profile 跑 turn，经 `/proactive` 自动回复。桌面 `launcher.js` 与云端 `host.js` 共用 `core/channel-consumer/index.js` 装配这套消费逻辑
 - `manual` 模式：launcher 启动时只探测服务可达性、**不建会跑 turn 的 listener**；UI 打开会话时通过 `channel.subscribe`（streaming RPC）按需连接，收到消息即 ACK 防重放并推给通道页；人通过 `channel.send` 回复。通道页可列会话（`channel.conversations`）、读历史（`channel.history`）
 - `channel.setMode` 切换模式，`channel.setAgent` 改绑定，`channel.disconnect` / `channel.reconnect` 断开或连接服务（选择持久化到 `connected` 字段）。agent profile 定义始终在 agent 仓库，服务侧不知道这个概念
 

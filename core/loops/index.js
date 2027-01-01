@@ -74,4 +74,5 @@ export { getLoop, listEngineNames, DEFAULT_ENGINE };
 // config through this file rather than registry.js / loops-config.js.
 export { loadNodes, loadNodesAsync, NODES_DIR, BUILTINS_DIR, NODE_KINDS } from "./registry.js";
 export { default as loopsConfig } from "./loops-config.js";
+export { attach as attachChannelListen } from "./builtins/channel-listen/run.js";
 export default __exports;

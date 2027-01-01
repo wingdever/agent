@@ -22,6 +22,7 @@ import process from "node:process";
 import readline from "node:readline";
 import { createProxies } from "./proxies/registry.js";
 import { createCore } from "./core/index.js";
+import { createChannelConsumer } from "./core/channel-consumer/index.js";
 import { startTransport, startRemoteTransport } from "./core/transport.js";
 import { readSettings } from "./core/config/index.js";
 import { PROJECT_ROOT } from "./lib/paths/index.js";
@@ -94,6 +95,10 @@ export async function startHost(options = {}) {
 
   const proxies = await createProxies();
   const core = await createCore({ proxies, channels: null });
+  // The headless host consumes the same channel-service instances as the
+  // desktop app. Missing config or unreachable services are skipped silently.
+  const channels = createChannelConsumer({ core, log: (line) => console.log(line) });
+  await channels.start();
 
   const httpPort = options.httpPort === undefined
     ? Number(process.env.AGENT_PORT || DEFAULT_LOCAL_PORT)
@@ -131,6 +136,9 @@ export async function startHost(options = {}) {
     stopping = true;
     console.log(`[host] shutting down${signal ? ` (${signal})` : ""}…`);
     stopPairing();
+    try { channels.stop(); } catch (error) {
+      console.error("[host] channel stop failed:", (error && error.message) || error);
+    }
     try {
       if (core.snapshots && core.agent) {
         const written = await core.snapshots.writeAll(core.agent.registry.list());

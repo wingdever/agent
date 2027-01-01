@@ -6,7 +6,7 @@
 
 `host.js` 运行 agent 云端节点（server 节点），是个人 agent 三节点中的常驻侧：没有图形界面，常驻公网，供已配对的 `mobile-agent` 远程控制，也承载持续运行的任务与远程开发/学习的工作区。当前生态主线是「手机在外面远程连接 server 节点进行开发与学习」；节点间相互委托任务与分享能力属于后续阶段，不在本文件范围。
 
-范围：core、回环 HTTP（本地管理、调试与自托管 Web UI）、远程访问（`core/remote` 与 `core/transports/remote.js`）。channels、A2A、kb-service 不由 `host.js` 启动；需要一个 core 进程独占同一份 `data/` 与 `user/`。
+范围：core、回环 HTTP（本地管理、调试与自托管 Web UI）、远程访问（`core/remote` 与 `core/transports/remote.js`）、通道服务消费。`host.js` 与桌面入口共用 `core/channel-consumer/index.js` 的装配：按同级 `channel-service` 仓库的 `channels.json` 发现实例，探测 `/health` 后订阅消息流并跑对应 agent profile 的 turn；配置缺失或服务不可达时静默跳过。平台连接由独立的 `channel-service` 进程持有，`host.js` 不启动它。A2A、kb-service 不由 `host.js` 启动；需要一个 core 进程独占同一份 `data/` 与 `user/`。
 
 ## 启动
 
