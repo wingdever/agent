@@ -41,7 +41,7 @@ agent 侧只读 `channels.json` 的 `{id, type, enabled, options.servicePort}`�
 
 ## Agent 绑定
 
-- 通道实例的模式与 profile 绑定由 agent 侧决定，存 `user/channel-bindings.json`：`{instanceId: {mode: "agent"|"manual", agent?: profileId}}`（旧字符串格式仍可读）
+- 通道实例的模式、profile 绑定与响应门控由 agent 侧决定，存 `user/channel-bindings.json`：`{instanceId: {mode: "agent"|"manual", agent?: profileId, response?: object}}`（旧字符串格式仍可读）
 - `agent` 模式跑 turn；`manual` 模式只把消息推给通道页、收到即 ACK、由人手动回复
 - `profileFor()` 读绑定；`channel.setMode` / `channel.setAgent` 写它
 - agent profile 定义始终在 agent 仓库，服务侧不知道这个概念

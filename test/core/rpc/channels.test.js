@@ -118,6 +118,63 @@ test("setAgent rejects an instance not in the service config", async () => {
   );
 });
 
+test("setResponse writes the response rule on the binding and channel.list exposes it", async () => {
+  const { rpc, bindingsFile } = setup({
+    channels: [fly],
+    agents: ["helper"],
+    bindings: { bot: { mode: "agent", agent: "helper", connected: true } },
+  });
+  const row = await rpc.handle("channel.setResponse", {
+    id: "bot",
+    response: {
+      enabled: true,
+      requireQuestion: true,
+      requireAddressedToBot: true,
+      botNames: ["alice"],
+      semantic: { provider: "xf-yun", model: "spark-x2.6-4b", timeoutMs: 5000, onError: "deny" },
+    },
+  });
+  assert.equal(row.response.requireQuestion, true);
+  assert.equal(row.response.requireAddressedToBot, true);
+  assert.deepEqual(row.response.botNames, ["alice"]);
+  assert.equal(row.response.semantic.provider, "xf-yun");
+  assert.equal(row.agent, "helper", "existing agent binding survives");
+  const stored = JSON.parse(fs.readFileSync(bindingsFile, "utf8")).bot;
+  assert.equal(stored.agent, "helper");
+  assert.equal(stored.response.semantic.model, "spark-x2.6-4b");
+
+  const listed = (await rpc.handle("channel.list", {}))[0];
+  assert.equal(listed.response.semantic.onError, "deny");
+
+  const cleared = await rpc.handle("channel.setResponse", { id: "bot", response: null });
+  assert.equal(cleared.response, null);
+  assert.equal(cleared.agent, "helper");
+});
+
+test("setResponse accepts storage-only instances and rejects invalid rules", async () => {
+  const ingest = {
+    id: "alice-qq",
+    platform: { basic: { type: "qq", enabled: true }, credentials: {}, options: {} },
+    consumer: { basic: { enabled: false, servicePort: 18766 } },
+  };
+  const { rpc } = setup({ channels: [ingest] });
+  const row = await rpc.handle("channel.setResponse", {
+    id: "alice-qq",
+    response: { requireQuestion: true, requireAddressedToBot: true, botNames: ["alice"] },
+  });
+  assert.equal(row.reason, "storage-only");
+  assert.equal(row.response.botNames[0], "alice");
+
+  await assert.rejects(
+    rpc.handle("channel.setResponse", { id: "alice-qq", response: { semantic: { onError: "nope" } } }),
+    /onError/
+  );
+  await assert.rejects(
+    rpc.handle("channel.setResponse", { id: "ghost", response: {} }),
+    /unknown channel/
+  );
+});
+
 test("lifecycle commands are gone; connect/disconnect exist", async () => {
   const { rpc } = setup();
   for (const name of ["channel.start", "channel.stop"]) {

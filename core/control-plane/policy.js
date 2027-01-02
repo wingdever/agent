@@ -124,6 +124,11 @@ export const COMMAND_POLICIES = {
     scopes: ["channel.write"],
     confirmation: "explicit",
   }),
+  "channel.setResponse": agentWrite("channel.setResponse", {
+    summary: "设置通道的响应门控（问题/询问对象等条件）",
+    scopes: ["channel.write"],
+    confirmation: "explicit",
+  }),
 
   // ---- config / providers / permissions ----
   "config.get": agentRead("config.get", { summary: "读取用户设置" }),

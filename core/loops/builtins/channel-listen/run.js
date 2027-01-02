@@ -12,6 +12,8 @@ import { profileFor, chatOptions } from "./../../../../lib/agent-profile/index.j
 import { createChannelHistoryReader } from "./../../../../lib/channel-history/reader.js";
 import { applyInteraction } from "./../../../../lib/channel-interactions/index.js";
 import { createDedupe } from "./../../../../lib/channel-consumer/dedupe.js";
+import { bindingOf, readBindings, DEFAULT_BINDINGS_FILE } from "./../../../../lib/channel-consumer/bindings.js";
+import { evaluateResponseGate } from "./../../../channel-gate/index.js";
 const { createChannelListener } = channelListen;
 
 /** Entrypoint phase: inject the delivered channel message into the turn. */
@@ -130,11 +132,51 @@ export function attach(core, config = {}) {
       }
       const commit = () => { if (typeof dedupe.commit === "function") dedupe.commit(message.eventId); };
       const release = () => { if (typeof dedupe.release === "function") dedupe.release(message.eventId); };
+      const effectiveInstanceId = message.instanceId || instanceId;
       try {
-        const profile = profileFor(instanceId);
         const prior = reader && message.conversationKey
-          ? await reader.contextMessages(message.instanceId || instanceId, message.conversationKey)
+          ? await reader.contextMessages(effectiveInstanceId, message.conversationKey)
           : [];
+        // Response gate: hard metadata checks + optional cheap semantic
+        // classification run before opening a turn. Rules live on the
+        // instance binding so changes apply to the next message without a
+        // restart. A rejected message is ACKed and committed so the service
+        // stops replaying it.
+        const binding = bindingOf(effectiveInstanceId, readBindings(config.bindingsFile || DEFAULT_BINDINGS_FILE));
+        if (binding.response) {
+          const evaluate = config.evaluateGate || evaluateResponseGate;
+          let decision;
+          try {
+            decision = await evaluate({
+              instanceId: effectiveInstanceId,
+              message,
+              contextMessages: prior,
+              rule: binding.response,
+              log: config.log || (() => {}),
+            });
+          } catch (err) {
+            const detail = String((err && err.message) || err);
+            (config.log || console.log)(`[channel-listen] gate failed: ${detail}`);
+            decision = { respond: true, stage: "gate-error", reason: "evaluate-failed", error: detail };
+          }
+          config.emit?.({
+            type: "channel-gate",
+            phase: decision.respond ? "pass" : "reject",
+            eventId: message.eventId,
+            instanceId: effectiveInstanceId,
+            stage: decision.stage,
+            reason: decision.reason,
+            isQuestion: decision.isQuestion,
+            addressedToBot: decision.addressedToBot,
+            ...(decision.error ? { error: decision.error } : {}),
+          });
+          if (!decision.respond) {
+            await ack(message.eventId, message.conversationKey || "");
+            commit();
+            return;
+          }
+        }
+        const profile = profileFor(instanceId);
         const delivery = {
           endpoint,
           instanceId: message.instanceId || instanceId,

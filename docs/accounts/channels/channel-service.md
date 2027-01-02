@@ -50,7 +50,34 @@ channel-service 的数据根默认本仓库根（`packages/host` 上溯两级）
 
 - `agent` 模式：listener 收到消息后由 `profileFor(instanceId)` 选 profile 跑 turn，经 `/proactive` 自动回复。桌面 `launcher.js` 与云端 `host.js` 共用 `core/channel-consumer/index.js` 装配这套消费逻辑
 - `manual` 模式：launcher 启动时只探测服务可达性、**不建会跑 turn 的 listener**；UI 打开会话时通过 `channel.subscribe`（streaming RPC）按需连接，收到消息即 ACK 防重放并推给通道页；人通过 `channel.send` 回复。通道页可列会话（`channel.conversations`）、读历史（`channel.history`）
-- `channel.setMode` 切换模式，`channel.setAgent` 改绑定，`channel.disconnect` / `channel.reconnect` 断开或连接服务（选择持久化到 `connected` 字段）。agent profile 定义始终在 agent 仓库，服务侧不知道这个概念
+- `channel.setMode` 切换模式，`channel.setAgent` 改绑定，`channel.setResponse` 设置响应门控，`channel.disconnect` / `channel.reconnect` 断开或连接服务（选择持久化到 `connected` 字段）。agent profile 定义始终在 agent 仓库，服务侧不知道这个概念
+
+## 响应门控
+
+是否由机器人回复一条已推送消息分两层判定，按实例配置在 `user/channel-bindings.json` 的 `response` 字段（`channel.setResponse` RPC 写入，读下一条消息即生效，无需重启）：
+
+```json
+{
+  "alice-qq": {
+    "mode": "agent",
+    "agent": "qq-bot",
+    "connected": true,
+    "response": {
+      "enabled": true,
+      "requireQuestion": true,
+      "requireAddressedToBot": true,
+      "botNames": ["alice"],
+      "semantic": { "provider": "xf-yun", "model": "spark-x2.6-4b", "timeoutMs": 8000, "onError": "deny", "maxContext": 6 }
+    }
+  }
+}
+```
+
+- 硬门控：`requireAddressedToBot` 为真时，群聊消息必须 `mentioned: true` 才继续；私聊默认视为在问机器人。channel-service 的 `consumer.delivery.groupAtOnly` 与 `types` 是上一道同向硬过滤，负责不让未 @ 机器人的群消息进入 SSE。
+- 语义门控：对通过硬门控的消息，用 `semantic.provider` / `semantic.model`（默认讯飞星火 `xf-yun` / `spark-x2.6-4b`，`reasoning_effort: "none"` 的便宜调用）结合最近上下文判断 `isQuestion` 与 `addressedToBot`，两者都满足才开 turn。`requireQuestion` / `requireAddressedToBot` 可分别关闭；两者都关时只跑硬门控、不调模型。无文本的消息直接不回复。
+- 被拒的消息由 listener 直接向 `/proactive` 发 `status: "ack"` 并提交去重，不进入 turn；放行或拒绝都发 `channel-gate` 事件（含 `phase`、`stage`、`reason` 与判定布尔值）。
+- 语义调用失败时按 `semantic.onError` 处理：`deny`（默认，失败不回复）或 `allow`（放行到主 turn）；规则本身非法时记录日志并放行，避免手改坏配置让通道静音。
+- 清空规则用 `channel.setResponse` 传 `response: null`；硬门控与语义门控的配置分别由 channel-service admin API 与 agent RPC 管理。
 
 ## 会话与幂等
 

@@ -12,6 +12,7 @@ import {
   discoverConsumerTargets, discoverHistoryTargets, serviceConfigFile, serviceRepoRoot,
 } from "./../../../lib/channel-service/mode.js";
 import { bindingOf, readBindings, writeBindings } from "./../../../lib/channel-consumer/bindings.js";
+import { normalizeResponseRule } from "./../../channel-gate/index.js";
 
 const anyId = { oneOf: [{ type: "string" }, { type: "number" }] };
 const noParams = { type: "object", properties: {}, additionalProperties: false };
@@ -30,6 +31,38 @@ const setAgentParams = {
   required: ["id", "agent"],
   additionalProperties: false,
 };
+const setResponseParams = {
+  type: "object",
+  properties: {
+    id: anyId,
+    response: { oneOf: [{ type: "object" }, { type: "null" }] },
+  },
+  required: ["id", "response"],
+  additionalProperties: false,
+};
+
+// Any instance present in the service config (even a storage-only one) can
+// carry consumer-side bindings/response rules; the instance may be enabled for
+// HTTP later without losing its configuration.
+function knownChannelId(configFile, id) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(configFile, "utf8"));
+    const rows = Array.isArray(parsed && parsed.channels) ? parsed.channels : [];
+    return rows.some((row) => row && String(row.id) === String(id));
+  } catch (_) {
+    return false;
+  }
+}
+
+function keepBindingFields(previous, fields) {
+  const next = {
+    mode: fields.mode !== undefined ? fields.mode : previous.mode,
+    agent: fields.agent !== undefined ? fields.agent : previous.agent,
+  };
+  if (previous.connected === false) next.connected = false;
+  if (previous.response) next.response = previous.response;
+  return Object.assign(next, fields);
+}
 
 export default function defineChannelCommands(
   rpc,
@@ -60,6 +93,7 @@ export default function defineChannelCommands(
       const entry = services.get(id);
       const listener = entry && entry.listener;
       const historyAvailable = Boolean(core && core.channelHistoryManager && core.channelHistoryManager.available(id));
+      const binding = bindingOf(id, bindings);
       if (!target && !entry) {
         return {
           instanceId: id,
@@ -74,6 +108,7 @@ export default function defineChannelCommands(
           mode: "storage",
           agent: null,
           connected: false,
+          response: binding.response,
           historyAvailable,
         };
       }
@@ -89,9 +124,10 @@ export default function defineChannelCommands(
         interactions: listener && listener.interactionListener
           ? listener.interactionListener.state
           : "disabled",
-        mode: bindingOf(id, bindings).mode,
-        agent: bindingOf(id, bindings).agent,
-        connected: bindingOf(id, bindings).connected,
+        mode: binding.mode,
+        agent: binding.agent,
+        connected: binding.connected,
+        response: binding.response,
         historyAvailable,
       };
     });
@@ -161,12 +197,37 @@ export default function defineChannelCommands(
         throw new Error(`unknown agent "${agent}"`);
       }
       // Only bind instances that actually exist in the service config.
-      const known = discoverConsumerTargets({ configFile }).some((target) => target.id === id);
-      if (!known) throw new Error(`unknown channel "${id}"`);
+      if (!knownChannelId(configFile, id)) throw new Error(`unknown channel "${id}"`);
       const bindings = readBindings(bindingsFile);
       const previous = bindingOf(id, bindings);
-      if (agent) bindings[id] = { mode: previous.mode, agent };
+      if (agent) bindings[id] = keepBindingFields(previous, { agent });
       else delete bindings[id];
+      writeBindings(bindings, bindingsFile);
+      return consumerRows(core).find((entry) => entry.instanceId === id) || null;
+    },
+  });
+
+  // Per-instance response gate: hard checks + optional cheap semantic model
+  // that decides whether a pushed message is a question addressed to the bot.
+  // `response: null` clears the rule. Stored on the binding so the next
+  // message uses it without restarting the listener.
+  rpc.define({
+    name: "channel.setResponse",
+    params: setResponseParams,
+    handler: (core, value) => {
+      const id = String(value.id);
+      if (!knownChannelId(configFile, id)) throw new Error(`unknown channel "${id}"`);
+      const rule = normalizeResponseRule(value.response);
+      const bindings = readBindings(bindingsFile);
+      const previous = bindingOf(id, bindings);
+      if (rule) {
+        bindings[id] = keepBindingFields(previous, { response: rule });
+      } else if (bindings[id] && typeof bindings[id] === "object") {
+        const next = { ...bindings[id] };
+        delete next.response;
+        if (Object.keys(next).length) bindings[id] = next;
+        else delete bindings[id];
+      }
       writeBindings(bindings, bindingsFile);
       return consumerRows(core).find((entry) => entry.instanceId === id) || null;
     },
@@ -188,11 +249,10 @@ export default function defineChannelCommands(
     params: setModeParams,
     handler: (core, value) => {
       const id = String(value.id);
-      const known = discoverConsumerTargets({ configFile }).some((target) => target.id === id);
-      if (!known) throw new Error(`unknown channel "${id}"`);
+      if (!knownChannelId(configFile, id)) throw new Error(`unknown channel "${id}"`);
       const bindings = readBindings(bindingsFile);
       const previous = bindingOf(id, bindings);
-      bindings[id] = { mode: value.mode, agent: previous.agent };
+      bindings[id] = keepBindingFields(previous, { mode: value.mode });
       writeBindings(bindings, bindingsFile);
       return consumerRows(core).find((entry) => entry.instanceId === id) || null;
     },
